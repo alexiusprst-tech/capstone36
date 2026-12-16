@@ -67,7 +67,7 @@ Pengajuan Gudang memuat field pembelian sesuai permintaan pengguna sebagai **usu
 | FR-ADM-03 | Unggah/arsip dokumen eksternal asli terpisah dari hasil generate; BAST bertanda tangan/foto penerimaan adalah susulan. | CAPS-24 + klarifikasi pengguna |
 | FR-ADM-04 | Bedakan status file dengan kesiapan bundel pra-kirim dan kelengkapan susulan; simpan versi/validasi. | CAPS-24/30 |
 | FR-ADM-05 | Jelaskan kekurangan pra-kirim dan cegah dispatch lewat validasi server, bukan peringatan UI saja. | CAPS-24/30 |
-| FR-ADM-06 | Catat checklist wajib yang ditetapkan untuk proyek/template termasuk meterai bila memiliki dasar; daftar final masih terbuka. | CAPS-24/36 |
+| FR-ADM-06 | Tampilkan daftar wajib pra-kirim sesuai RULES. Ketentuan meterai mengikuti dasar dokumen proyek bila berlaku. | CAPS-24/36 |
 
 ### Direktur — 4 FR
 

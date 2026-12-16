@@ -47,7 +47,7 @@ Siap Invoice, Menunggu Pembayaran dan Lunas adalah keadaan berbeda. Instruksi VA
 
 Pertahankan pola detail proyek seperti referensi pengguna: identitas, nilai/jadwal, perkembangan/foto, dan daftar dokumen dengan aksi preview/generate/upload/download. Sistem referensi JAYA GROUP menjadi acuan organisasi tampilan, bukan sumber aturan yang mengganti BPMN proyek ini.
 
-Detail proyek wajib menunjukkan sumber order/invoice dan status pembayaran yang benar. Bagi checklist menjadi **SPJ pra-kirim** dan **Lampiran setelah penyerahan**; ini pemisahan makna/proses, bukan keharusan merombak layout. Tampilkan alasan dokumen belum siap beserta sumber data yang kurang. Persentase memakai jumlah wajib pada fase terkait, bukan seluruh file_path dari 15 jenis.
+Detail proyek menampilkan pesanan sumber, status pembayaran dan satu daftar dokumen bernomor 1–15. Empat indikator merangkum total dokumen, dokumen siap dibuat, dokumen final serta status keuangan. Dokumen 15 menampilkan tombol Buka Form dan Upload saat belum memiliki bukti.
 
 “File tersedia”, “Hasil generate”, “Siap pra-kirim”, “Sudah dikirim” dan “Lampiran susulan lengkap” harus dapat dibedakan. BAST bertanda tangan/foto penerimaan belum ada sebelum penyerahan bukan error pada kesiapan pra-kirim. Jangan menampilkan nama sopir, pelat, stok, tanggal atau tanda tangan contoh sebagai nilai isian transaksi. Placeholder boleh memberi petunjuk tetapi tidak disimpan otomatis.
 

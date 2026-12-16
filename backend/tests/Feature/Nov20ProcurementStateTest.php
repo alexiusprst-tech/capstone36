@@ -49,9 +49,18 @@ class Nov20ProcurementStateTest extends TestCase
         ])->assertCreated()->json('data');
     }
 
+    private function actAsSupplier(): void
+    {
+        $supplier = Supplier::where('code', 'SUP-NOV20')->firstOrFail();
+        $user = User::where('role', 'SUPPLIER')->where('supplier_id', $supplier->id)->first()
+            ?? User::factory()->create(['role' => 'SUPPLIER', 'supplier_id' => $supplier->id]);
+        Sanctum::actingAs($user);
+    }
+
     private function shipped(): array
     {
         $this->purchase();
+        $this->actAsSupplier();
         $this->postJson('/api/purchases/PO-NOV20/supplier-progress', ['action' => 'confirm', 'version' => 1,
             'progress' => ['supplier_notes' => 'Supplier memastikan barang tersedia'],
         ])->assertOk();
@@ -81,7 +90,10 @@ class Nov20ProcurementStateTest extends TestCase
 
     public function test_qc_returns_contain_only_rejected_goods_and_preserve_real_receivers_through_replacement(): void
     {
-        $purchase = $this->purchase();
+        $purchase = $this->shipped();
+        $purchase = $this->postJson('/api/purchases/PO-NOV20/supplier-progress', ['action' => 'tracking', 'version' => $purchase['progress_version'],
+            'progress' => ['delivery_info' => ['shipping_status' => 'Menuju Alamat Gudang CV Alpharo (Out for Delivery)']],
+        ])->assertOk()->json('data');
         $receiver = $this->role('WAREHOUSE', 'Petugas QC November');
         $first = $this->postJson('/api/purchases/PO-NOV20/receive', ['version' => $purchase['progress_version'],
             'idempotency_key' => '89e17355-e432-4a7e-87f0-f98b7dc27a66', 'received_date' => '2026-11-20',
@@ -109,8 +121,16 @@ class Nov20ProcurementStateTest extends TestCase
         $this->assertDatabaseHas('products', ['sku' => 'NOV20-QC', 'stock' => 5]);
         $this->assertSame(3, (int) DB::table('inventory_movements')->where('type', 'RECEIPT')->sum('delta'));
 
+        $this->actAsSupplier();
+        $replacement = $this->postJson('/api/purchases/PO-NOV20/supplier-progress', ['action' => 'replacement', 'version' => $followup['progress_version'],
+            'progress' => ['delivery_info' => ['surat_jalan' => 'SJ-NOV20-REP', 'courier' => 'Kurir November', 'tracking_number' => 'RESI-NOV20-REP', 'dispatch_date' => '2026-11-20']],
+        ])->assertOk()->json('data');
+        $readyReplacement = $this->postJson('/api/purchases/PO-NOV20/supplier-progress', ['action' => 'tracking', 'version' => $replacement['progress_version'],
+            'progress' => ['delivery_info' => ['shipping_status' => 'Menuju Alamat Gudang CV Alpharo (Out for Delivery)']],
+        ])->assertOk()->json('data');
+
         $secondReceiver = $this->role('WAREHOUSE', 'Petugas Pengganti November');
-        $complete = $this->postJson('/api/purchases/PO-NOV20/receive', ['version' => $followup['progress_version'],
+        $complete = $this->postJson('/api/purchases/PO-NOV20/receive', ['version' => $readyReplacement['progress_version'],
             'idempotency_key' => 'ea61e5e8-26f7-4ec3-a596-e7f5d76dc8f2', 'items' => [['line_index' => 0, 'accepted_qty' => 5, 'rejected_qty' => 0]],
         ])->assertOk()->json('data.purchase');
         $this->assertSame('PENGGANTI_DITERIMA', $complete['inspection']['return_status']);
@@ -164,6 +184,9 @@ class Nov20ProcurementStateTest extends TestCase
     public function test_tracking_after_partial_acceptance_preserves_the_inspection_and_cannot_be_forged_by_warehouse(): void
     {
         $purchase = $this->shipped();
+        $purchase = $this->postJson('/api/purchases/PO-NOV20/supplier-progress', ['action' => 'tracking', 'version' => $purchase['progress_version'],
+            'progress' => ['delivery_info' => ['shipping_status' => 'Menuju Alamat Gudang CV Alpharo (Out for Delivery)']],
+        ])->assertOk()->json('data');
         $this->role('WAREHOUSE');
         $partial = $this->postJson('/api/purchases/PO-NOV20/receive', ['version' => $purchase['progress_version'],
             'idempotency_key' => '7ddf1414-3ef2-42c6-bfad-767722d81e21', 'items' => [['line_index' => 0, 'accepted_qty' => 1, 'rejected_qty' => 0]],
@@ -172,6 +195,8 @@ class Nov20ProcurementStateTest extends TestCase
             'progress' => ['delivery_info' => ['shipping_status' => 'Dalam Perjalanan', 'current_location' => 'Sisa tujuh unit di kendaraan kedua']]];
         $this->postJson('/api/purchases/PO-NOV20/supplier-progress', $payload)->assertForbidden();
         $this->role('FINANCE');
+        $this->postJson('/api/purchases/PO-NOV20/supplier-progress', $payload)->assertForbidden();
+        $this->actAsSupplier();
         $tracked = $this->postJson('/api/purchases/PO-NOV20/supplier-progress', $payload)->assertOk()->json('data');
 
         $this->assertSame('DITERIMA_SEBAGIAN', $tracked['status']);

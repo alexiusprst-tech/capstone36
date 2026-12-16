@@ -13,6 +13,9 @@ writeFileSync(database, '');
 const mailbox = await startTestMailbox(scratch);
 writeFileSync(path.join(scratch, 'mailbox-directory'), path.basename(mailbox.directory));
 const env = { ...process.env, APP_ENV: 'testing', APP_URL: 'http://localhost:5174',
+  INVOICE_MANUAL_DEMO: process.env.UI_TEST_MANUAL_DEMO === '1' ? 'true' : 'false',
+  INVOICE_USE_DEFAULT_RECIPIENT: 'false',
+  MIDTRANS_SERVER_KEY: process.env.UI_TEST_MANUAL_DEMO === '1' ? 'sandbox-ui-fixture' : '', MIDTRANS_IS_PRODUCTION: 'false',
   INVOICE_MAILER: 'smtp', MAIL_MAILER: 'smtp', MAIL_URL: '(null)', MAIL_SCHEME: 'smtp', MAIL_HOST: '127.0.0.1',
   MAIL_PORT: String(mailbox.port), MAIL_USERNAME: '', MAIL_PASSWORD: '', MAIL_FROM_ADDRESS: 'finance@example.test',
   DB_CONNECTION: 'sqlite', DB_DATABASE: database, DB_URL: '', SESSION_DRIVER: 'database',
@@ -51,4 +54,7 @@ if (process.env.UI_TEST_BUILD !== '1') {
   if (!ready) { stop(); throw new Error('Vite did not become ready for isolated browser tests.'); }
 }
 // Playwright probes Laravel. Do not expose its ready URL before Vite has written the hot file.
-start('php', ['-S', '127.0.0.1:5174', path.join(backend, 'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php')], { cwd: path.join(backend, 'public'), env, stdio: ['ignore', openSync(path.join(scratch, 'laravel.log'), 'a'), openSync(path.join(scratch, 'laravel.log'), 'a')], windowsHide: true });
+const router = process.env.UI_TEST_MANUAL_DEMO === '1'
+  ? path.join(frontend, 'scripts/ui-test-payment-router.php')
+  : path.join(backend, 'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php');
+start('php', ['-S', '127.0.0.1:5174', router], { cwd: path.join(backend, 'public'), env, stdio: ['ignore', openSync(path.join(scratch, 'laravel.log'), 'a'), openSync(path.join(scratch, 'laravel.log'), 'a')], windowsHide: true });

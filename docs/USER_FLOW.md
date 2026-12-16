@@ -1,6 +1,6 @@
 # Alur pengguna menurut BPMN revisi
 
-Baseline 20 November 2026; lihat [pembacaan lengkap](PROBIS_TO_BE.md). Bagian pembayaran sampai customer menerima adalah **target Sprint 2**, bukan klaim fitur saat ini sudah berfungsi penuh. Tidak ada pengiriman paralel dengan invoice.
+Baseline diperbarui **27 November 2026 WIB**; lihat [pembacaan lengkap BPMN](PROBIS_TO_BE.md) dan [panduan operasional & indeks bukti serah terima Sprint 2](SPRINT2_HANDOVER.md). Tidak ada pengiriman paralel dengan invoice.
 
 ## 1. Customer dan Marketing membuat pesanan
 
@@ -26,9 +26,9 @@ Setelah seluruh kebutuhan pesanan teralokasi, tampilkan “Siap Diajukan”. Ini
 
 ## 4. Marketing mengajukan; Direktur bila perlu
 
-Marketing memeriksa rincian final dan mengajukan versi terbaru. Server memeriksa ulang seluruh alokasi. Detail kemudian terkunci. Nilai final server >Rp5 juta menjadi `Menunggu Verifikasi`; Direktur membaca rincian, pengaju, waktu aktual, stok, harga dan estimasi HPP bila tersedia, lalu menyetujui menjadi `Siap Invoice`.
+Marketing memeriksa rincian final dan mengajukan versi terbaru (**Ajukan ke Finance** untuk nilai `<= Rp5.000.000`, atau **Ajukan ke Direktur** untuk nilai `> Rp5.000.000`). Server memeriksa ulang seluruh alokasi. Detail kemudian terkunci. Nilai final server `> Rp5.000.000` menjadi `Menunggu Verifikasi`; Direktur membuka **Telaah & Putuskan**, membaca rincian, pengaju, waktu aktual, stok, harga dan estimasi HPP bila tersedia, lalu memilih **Setujui Order (Approve)** menjadi `Siap Invoice` atau **Kembalikan untuk Revisi** (dengan catatan wajib) yang mengembalikan status ke `Draft` agar Marketing dapat memperbaiki dan mengajukan kembali.
 
-Nilai ≤Rp5 juta langsung `Siap Invoice` setelah submit; Direktur dapat memantau tanpa menyetujui. Tidak ada tombol tahan/tolak/revisi untuk order server sampai proses tersebut disepakati. Pesanan yang belum disetujui tetap menunggu; Finance tidak dapat melompatinya.
+Nilai `<= Rp5.000.000` (termasuk tepat `Rp5.000.000`) langsung `Siap Invoice` setelah submit; Direktur dapat memantau tanpa menyetujui. Pesanan yang masih `Draft` (termasuk yang sedang menunggu revisi Marketing) atau `Menunggu Verifikasi` tidak dapat diterbitkan invoice oleh Finance (`409 Conflict`).
 
 ## 5. Finance menerbitkan dan mengirim invoice
 
@@ -44,21 +44,29 @@ Belum lunas kembali ke informasi invoice/pembayaran; tidak maju ke SPJ operasion
 
 ## 7. Administrasi menyelesaikan SPJ pra-kirim
 
-Target CAPS-24: antrean kerja berisi pesanan lunas. Metadata/draft yang disiapkan sebelum lunas tetap bertanda persiapan. Detail proyek menunjukkan sumber customer/order/invoice/pembayaran dan kekurangan administratif, bukan nilai contoh.
+Administrasi membuka **Dokumen SPJ** (`/administration/spj`) dan memilih pesanan lunas pada **Pilih Proyek dengan Pembayaran Lunas**. Dalam alur demo, pesanan muncul sesudah Finance menyetujui bukti dan mencatat pelunasan.
 
-Checklist terbagi **pra-kirim** dan **lampiran susulan**. Daftar wajib pra-kirim harus ditetapkan sebelum menyelesaikan implementasi gerbang Siap. Admin melengkapi data, preview, generate atau mengunggah dokumen yang relevan; server memvalidasi kesiapan bundel, tidak sekadar menghitung file terunduh. Dokumen yang belum mungkin ditandatangani penerima tidak memblokir fase ini.
+Setelah pelunasan, Administrasi melihat dokumen 1–15 dalam satu daftar. Gunakan **Pilih Semua Dokumen Siap → Generate Terpilih** untuk membuat dokumen 1–14, atau **Buka Form** untuk menyesuaikan satu surat. Nomor 15 menampilkan **Isi Manual Dokumentasi** sampai ada foto atau berkas eksternal. Administrasi dapat mengunggahnya meski pengiriman masih menunggu. Kesiapan pra-kirim (`SpjReadiness`) otomatis terpenuhi (`eligible = true`) ketika dasar pesanan (`Surat Pesanan` atau `SPK`), `Faktur`, `Kuitansi`, dan `Surat Jalan` versi terkini lengkap; penyegelan versi bundel di `spj_ready_bundles` tercatat saat mengunduh **Unduh SPJ Gabungan (Word)** / **(PDF)**, memanggil `POST /api/spj/projects/{id}/mark-ready`, atau saat Warehouse mengonfirmasi keberangkatan pengiriman.
 
 ## 8. Warehouse mengirim bersama SPJ
 
-Target CAPS-30: antrean pengiriman hanya dapat ditindaklanjuti bila lunas dan SPJ pra-kirim Siap. Gudang memeriksa alamat/barang/bundel, mengisi kurir, nomor resi dan informasi kirim, lalu mengonfirmasi dispatch. Server memeriksa ulang semua prasyarat, menyimpan bukti versi SPJ dan mutasi stok sekali. Barang dan SPJ dikirim bersama; customer memperoleh resi/tautan akses terbatas.
+Pada **Pengiriman Armada** (`/warehouse/shipments`), antrean pengiriman hanya dapat ditindaklanjuti bila pesanan `Lunas` dan SPJ pra-kirim lengkap (`spj_ready = true`). Gudang menekan **Proses Pengiriman**, memeriksa rincian muatan dan Surat Jalan PDF, mengisi nama pengemudi serta alamat tujuan (`Armada Internal CV Alpharo`, nomor resi mengikuti nomor order), lalu menekan **Konfirmasi Keberangkatan**. Server memeriksa ulang semua prasyarat, menyegel bukti versi SPJ dan mengurangi stok fisik tepat satu kali (`StockLedger` `SHIPMENT`). Saat armada tiba di lokasi tujuan, Gudang membuka **Detail** lalu menekan **Tiba di Lokasi** (`arrived_at`).
 
-Jika pembayaran/SPJ belum sah, server menolak tanpa perubahan stok atau status. Pesan menyebut penghambat yang konkret dan bagian yang bertanggung jawab; jangan menyiasati dengan tombol lokal.
+Jika pembayaran atau SPJ pra-kirim belum sah, server menolak dengan `422` tanpa perubahan stok atau status. Pesan menyebut penghambat yang konkret dan bagian yang bertanggung jawab.
 
 ## 9. Pelacakan dan lampiran setelah penyerahan
 
-Target CAPS-32: customer melihat pesanan yang berhak diakses melalui tautan terbatas; resi manual dapat mengarah ke layanan kurir. Konfirmasi terima tersedia setelah dispatch dan tidak menghasilkan efek berulang. Nomor resi saja tidak membuka data invoice pribadi.
+Pada **Portal Publik** (`/portal?tab=tracking`), mengetahui nomor order/resi dan email atau nomor telepon instansi saja hanya membuka status pelacakan operasional minimum tanpa menampilkan harga, nominal tagihan, nomor VA/QRIS, atau gambar bukti pembayaran. Untuk membuka rincian invoice, mengunggah bukti bayar, atau mencatat penerimaan barang, Customer wajib membuka **tautan pribadi aktif** yang dikirim ke kontak terdaftar (`/invoice-access/{token}` atau `/portal?tab=tracking&order={orderNumber}&token={token}`, atau menempelkan tautan/token 64-karakter tersebut pada kotak verifikasi portal) atau masuk melalui **sesi akun pemilik (`CLIENT`) yang masih aktif** (baik untuk pesanan biasa maupun proyek legacy; sesudah menekan **Keluar** / logout — termasuk **Logout → Kembali → Muat ulang** pada komputer bersama — seluruh kredensial turunan sesi akun langsung berakhir dan tampilan kembali ke pelacakan umum). URL gambar bukti pembayaran (`proof.imageUrl`) yang dapat dibuka tanpa login hanya diterbitkan bila terikat ke `InvoiceDelivery` aktif, pesanan, dan berkas bukti terkait (`typ = proof_file`, ditolak `403` untuk aksi perubahan). Saat tautan kedaluwarsa pada pesanan `Lunas` atau dibuka melalui jalur akun `CLIENT`, pemilik yang masih login melihat bukti lewat sesi terautentikasi tanpa menerbitkan token gambar anonim, dan URL tersebut tidak lagi menampilkan gambar (`403`) segera setelah logout; pencabutan tautan oleh Finance tetap menutup akses (`404`) pada pesanan `Lunas`. Setelah barang berstatus `Dikirim` atau `Tiba di Lokasi`, Customer yang terverifikasi menekan **Konfirmasi Barang Diterima** → **Simpan Konfirmasi Penerimaan** satu kali (`POST /api/public/orders/{orderNumber}/confirm-receipt`), yang mencatat `received_at`, mengubah status pengiriman menjadi `Diterima` dan status pesanan menjadi `Selesai`, serta menolak konfirmasi ulang (`409 Conflict`).
 
-Sesuai klarifikasi pengguna, BAST bertanda tangan dan foto penerimaan dilengkapi setelah penyerahan. Admin mencatat kelengkapan susulan terpisah; pengiriman yang sah tidak berubah kembali menjadi belum dikirim. Keterkaitan tanggal, penerima dan file harus dapat diaudit. Langkah ini memperluas titik akhir BPMN yang hanya menunjukkan barang+SPJ sudah dikirim.
+Sesuai keputusan pemilik proses, BAST bertanda tangan dan foto penerimaan dilengkapi setelah penyerahan melalui tombol **Upload** pada `/administration/spj`. Pengiriman yang sah tidak berubah kembali menjadi belum dikirim.
+
+## Pelunasan invoice Customer saat demonstrasi
+
+1. Finance menerbitkan dan mengirim invoice sesuai alur persetujuan pesanan. Customer membuka tautan invoice atau mencari nomor order di portal.
+2. Customer memilih QRIS atau Virtual Account. Gunakan URL gambar QR pada simulator QRIS atau salin nomor VA ke simulator bank yang dipilih. Gunakan simulator resmi tanpa dana sungguhan. [Panduan Midtrans Sandbox](https://docs.midtrans.com/docs/testing-payment-on-sandbox)
+3. Lewat tautan pribadi di email, Customer mengunggah bukti hasil simulasi berupa JPG atau PNG, maksimal 2 MiB. Tagihan masih terutang saat bukti menunggu pemeriksaan Finance.
+4. Di **Finance → Invoice → Detail**, Finance membuka bukti dan mencocokkan tagihan, nominal, serta instruksi pembayaran. Jika bukti perlu diperbaiki, Finance mengisi alasan penolakan dan Customer dapat mengirim ulang. Jika bukti sesuai, Finance menekan **Tandai lunas** dan mengonfirmasi. Customer dapat memuat ulang status. Pelunasan mencatat petugas dan waktu, menjadikan sisa tagihan nol, dan memungkinkan Administrasi melanjutkan SPJ pra-kirim.
+5. Pembayaran dari Finance kepada Supplier menunggu revisi diagram tersendiri. Konfirmasi pelunasan invoice Customer hanya berlaku bagi pesanan penjualan terkait.
 
 ## Pemulihan kesalahan
 

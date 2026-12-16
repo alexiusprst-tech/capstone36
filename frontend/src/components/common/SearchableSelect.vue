@@ -54,13 +54,13 @@
         >
           <span class="min-w-0 flex-1">
             <span class="block whitespace-normal wrap-anywhere">{{ option.label }}</span>
-            <span v-if="option.description" class="mt-0.5 block whitespace-normal wrap-anywhere text-[11px] text-slate-500">{{ option.description }}</span>
+            <span v-if="option.description" class="mt-0.5 block whitespace-normal wrap-anywhere text-xs text-slate-500">{{ option.description }}</span>
           </span>
           <Check v-if="sameValue(option.value, modelValue)" class="mt-0.5 h-3.5 w-3.5 shrink-0 text-alpharo-600" aria-hidden="true" />
         </li>
         <li v-if="!filteredOptions.length" role="presentation" class="px-3 py-6 text-center text-xs text-slate-500">Tidak ada pilihan yang cocok.</li>
       </ul>
-      <p role="status" class="shrink-0 border-t border-slate-100 px-3 py-2 text-[11px] text-slate-500">
+      <p role="status" class="shrink-0 border-t border-slate-100 px-3 py-2 text-xs text-slate-500">
         {{ filteredOptions.length }} pilihan{{ visibleOptions.length < filteredOptions.length ? ' · Gulir untuk melihat lainnya atau persempit pencarian.' : '' }}
       </p>
     </div>

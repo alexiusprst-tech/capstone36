@@ -66,6 +66,11 @@ test('CAPS23 routes the three nominal boundaries through the real UI and persist
       await confirm.getByRole('button', { name: above ? 'Ajukan ke Direktur' : 'Ajukan ke Finance', exact: true }).click();
       await expect(row).toContainText(above ? 'Menunggu Verifikasi' : 'Siap Invoice');
       await expect(row.getByRole('link', { name: 'Edit Order', exact: true })).toHaveCount(0);
+      await expect(row.getByRole('button', { name: /Hapus/i })).toHaveCount(0);
+      await row.getByRole('button', { name: `Lihat rincian order ${order.orderNumber}`, exact: true }).click();
+      const detailDialog = s.marketing.getByRole('dialog', { name: `Rincian & Monitoring Order: ${order.orderNumber}` });
+      await expect(detailDialog.getByRole('link', { name: /Edit Order|Perbarui Barang/ })).toHaveCount(0);
+      await detailDialog.getByRole('button', { name: 'Tutup', exact: true }).click();
     }
     const high = orders[2];
     const finance = await s.role('FINANCE', '/finance/invoices');
@@ -187,7 +192,7 @@ test('CAPS26 Finance sends a school invoice over SMTP, recovers from rejection a
     s.contexts.push(guest);
     const customer = await guest.newPage();
     expect((await customer.goto(first)).status()).toBe(200);
-    await expect(customer.getByRole('heading', {name:'Invoice', exact:true})).toBeVisible();
+    await expect(customer.getByRole('heading', {level: 1, name: 'Invoice Tagihan', exact: true})).toBeVisible();
     await expect(customer.getByRole('main')).toContainText(issued.data.invoice.invoiceNumber);
     await expect(customer.getByRole('main')).toContainText('Rp 4.440.000');
     await expect(customer.getByRole('main')).toContainText('Instruksi pembayaran belum tersedia');
@@ -209,6 +214,184 @@ test('CAPS26 Finance sends a school invoice over SMTP, recovers from rejection a
     const persisted = (await api(finance, 'GET', '/orders')).data.find(item => item.orderNumber === order.orderNumber);
     expect(persisted.invoice).toEqual(issued.data.invoice);
     expect(persisted.status).toBe('Menunggu Pembayaran');
+    expect(s.errors).toEqual([]);
+  } finally { for (const context of s.contexts) await context.close(); }
+});
+
+test('ManualDemo Finance confirms a high-value invoice and the customer sees the same settlement after reload', async ({ browser }, testInfo) => {
+  test.skip(process.env.UI_TEST_MANUAL_DEMO !== '1', 'Run against the isolated manual demo server with UI_TEST_MANUAL_DEMO=1.');
+  test.setTimeout(240000);
+  const recipient = 'manual-demo-' + testInfo.project.name + '@example.test';
+  const s = await scenario(browser, testInfo, 'MANUAL', recipient);
+  try {
+    const order = await s.save('PROYEKTOR', 30000000, 2);
+    const base = '/orders/' + order.orderNumber;
+    expect((await api(s.marketing, 'POST', base + '/submit', { version: order.version })).status).toBe(200);
+    const director = await s.role('DIREKTUR', '/director/verification');
+    expect((await api(director, 'POST', base + '/approve', { notes: 'Pengadaan sekolah untuk demonstrasi.' })).status).toBe(200);
+    const finance = await s.role('FINANCE', '/finance/invoices');
+    const issue = await api(finance, 'POST', base + '/invoice', { invoiceDate: '2026-11-24', dueDate: '2026-12-01' });
+    expect(issue.status).toBe(200);
+    const invoice = issue.data.invoice;
+    expect(invoice.totalAmount).toBe(66600000);
+    expect((await api(finance, 'POST', base + '/invoice/delivery')).status).toBe(200);
+    const scratch = fileURLToPath(new URL('../../.ui-review/inertia-ui/', import.meta.url));
+    const mailbox = path.join(scratch, fs.readFileSync(path.join(scratch, 'mailbox-directory'), 'utf8'));
+    const eml = fs.readFileSync(path.join(mailbox, recipient + '-1.eml'), 'utf8').replace(/=\r?\n/g, '');
+    const link = eml.match(/http:\/\/localhost:5174\/invoice-access\/[a-f0-9]{64}/)?.[0];
+    expect(link).toBeTruthy();
+    const guest = await browser.newContext({ viewport: testInfo.project.use.viewport, isMobile: testInfo.project.use.isMobile });
+    s.contexts.push(guest);
+    const customer = await guest.newPage();
+    expect((await customer.goto(link)).status()).toBe(200);
+    await expect(customer.getByRole('main')).toContainText(invoice.invoiceNumber);
+    await expect(customer.getByRole('main')).toContainText('66.600.000');
+    const portal = await guest.newPage();
+    await portal.goto('/portal?tab=tracking&order=' + encodeURIComponent(order.orderNumber));
+    await expect(portal.getByText(invoice.invoiceNumber, { exact: true }).first()).toBeVisible();
+    const itemsTable = portal.getByRole('region', { name: 'Rincian Barang Pesanan' });
+    await expect(itemsTable.getByRole('table')).toBeVisible();
+    await itemsTable.focus();
+    await expect(itemsTable).toBeFocused();
+    if (testInfo.project.name === 'mobile') {
+      await portal.keyboard.press('ArrowRight');
+      await expect.poll(() => itemsTable.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+    }
+    const row = finance.getByRole('row').filter({ hasText: invoice.invoiceNumber });
+    const reopen = async () => {
+      await finance.reload();
+      await row.getByRole('button', { name: 'Detail', exact: true }).click();
+    };
+    await reopen();
+    const mark = finance.getByRole('button', { name: 'Tandai lunas', exact: true });
+    expect(await mark.count() === 0 || await mark.isDisabled()).toBeTruthy();
+
+    // The isolated server fakes only the gateway. Upload, private preview and review use the actual application.
+    if (testInfo.project.name === 'desktop') {
+      const qrUrl = 'https://api.sandbox.midtrans.com/v2/qris/ui-fixture/qr-code';
+      await guest.route(qrUrl, route => route.fulfill({ contentType: 'image/png',
+        body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j/A8AAAAASUVORK5CYII=', 'base64') }));
+      await customer.getByRole('button', { name: 'Buat Kode QRIS', exact: true }).click();
+      await expect(customer.getByRole('img', { name: 'Kode QRIS Midtrans' })).toHaveAttribute('src', qrUrl);
+      await customer.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+      await customer.getByRole('button', { name: 'Salin tautan QRIS' }).click();
+      await expect(customer.getByLabel('Tautan QRIS', { exact: true })).toBeFocused();
+      await expect(customer.locator('#payment-copy-feedback')).toContainText('Gunakan perintah Salin');
+    } else {
+      await customer.getByRole('button', { name: 'Buat Nomor Virtual Account', exact: true }).click();
+      await expect(customer.getByText('112233445566', { exact: true })).toBeVisible();
+      let copiedNumber;
+      await customer.exposeFunction('captureTestClipboard', text => { copiedNumber = text; });
+      await customer.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: window.captureTestClipboard }
+      }));
+      await customer.getByRole('button', { name: 'Salin Nomor VA' }).click();
+      await expect(customer.locator('#payment-copy-feedback')).toHaveText('Nomor VA berhasil disalin.');
+      expect(copiedNumber).toBe('112233445566');
+    }
+    await expect(customer.getByRole('list', { name: 'Tahapan pembayaran invoice' }).locator('[aria-current="step"]')).toContainText('Simulasi');
+    const submitProofOn = async (targetPage, container) => {
+      const image = await targetPage.screenshot();
+      await targetPage.locator('input[type=file][name=proof]').setInputFiles({ name: 'simulasi.png', mimeType: 'image/png', buffer: image });
+      const selectedPreview = targetPage.getByRole('img', { name: 'Pratinjau bukti pembayaran yang dipilih' });
+      await expect(selectedPreview).toBeVisible();
+      await expect.poll(() => selectedPreview.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+      await targetPage.getByRole('button', { name: 'Kirim bukti pembayaran' }).click();
+      await expect(container).toContainText(/menunggu pemeriksaan finance/i);
+      const uploadedImg = targetPage.getByRole('img', { name: 'Bukti pembayaran yang diunggah' });
+      await expect(uploadedImg).toBeVisible();
+      await expect.poll(() => uploadedImg.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+      expect((await api(finance, 'GET', base + '/payments')).data.isPaid).toBe(false);
+    };
+    expect(await customer.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await customer.locator('form[enctype="multipart/form-data"]').screenshot({ path: testInfo.outputPath('form-bukti.png') });
+    await submitProofOn(customer, customer.getByRole('main'));
+    const preview = async () => {
+      await reopen();
+      await expect(finance.getByRole('button', { name: /lihat bukti pembayaran/i })).toHaveCount(0);
+      const customerProofImg = finance.getByRole('img', { name: 'Bukti pembayaran Customer' });
+      await expect(customerProofImg).toBeVisible();
+      await expect.poll(() => customerProofImg.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+    };
+    await preview();
+    await finance.getByRole('region', { name: 'Pemeriksaan bukti pembayaran' }).screenshot({ path: testInfo.outputPath('review-finance.png') });
+    await finance.getByRole('button', { name: 'Tolak bukti', exact: true }).click();
+    const rejection = finance.getByRole('dialog', { name: 'Tolak bukti pembayaran' });
+    await rejection.getByLabel('Alasan penolakan').fill('Nominal simulasi perlu terlihat.');
+    await rejection.getByRole('button', { name: 'Kirim penolakan' }).click();
+    await expect(rejection).toBeHidden();
+    await customer.reload();
+    await expect(customer.getByRole('main')).toContainText('Nominal simulasi perlu terlihat.');
+    await portal.reload();
+    await expect(portal.getByRole('main')).toContainText('Nominal simulasi perlu terlihat.');
+    expect(await portal.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await submitProofOn(portal, portal.getByRole('main'));
+    await preview();
+    const admin = await s.role('ADMINISTRASI', '/administration/spj');
+    const queueForOrder = async () => {
+      const queue = await api(admin, 'GET', '/spj/projects');
+      expect(queue.status).toBe(200);
+      return queue.data.filter(project => project.metadata?.source_order_number === order.orderNumber);
+    };
+    expect(await queueForOrder()).toHaveLength(0);
+    const confirm = finance.getByRole('dialog', { name: 'Konfirmasi pelunasan demo' });
+    await mark.click();
+    await expect(confirm).toContainText(invoice.invoiceNumber);
+    await expect(confirm).toContainText(order.orderNumber);
+    await expect(confirm).toContainText('66.600.000');
+    await confirm.getByRole('button', { name: 'Batal', exact: true }).click();
+    expect((await api(finance, 'GET', base + '/payments')).data.isPaid).toBe(false);
+    await mark.click();
+    const settled = finance.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith(base + '/payments/manual-settlement'));
+    await confirm.getByRole('button', { name: 'Konfirmasi lunas', exact: true }).click();
+    expect((await settled).status()).toBe(200);
+    await expect(confirm).toBeHidden();
+    await expect(finance.getByRole('dialog')).toContainText('Lunas');
+    await finance.reload();
+    await expect(row).toContainText('Lunas');
+    await row.getByRole('button', { name: 'Detail', exact: true }).click();
+    await expect(mark).toHaveCount(0);
+    await expect(finance.getByRole('dialog')).toContainText('UI FINANCE');
+    expect((await customer.reload()).status()).toBe(200);
+    await expect(customer.getByRole('main')).toContainText(/lunas/i);
+    await expect(customer.getByRole('main')).toContainText(invoice.invoiceNumber);
+    await expect(customer.getByRole('main')).toContainText('66.600.000');
+    await expect(customer.getByRole('img', { name: 'Bukti pembayaran yang diunggah' })).toBeVisible();
+    await expect(customer.locator('form[action$="/pay"]')).toHaveCount(0);
+    const ledger = (await api(finance, 'GET', base + '/payments')).data;
+    expect(ledger.isPaid).toBe(true);
+    expect(ledger.attempts).toHaveLength(1);
+    expect(ledger.latest.provider).toBe('manual_demo');
+    const projects = await queueForOrder();
+    expect(projects).toHaveLength(1);
+    const [project] = projects;
+    expect(Number(project.invoice_paid)).toBe(invoice.totalAmount);
+    await admin.reload();
+    await admin.locator('#spj-active-project').selectOption(project.project_id);
+    const checklist = await api(admin, 'GET', '/spj/projects/' + project.project_id + '/documents');
+    expect(checklist.status).toBe(200);
+    expect(checklist.body.readiness).toMatchObject({ ready: false, eligible: false });
+    expect((await api(admin, 'POST', '/spj/projects/' + project.project_id + '/mark-ready')).status).toBe(422);
+    await admin.getByRole('checkbox', { name: /Pilih Semua Dokumen Siap/ }).check();
+    await expect(admin.locator('[data-doc-key="bukti_foto"]')).toContainText('Isi Manual Dokumentasi');
+    const generated = admin.waitForResponse(response => response.request().method() === 'POST'
+      && response.url().endsWith('/' + project.project_id + '/bulk-generate'), { timeout: 90000 });
+    await admin.getByRole('button', { name: 'Generate Terpilih (14)' }).click();
+    const bundleResponse = await generated;
+    expect(bundleResponse.status()).toBe(200);
+    expect((await bundleResponse.json()).data).toMatchObject({ success_count: 14, failed_count: 0 });
+    await expect(admin.getByRole('button', { name: 'Unduh SPJ Gabungan (Word)', exact: true })).toBeEnabled();
+    await expect(admin.getByRole('button', { name: 'Unduh SPJ Gabungan (PDF)', exact: true })).toBeEnabled();
+    const combinedPdf = admin.waitForEvent('download');
+    await admin.getByRole('button', { name: 'Unduh SPJ Gabungan (PDF)', exact: true }).click();
+    expect((await combinedPdf).suggestedFilename()).toBe(`SPJ_GABUNGAN_${project.project_id}.pdf`);
+    const afterGeneration = await api(admin, 'GET', '/spj/projects/' + project.project_id + '/documents');
+    expect(afterGeneration.body.readiness).toMatchObject({ ready: false, eligible: true });
+    expect(afterGeneration.data.filter(doc => doc.is_current_generation)).toHaveLength(14);
+    expect(afterGeneration.body.project.warehouse_status).toBe('PENDING');
+    await portal.reload();
+    await expect(portal.getByText(/Finance telah mencatat pelunasan demo/i).first()).toBeVisible();
+    await expect(portal.getByRole('img', { name: 'Bukti pembayaran yang diunggah' })).toBeVisible();
     expect(s.errors).toEqual([]);
   } finally { for (const context of s.contexts) await context.close(); }
 });

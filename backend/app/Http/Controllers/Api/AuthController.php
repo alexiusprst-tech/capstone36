@@ -6,8 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
 {
@@ -28,7 +33,7 @@ class AuthController extends Controller
 
         if (! $valid) {
             throw ValidationException::withMessages([
-                'email' => [__('auth.failed')],
+                'email' => ['Email atau kata sandi tidak sesuai.'],
             ]);
         }
 
@@ -40,6 +45,7 @@ class AuthController extends Controller
                 'name' => $user->name,
                 'email' => $user->email,
                 'role' => $user->role,
+                'must_change_password' => (bool) $user->must_change_password,
             ],
             'token' => $token,
         ]);
@@ -57,6 +63,13 @@ class AuthController extends Controller
             $user->currentAccessToken()?->delete();
         }
 
+        $bearer = $request->bearerToken();
+        if ($bearer) {
+            PersonalAccessToken::findToken($bearer)?->delete();
+        }
+
+        Auth::forgetGuards();
+
         return response()->json([
             'message' => 'Successfully logged out.',
         ]);
@@ -69,6 +82,127 @@ class AuthController extends Controller
     {
         return response()->json([
             'user' => $request->user(),
+        ]);
+    }
+
+    /**
+     * Update the authenticated user's password and revoke other active API tokens.
+     */
+    public function updatePassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => [
+                'required',
+                'string',
+                'confirmed',
+                'different:current_password',
+                Password::min(8)->mixedCase()->numbers()->symbols(),
+            ],
+        ], [
+            'password.min' => 'Kata sandi baru minimal 8 karakter.',
+            'password.mixed' => 'Kata sandi baru harus mengandung huruf kapital dan huruf kecil.',
+            'password.numbers' => 'Kata sandi baru harus mengandung minimal 1 angka.',
+            'password.symbols' => 'Kata sandi baru harus mengandung minimal 1 simbol/karakter khusus.',
+            'password.different' => 'Kata sandi baru harus berbeda dari kata sandi saat ini.',
+            'password.confirmed' => 'Konfirmasi kata sandi baru tidak cocok.',
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        if (! Hash::check($validated['current_password'], $user->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['Kata sandi saat ini tidak sesuai.'],
+            ]);
+        }
+
+        $user->password = $validated['password'];
+        $user->must_change_password = false;
+        $user->password_changed_at = now();
+        $user->save();
+
+        $currentToken = $user->currentAccessToken();
+        $currentTokenId = $currentToken instanceof PersonalAccessToken ? $currentToken->id : null;
+        $query = $user->tokens();
+        if ($currentTokenId !== null) {
+            $query->where('id', '!=', $currentTokenId);
+        }
+        $query->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Kata sandi berhasil diperbarui.',
+            'user' => $user->only('id', 'name', 'email', 'role', 'must_change_password'),
+        ]);
+    }
+
+    /**
+     * Issue a single-use password reset token (60-minute TTL) without enumerating accounts.
+     */
+    public function forgotPassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'string', 'email'],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $user = User::where('email', $email)->first();
+
+        if ($user) {
+            $plainToken = Str::random(64);
+            DB::table('password_reset_tokens')->updateOrInsert(
+                ['email' => $email],
+                [
+                    'token' => Hash::make($plainToken),
+                    'created_at' => now(),
+                ]
+            );
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Jika email terdaftar, instruksi reset kata sandi telah dicatat.',
+        ]);
+    }
+
+    /**
+     * Complete a password reset using a valid, unexpired, single-use token.
+     */
+    public function resetPassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'string', 'email'],
+            'token' => ['required', 'string', 'max:255'],
+            'password' => ['required', 'string', 'confirmed', Password::defaults()],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $record = DB::table('password_reset_tokens')->where('email', $email)->first();
+
+        $expired = ! $record || ! $record->created_at || now()->subMinutes(60)->isAfter($record->created_at);
+        if ($expired || ! Hash::check($validated['token'], (string) $record->token)) {
+            throw ValidationException::withMessages([
+                'token' => ['Token reset kata sandi tidak valid atau sudah kedaluwarsa.'],
+            ]);
+        }
+
+        $user = User::where('email', $email)->first();
+        if (! $user) {
+            throw ValidationException::withMessages([
+                'email' => ['Akun tidak ditemukan.'],
+            ]);
+        }
+
+        DB::transaction(function () use ($user, $email, $validated) {
+            $user->password = $validated['password'];
+            $user->save();
+            $user->tokens()->delete();
+            DB::table('password_reset_tokens')->where('email', $email)->delete();
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Kata sandi berhasil direset. Silakan masuk kembali.',
         ]);
     }
 }

@@ -11,8 +11,11 @@ export const orderWorkflow = {
   },
   async remove(order) { await api.delete(`/orders/${encodeURIComponent(order.orderNumber)}`); },
   async submit(order) { return (await api.post(`/orders/${encodeURIComponent(order.orderNumber)}/submit`, { version: order.version })).data.data; },
+  async requestWarehouse(order) { return (await api.post(`/orders/${encodeURIComponent(order.orderNumber)}/request-warehouse`)).data.data; },
+  async approveWarehouseStock(order) { return (await api.post(`/warehouse/orders/${encodeURIComponent(order.orderNumber)}/approve-stock`)).data.data; },
   async stockCheck(order) { return (await api.post(`/orders/${encodeURIComponent(order.orderNumber)}/stock-check`)).data.data; },
   async approve(order, notes) { return (await api.post(`/orders/${encodeURIComponent(order.orderNumber)}/approve`, { notes })).data.data; },
+  async revise(order, notes) { return (await api.post(`/orders/${encodeURIComponent(order.orderNumber)}/revise`, { notes })).data.data; },
   async invoice(order, { invoiceDate, dueDate, paymentType, terminCount }) {
     return (await api.post(`/orders/${encodeURIComponent(order.orderNumber)}/invoice`, { invoiceDate, dueDate, paymentType, terminCount })).data;
   },

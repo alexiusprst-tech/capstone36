@@ -70,7 +70,7 @@ Approval order dan `spj_projects.director_approval` terpisah; sinkronisasi otoma
 | Kesiapan SPJ | Checklist pra-kirim versi yang ditetapkan, validasi sumber, actor/waktu dan bundel/versi file; checklist susulan tersendiri |
 | Dispatch/penerimaan customer | Referensi order/SPJ/payment, kurir/resi/actor/time, kunci aksi unik dan peristiwa stok; konfirmasi terima idempoten setelah dispatch |
 
-Belum ada tabel pembayaran/provider webhook atau shipment customer pada migrasi yang diperiksa. Jangan menjalankan SQL dari rancangan ini sebagai skema final. Sebelum menambah migrasi, putuskan provider, satuan nilai uang, daftar SPJ pra-kirim dan cakupan satu/multi-order; petakan state legacy, backfill tanpa mengarang lunas/terkirim, tambah constraint setelah membersihkan data, lalu uji migration/rollback pada salinan. Jangan mengubah migrasi historis untuk diam-diam menafsir ulang transaksi lama.
+Pembayaran invoice Customer memakai `invoice_payments` dan `payment_webhook_events`. Pada simulasi Sandbox yang memerlukan persetujuan Finance, `invoice_payments.requires_manual_review` menandai instruksi yang harus diperiksa. Tabel `invoice_payment_proofs` menyimpan referensi pembayaran, lokasi berkas privat, MIME, hash, status, alasan penolakan, petugas serta waktu pemeriksaan. Arsip pembayaran sebelum fitur ini tetap dapat dibaca tanpa lampiran. Rancangan pengiriman Customer dan cakupan multi-order perlu dicocokkan dengan migrasi masing-masing.
 
 ## Perlindungan operasi
 

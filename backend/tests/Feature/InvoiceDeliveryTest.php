@@ -12,6 +12,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -49,7 +50,9 @@ class InvoiceDeliveryTest extends TestCase
                 'notes' => 'Catatan internal negosiasi pemasok'],
             'items' => [['sku' => $sku, 'name' => 'Monitor ruang komputer', 'unit' => 'PCS', 'qty' => 2, 'price' => 2_000_000]],
         ])->assertOk()->json('data.version');
-        $this->postJson($base.'/submit', ['version' => $version])->assertOk()->assertJsonPath('data.status', 'Siap Invoice');
+        $this->postJson($base.'/submit', ['version' => $version])->assertOk()->assertJsonPath('data.status', 'Menunggu Verifikasi');
+        Sanctum::actingAs(User::factory()->create(['role' => 'DIREKTUR']));
+        $this->postJson($base.'/approve')->assertOk()->assertJsonPath('data.status', 'Siap Invoice');
         Sanctum::actingAs($this->finance);
         if ($issueInvoice) {
             $this->postJson($base.'/invoice', [
@@ -452,5 +455,91 @@ class InvoiceDeliveryTest extends TestCase
         $this->postJson($url)->assertOk()->assertJsonPath('data.latest.recipient', $school->email);
         $this->get($this->emailPath($school->email))->assertOk();
         $this->get($old)->assertNotFound();
+    }
+
+    public function test_default_recipient_works_with_mailtrap_sandbox_and_logs_sanitized_rejection(): void
+    {
+        config([
+            'mail.invoice_mailer' => 'mailtrap_sandbox',
+            'services.mailtrap_demo.use_default' => true,
+            'services.mailtrap_demo.recipient' => 'central@example.test',
+            'services.mailtrap_sandbox.token' => 'secret-sandbox-token-xyz',
+            'services.mailtrap_sandbox.inbox_id' => '123',
+        ]);
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://sandbox.api.mailtrap.io/api/send/123' => Http::sequence()
+                ->push(['success' => true, 'message_ids' => ['sandbox-1']])
+                ->push(['success' => false, 'errors' => ['Sending usage of this domain has reached its limit for central@example.test']], 403),
+        ]);
+
+        $warnings = [];
+        Log::listen(function ($event) use (&$warnings) {
+            if ($event->level === 'warning') {
+                $warnings[] = ['message' => $event->message, 'context' => $event->context];
+            }
+        });
+
+        $order = $this->orderFor(Customer::factory()->create(['email' => 'school@example.test']), issueInvoice: false);
+        $this->postJson('/api/orders/'.$order->order_number.'/invoice', [
+            'invoiceDate' => '2026-11-21',
+            'dueDate' => '2026-11-28',
+        ])->assertOk()
+            ->assertJsonPath('delivery.sent', true)
+            ->assertJsonPath('delivery.recipient', 'central@example.test');
+
+        $url = $this->deliveryUrl($order);
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.defaultRecipient', true)
+            ->assertJsonPath('data.recipient', 'central@example.test')
+            ->assertJsonPath('data.channel', 'mailtrap_sandbox')
+            ->assertJsonPath('data.latest.channel', 'mailtrap_sandbox')
+            ->assertJsonPath('data.active', true);
+
+        $this->postJson($url)->assertServiceUnavailable()
+            ->assertJsonPath('data.latest.status', 'failed')
+            ->assertJsonPath('data.active', true);
+
+        $rejectionLog = collect($warnings)->firstWhere('message', 'mailtrap_api_rejected');
+        $this->assertNotNull($rejectionLog);
+        $this->assertSame(403, $rejectionLog['context']['http_status']);
+        $this->assertSame('sandbox.api.mailtrap.io', $rejectionLog['context']['host']);
+        $serialized = (string) json_encode($rejectionLog);
+        $this->assertStringNotContainsString('secret-sandbox-token-xyz', $serialized);
+        $this->assertStringNotContainsString('central@example.test', $serialized);
+        $this->assertStringContainsString('[redacted-email]', $serialized);
+    }
+
+    public function test_default_recipient_works_with_smtp_and_reverts_to_customer_when_disabled(): void
+    {
+        config([
+            'mail.invoice_mailer' => 'smtp',
+            'services.mailtrap_demo.use_default' => true,
+            'services.mailtrap_demo.recipient' => 'central@example.test',
+        ]);
+
+        $order = $this->orderFor(Customer::factory()->create(['email' => 'school@example.test']), issueInvoice: false);
+        $this->postJson('/api/orders/'.$order->order_number.'/invoice', [
+            'invoiceDate' => '2026-11-21',
+            'dueDate' => '2026-11-28',
+        ])->assertOk()
+            ->assertJsonPath('delivery.sent', true)
+            ->assertJsonPath('delivery.recipient', 'central@example.test');
+
+        $url = $this->deliveryUrl($order);
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.defaultRecipient', true)
+            ->assertJsonPath('data.recipient', 'central@example.test')
+            ->assertJsonPath('data.channel', 'smtp')
+            ->assertJsonPath('data.latest.channel', 'smtp')
+            ->assertJsonPath('data.active', true);
+
+        $this->get($this->emailPath('central@example.test'))->assertOk();
+
+        config(['services.mailtrap_demo.use_default' => false]);
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.defaultRecipient', false)
+            ->assertJsonPath('data.recipient', 'school@example.test')
+            ->assertJsonPath('data.active', false);
     }
 }

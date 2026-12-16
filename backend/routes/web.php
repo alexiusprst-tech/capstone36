@@ -4,6 +4,7 @@ use App\Http\Controllers\CustomerInvoiceController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\SessionController;
 use App\Http\Middleware\EnsurePageRole;
+use App\Http\Middleware\EnsurePasswordChanged;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -11,12 +12,20 @@ Route::get('/', fn (Request $request) => redirect(
     config('pages.homes.'.$request->user()?->role, '/login'),
 ));
 
-Route::post('/login', [SessionController::class, 'store'])->middleware('throttle:10,1');
+Route::post('/login', [SessionController::class, 'store'])->middleware('throttle:auth-login');
 Route::post('/logout', [SessionController::class, 'destroy'])->middleware('auth');
 
 // Keep bearer links out of session history and the internal Inertia application.
 Route::get('/invoice-access/{token}', CustomerInvoiceController::class)
     ->withoutMiddleware('web')->name('invoice.customer.access');
+Route::post('/invoice-access/{token}/pay', [CustomerInvoiceController::class, 'createPayment'])
+    ->withoutMiddleware('web')->middleware('throttle:portal-payment')->name('invoice.customer.pay');
+Route::post('/invoice-access/{token}/proof', [CustomerInvoiceController::class, 'submitProof'])
+    ->withoutMiddleware('web')->middleware('throttle:portal-submit-proof')->name('invoice.customer.proof');
+Route::get('/invoice-access/{token}/proof-file', [CustomerInvoiceController::class, 'proofFile'])
+    ->withoutMiddleware('web')->middleware('throttle:portal-order-lookup')->name('invoice.customer.proof-file');
+Route::post('/invoice-access/{token}/check-status', [CustomerInvoiceController::class, 'checkStatus'])
+    ->withoutMiddleware('web')->middleware('throttle:portal-payment')->name('invoice.customer.check');
 
 Route::get('/templates/{filename}', function (string $filename) {
     $cleanFilename = basename(urldecode($filename));
@@ -46,6 +55,8 @@ foreach (config('pages.routes') as $page) {
 
     $route = Route::get($page['path'], PageController::class)->name($page['name']);
     if ($page['role']) {
-        $route->middleware(['auth', EnsurePageRole::class.':'.$page['role']]);
+        $route->middleware(['auth', EnsurePasswordChanged::class, EnsurePageRole::class.':'.$page['role']]);
+    } elseif (! empty($page['auth'])) {
+        $route->middleware(['auth']);
     }
 }

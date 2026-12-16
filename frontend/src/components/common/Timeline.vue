@@ -6,8 +6,8 @@
           <!-- Connecting vertical line -->
           <span
             v-if="itemIdx !== timeline.length - 1"
-            :class="item.status === 'completed' ? 'bg-emerald-300' : 'bg-slate-200'"
-            class="absolute left-4 top-4 -ml-px h-full w-0.5 transition-colors"
+            :class="item.status === 'completed' ? 'bg-green-500/50' : 'bg-slate-200'"
+            class="absolute left-3.5 top-4 -ml-px h-full w-0.5 transition-colors"
             aria-hidden="true"
           ></span>
 
@@ -17,13 +17,13 @@
               <div
                 :class="[
                   item.status === 'completed'
-                    ? 'bg-emerald-500 text-white ring-4 ring-emerald-50 shadow-xs'
+                    ? 'bg-green-600 text-white'
                     : item.status === 'in_progress'
-                    ? 'bg-alpharo-600 text-white ring-4 ring-alpharo-50 animate-pulse shadow-xs'
+                    ? 'bg-white text-alpharo-600 border-2 border-alpharo-600'
                     : item.status === 'rejected'
-                    ? 'bg-rose-500 text-white ring-4 ring-rose-50 shadow-xs'
-                    : 'bg-slate-200 text-slate-400',
-                  'h-8 w-8 rounded-full flex items-center justify-center transition-all shrink-0'
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-slate-100 text-slate-500 border border-slate-200',
+                  'h-7 w-7 rounded-full flex items-center justify-center transition-all shrink-0'
                 ]"
               >
                 <!-- Completed Check Icon -->
@@ -45,48 +45,50 @@
 
             <!-- Content -->
             <div class="min-w-0 flex-1 pt-0.5">
-              <div class="flex flex-wrap items-center justify-between gap-y-1 text-xs">
-                <p class="font-semibold text-slate-900 text-sm flex flex-wrap items-center gap-2">
-                  <span>{{ item.stage }}</span>
-                  <span
-                    v-if="item.status === 'in_progress'"
-                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-alpharo-100 text-alpharo-600 border border-alpharo-200"
-                  >
-                    Aktif Saat Ini
-                  </span>
-                  <span
-                    v-else-if="item.status === 'rejected'"
-                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-700 border border-rose-200"
-                  >
-                    Perhatian
-                  </span>
-                </p>
-                <span class="text-slate-400 whitespace-nowrap ml-2 font-mono text-[11px]">
-                  {{ item.timestamp || '-' }}
-                </span>
-              </div>
+              <slot name="event" :item="item">
+                <div class="flex flex-wrap items-center justify-between gap-y-1 text-xs">
+                  <p class="font-semibold text-slate-900 text-sm flex flex-wrap items-center gap-2">
+                    <span>{{ item.stage }}</span>
+                      <span
+                        v-if="item.status === 'in_progress'"
+                        class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-white text-alpharo-700 border border-slate-200"
+                      >
+                        Aktif Saat Ini
+                      </span>
+                      <span
+                        v-else-if="item.status === 'rejected'"
+                        class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-white text-rose-700 border border-slate-200"
+                      >
+                        Perhatian
+                      </span>
+                    </p>
+                    <span class="text-slate-400 whitespace-nowrap ml-2 font-mono text-xs">
+                      {{ item.timestamp || '-' }}
+                    </span>
+                  </div>
 
-              <div class="mt-1 flex items-center gap-2 text-xs text-slate-600">
-                <span class="font-medium text-slate-700">{{ item.user }}</span>
-                <span v-if="item.user && item.user !== '-'">•</span>
-                <span
-                  :class="[
-                    item.status === 'completed'
-                      ? 'text-emerald-700 font-semibold'
-                      : item.status === 'in_progress'
-                      ? 'text-alpharo-600 font-semibold'
-                      : item.status === 'rejected'
-                      ? 'text-rose-700 font-semibold'
-                      : 'text-slate-400'
-                  ]"
-                >
-                  {{ item.status === 'completed' ? 'Tuntas' : item.status === 'in_progress' ? 'Sedang Berjalan' : item.status === 'rejected' ? 'Ditolak / Ditahan' : 'Menunggu' }}
-                </span>
-              </div>
+                  <div class="mt-1 flex items-center gap-2 text-xs text-slate-600">
+                    <span class="font-medium text-slate-700">{{ item.user }}</span>
+                    <span v-if="item.user && item.user !== '-'">•</span>
+                    <span
+                      :class="[
+                        item.status === 'completed'
+                          ? 'text-green-700 font-semibold'
+                          : item.status === 'in_progress'
+                          ? 'text-alpharo-700 font-semibold'
+                          : item.status === 'rejected'
+                          ? 'text-rose-700 font-semibold'
+                          : 'text-slate-400'
+                      ]"
+                    >
+                      {{ item.status === 'completed' ? 'Tuntas' : item.status === 'in_progress' ? 'Sedang Berjalan' : item.status === 'rejected' ? 'Ditolak / Ditahan' : 'Menunggu' }}
+                    </span>
+                  </div>
 
-              <p v-if="item.notes && item.notes !== '-'" class="mt-1.5 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-200 leading-relaxed">
-                {{ item.notes }}
-              </p>
+                  <p v-if="item.notes && item.notes !== '-'" class="mt-1.5 text-xs text-slate-600 border-l-2 border-slate-200 pl-3 leading-relaxed">
+                    {{ item.notes }}
+                  </p>
+              </slot>
             </div>
           </div>
         </div>

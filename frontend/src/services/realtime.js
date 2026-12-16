@@ -23,10 +23,38 @@ if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
 
 // Handlers for in-app UI listeners (AppLayout bell pulse, badge animation)
 const listeners = new Set();
+const shipmentListeners = new Set();
 
 export function onRealtimeNotification(callback) {
   listeners.add(callback);
   return () => listeners.delete(callback);
+}
+
+export function onRealtimeShipmentUpdate(callback) {
+  shipmentListeners.add(callback);
+  return () => shipmentListeners.delete(callback);
+}
+
+export function broadcastShipmentUpdate(shipment) {
+  if (!shipment) return;
+  if (channel) {
+    try {
+      channel.postMessage({
+        type: 'SHIPMENT_DISPATCH',
+        payload: shipment,
+        timestamp: Date.now(),
+      });
+    } catch {
+      // ignore BroadcastChannel error
+    }
+  }
+  shipmentListeners.forEach((cb) => {
+    try {
+      cb(shipment);
+    } catch {
+      // ignore listener error
+    }
+  });
 }
 
 // Dispatch notification to current tab and broadcast to all other open tabs
@@ -87,7 +115,7 @@ export function handleIncomingNotification(notif, isLocalSender = false) {
   if (isTarget) {
     const toast = useToast();
     toast.show(
-      `🔔 [${notif.category?.toUpperCase() || 'NOTIFIKASI'}] ${notif.title}: ${notif.message}`,
+      `[${notif.category?.toUpperCase() || 'NOTIFIKASI'}] ${notif.title}: ${notif.message}`,
       'info',
       5500
     );
@@ -109,6 +137,15 @@ if (channel) {
     } else if (event.data?.type === 'PURCHASE_DISPATCH') {
       const updatedPurchase = event.data.payload;
       if (updatedPurchase?.purchase_code) storeActions.mergePurchases([updatedPurchase]);
+    } else if (event.data?.type === 'SHIPMENT_DISPATCH') {
+      const updatedShipment = event.data.payload;
+      shipmentListeners.forEach((cb) => {
+        try {
+          cb(updatedShipment);
+        } catch {
+          // ignore listener error
+        }
+      });
     }
   };
 }
@@ -138,6 +175,8 @@ if (typeof window !== 'undefined') {
 export default {
   broadcastNotification,
   broadcastPurchaseUpdate,
+  broadcastShipmentUpdate,
   onRealtimeNotification,
+  onRealtimeShipmentUpdate,
   handleIncomingNotification,
 };

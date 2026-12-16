@@ -13,7 +13,7 @@ class InventoryMovementController extends Controller
     {
         $validated = $request->validate([
             'search' => 'nullable|string|max:255',
-            'type' => 'nullable|string|in:OPENING,ADJUSTMENT,RECEIPT',
+            'type' => 'nullable|string|in:OPENING,ADJUSTMENT,RECEIPT,SHIPMENT',
             'product_id' => 'nullable|integer|min:1',
             'per_page' => 'nullable|integer|min:1|max:100',
         ]);

@@ -2,37 +2,32 @@
   <AppLayout>
     <template #header>
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <!-- Title with Truck icon matching screenshot -->
-        <div class="flex items-center gap-2.5">
-          <div class="p-1.5 bg-slate-100 rounded-lg text-slate-800 flex items-center justify-center">
-            <Truck class="w-6 h-6 stroke-[2.2]" />
-          </div>
-          <div>
-            <h1 class="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight">Data Supplier</h1>
-          </div>
+        <div>
+          <h1 class="text-2xl font-semibold text-slate-900 tracking-tight">Data Supplier</h1>
+          <p class="text-sm text-slate-500 mt-1">
+            Database rekanan pemasok barang, rekening pembayaran, dan legalitas NPWP.
+          </p>
         </div>
 
-        <!-- Top Right Actions -->
-        <div class="flex items-center flex-wrap gap-2.5">
-          <!-- Info Alur PROBIS TO-BE Button -->
+        <div class="flex items-center flex-wrap gap-2">
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 px-3 py-2 bg-alpharo-50 hover:bg-alpharo-100 text-alpharo-600 font-semibold rounded-lg text-xs border border-alpharo-200 shadow-2xs transition-colors cursor-pointer"
+            class="ui-btn ui-btn-tonal"
+            :aria-expanded="showProbisInfo"
             title="Klik untuk melihat peran Supplier pada Alur PROBIS TO-BE"
             @click="showProbisInfo = !showProbisInfo"
           >
-            <Info class="w-4 h-4 text-alpharo-600" />
+            <Info class="w-4 h-4" />
             <span>Alur PROBIS TO-BE</span>
           </button>
 
-          <!-- Tambah Button matching screenshot (+ Tambah in Blue) -->
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 px-4 py-2 bg-alpharo-600 hover:bg-alpharo-700 active:bg-alpharo-800 text-white font-semibold rounded-lg text-xs shadow-xs transition-colors cursor-pointer"
+            class="ui-btn ui-btn-primary"
             @click="openAddModal"
           >
-            <Plus class="w-4 h-4 stroke-[2.5]" />
-            <span>Tambah</span>
+            <Plus class="w-4 h-4" />
+            <span>Tambah Supplier</span>
           </button>
         </div>
       </div>
@@ -43,20 +38,20 @@
       <button type="button" class="mt-2 underline font-semibold" @click="loadSuppliers">Muat ulang supplier</button>
     </div>
 
-    <!-- PROBIS TO-BE CONTEXT BANNER (Collapsible) -->
+    <!-- PROBIS TO-BE CONTEXT BANNER -->
     <div
       v-if="showProbisInfo"
-      class="bg-alpharo-50/80 border border-alpharo-200 rounded-xl p-4 mb-5 text-xs text-slate-700 animate-in fade-in duration-200"
+      class="bg-alpharo-50/80 border border-alpharo-200 rounded-xl p-4 mb-5 text-[13px] text-slate-700"
     >
       <div class="flex items-start justify-between gap-3">
         <div class="flex items-start gap-2.5">
           <Info class="w-5 h-5 text-alpharo-600 shrink-0 mt-0.5" />
           <div class="space-y-1">
-            <p class="font-semibold text-alpharo-900 text-sm">Peran Finance & Supplier dalam Alur Bisnis TO-BE (CV Alpharo Artha Jaya)</p>
-            <p class="leading-relaxed text-slate-600">
+            <h2 class="font-semibold text-alpharo-900 text-sm">Peran Finance & Supplier dalam Alur Bisnis TO-BE (CV Alpharo Artha Jaya)</h2>
+            <p class="leading-relaxed text-slate-600 text-[13px]">
               Berdasarkan alur proses bisnis TO-BE:
             </p>
-            <ul class="list-disc list-inside space-y-0.5 text-slate-600 pl-1">
+            <ul class="list-disc list-inside space-y-0.5 text-slate-600 text-xs pl-1">
               <li><strong>Tahap 4 (Pengadaan Barang):</strong> Jika stok di gudang tidak tersedia, Warehouse mengajukan kebutuhan pengadaan ke Finance. Finance bertugas memesan barang ke supplier sesuai database ini.</li>
               <li><strong>Tahap 5 (Pemeriksaan Fisik Gudang):</strong> Warehouse memeriksa barang yang dikirim supplier. Apabila terdapat ketidaksesuaian/cacat fisik, divisi Finance yang menindaklanjuti ketidaksesuaian kepada supplier untuk penggantian/pemenuhan ulang.</li>
               <li><strong>Faktur & Pembayaran:</strong> Finance melakukan verifikasi faktur pembelian, jatuh tempo, serta penyelesaian pembayaran supplier.</li>
@@ -65,7 +60,8 @@
         </div>
         <button
           type="button"
-          class="text-slate-400 hover:text-slate-600 p-1"
+          aria-label="Tutup informasi alur PROBIS"
+          class="ui-icon-btn ui-btn-ghost shrink-0"
           @click="showProbisInfo = false"
         >
           <X class="w-4 h-4" />
@@ -73,63 +69,57 @@
       </div>
     </div>
 
-    <!-- PENCARIAN CARD (Matching Screenshot Exactly) -->
-    <div class="ui-panel bg-white rounded-xl border border-slate-200/90 mb-5 shadow-2xs overflow-hidden">
-      <!-- Top green accent line -->
-      <div class="h-px bg-slate-200 w-full"></div>
-
+    <!-- PENCARIAN CARD -->
+    <div class="ui-panel bg-white rounded-xl border border-slate-200 mb-5 overflow-hidden">
       <div class="p-4 sm:p-5">
-        <label class="block text-xs font-semibold text-slate-700 mb-2">Pencarian</label>
+        <label for="finance-supplier-search" class="block text-[13px] font-medium text-slate-700 mb-2">Pencarian</label>
         <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <!-- Search Input with placeholder Cari ID / nama / alamat / kontak / no HP / email / NPWP -->
           <div class="relative flex-1">
             <input
+              id="finance-supplier-search"
               v-model="searchQuery"
               type="text"
               placeholder="Cari ID / nama / alamat / kontak / no HP / email / NPWP"
-              class="w-full pl-3.5 pr-8 py-2 text-xs rounded-lg border border-slate-300 bg-white placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#0284c7] focus:border-transparent transition-all text-slate-800"
+              class="w-full pl-3.5 pr-12 py-2 text-[13px] rounded-lg border border-slate-300 bg-white placeholder:text-slate-500 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600 transition-all text-slate-800"
               @keydown.enter.prevent="handleSearch"
             />
             <button
               v-if="searchQuery"
               type="button"
-              class="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+              aria-label="Hapus pencarian"
+              class="ui-icon-btn ui-btn-ghost absolute right-0.5 top-1/2 -translate-y-1/2"
               title="Hapus pencarian"
               @click="clearSearch"
             >
-              <X class="w-3.5 h-3.5" />
+              <X class="w-4 h-4" />
             </button>
           </div>
 
-          <!-- Buttons: Cari (Blue), Reset (White), Excel (Green) -->
           <div class="flex items-center gap-2">
-            <!-- Cari Button -->
             <button
               type="button"
-              class="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-alpharo-600 hover:bg-alpharo-700 active:bg-alpharo-800 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+              class="ui-btn ui-btn-tonal"
               @click="handleSearch"
             >
-              <Search class="w-3.5 h-3.5 stroke-[2.5]" />
+              <Search class="w-4 h-4" />
               <span>Cari</span>
             </button>
 
-            <!-- Reset Button -->
             <button
               type="button"
-              class="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 rounded-lg text-xs font-medium border border-slate-300 shadow-2xs transition-colors cursor-pointer"
+              class="ui-btn ui-btn-secondary"
               @click="handleReset"
             >
-              <RotateCcw class="w-3.5 h-3.5" />
+              <RotateCcw class="w-4 h-4" />
               <span>Reset</span>
             </button>
 
-            <!-- Excel Button -->
             <button
               type="button"
-              class="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#15803d] hover:bg-[#166534] active:bg-[#14532d] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+              class="ui-btn ui-btn-secondary"
               @click="exportToExcel"
             >
-              <FileSpreadsheet class="w-3.5 h-3.5" />
+              <FileSpreadsheet class="w-4 h-4 text-green-600" aria-hidden="true" />
               <span>Excel</span>
             </button>
           </div>
@@ -137,194 +127,105 @@
       </div>
     </div>
 
-    <!-- DATA TABLE CONTAINER (Matching Screenshot Exactly) -->
-    <div class="ui-panel bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
-      <!-- Top green accent line -->
-      <div class="h-px bg-slate-200 w-full"></div>
-
+    <!-- DATA TABLE CONTAINER -->
+    <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
       <div class="overflow-x-auto">
-        <table class="ui-table-wide ui-table w-full text-left text-xs border-collapse">
+        <table class="ui-table-wide ui-table w-full text-left text-[13px] border-collapse">
           <thead>
-            <tr class="bg-slate-50/80 border-b border-slate-200 text-slate-700 font-semibold text-[11px] tracking-normal select-none">
-              <!-- ID Column with ▲ sort indicator -->
-              <th
-                class="py-3 px-4 cursor-pointer hover:bg-slate-100/60 transition-colors whitespace-nowrap"
-                @click="sortByCol('code')"
-              >
-                <div class="flex items-center gap-1">
-                  <span>ID</span>
-                  <span class="text-[11px] text-slate-500 font-mono">
-                    {{ sortCol === 'code' ? (sortDir === 'asc' ? '▲' : '▼') : '▲' }}
-                  </span>
-                </div>
-              </th>
-
-              <!-- Nama Supplier with ↓↑ sort indicator -->
-              <th
-                class="py-3 px-4 cursor-pointer hover:bg-slate-100/60 transition-colors whitespace-nowrap"
-                @click="sortByCol('name')"
-              >
-                <div class="flex items-center gap-1">
-                  <span>Nama Supplier</span>
-                  <span class="text-[11px] text-slate-400">
-                    {{ sortCol === 'name' ? (sortDir === 'asc' ? '▲' : '▼') : '↓↑' }}
-                  </span>
-                </div>
-              </th>
-
-              <!-- Alamat -->
-              <th class="py-3 px-4 whitespace-nowrap">
-                <span>Alamat</span>
-              </th>
-
-              <!-- Contact Person with ↓↑ sort indicator -->
-              <th
-                class="py-3 px-4 cursor-pointer hover:bg-slate-100/60 transition-colors whitespace-nowrap"
-                @click="sortByCol('contactPerson')"
-              >
-                <div class="flex items-center gap-1">
-                  <span>Contact Person</span>
-                  <span class="text-[11px] text-slate-400">
-                    {{ sortCol === 'contactPerson' ? (sortDir === 'asc' ? '▲' : '▼') : '↓↑' }}
-                  </span>
-                </div>
-              </th>
-
-              <!-- No HP with ↓↑ sort indicator -->
-              <th
-                class="py-3 px-4 cursor-pointer hover:bg-slate-100/60 transition-colors whitespace-nowrap"
-                @click="sortByCol('phone')"
-              >
-                <div class="flex items-center gap-1">
-                  <span>No HP</span>
-                  <span class="text-[11px] text-slate-400">
-                    {{ sortCol === 'phone' ? (sortDir === 'asc' ? '▲' : '▼') : '↓↑' }}
-                  </span>
-                </div>
-              </th>
-
-              <!-- Email with ↓↑ sort indicator -->
-              <th
-                class="py-3 px-4 cursor-pointer hover:bg-slate-100/60 transition-colors whitespace-nowrap"
-                @click="sortByCol('email')"
-              >
-                <div class="flex items-center gap-1">
-                  <span>Email</span>
-                  <span class="text-[11px] text-slate-400">
-                    {{ sortCol === 'email' ? (sortDir === 'asc' ? '▲' : '▼') : '↓↑' }}
-                  </span>
-                </div>
-              </th>
-
-              <!-- NPWP with ↓↑ sort indicator -->
-              <th
-                class="py-3 px-4 cursor-pointer hover:bg-slate-100/60 transition-colors whitespace-nowrap"
-                @click="sortByCol('npwp')"
-              >
-                <div class="flex items-center gap-1">
-                  <span>NPWP</span>
-                  <span class="text-[11px] text-slate-400">
-                    {{ sortCol === 'npwp' ? (sortDir === 'asc' ? '▲' : '▼') : '↓↑' }}
-                  </span>
-                </div>
-              </th>
-
-              <!-- Aksi -->
-              <th class="py-3 px-4 text-center whitespace-nowrap">
-                <span>Aksi</span>
+            <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold text-xs select-none">
+              <th v-for="column in supplierColumns" :key="column.label" scope="col"
+                :aria-sort="column.key === sortCol ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined"
+                class="px-4 whitespace-nowrap" :class="column.label === 'Aksi' ? 'text-center' : 'text-left'">
+                <button v-if="column.key" type="button" class="ui-btn ui-btn-ghost ui-btn-sm"
+                  @click="sortByCol(column.key)">
+                  {{ column.label }}
+                  <component :is="column.key !== sortCol ? ArrowUpDown : sortDir === 'asc' ? ArrowUp : ArrowDown"
+                    class="size-3.5" aria-hidden="true" />
+                </button>
+                <span v-else>{{ column.label }}</span>
               </th>
             </tr>
           </thead>
 
           <tbody class="divide-y divide-slate-100">
-            <!-- Row Items when data exists -->
             <tr
               v-for="sup in paginatedSuppliers"
               :key="sup.id || sup.code"
               class="hover:bg-slate-50/70 transition-colors"
             >
-              <!-- ID -->
-              <td class="py-3.5 px-4 font-semibold text-[#1e40af] font-mono whitespace-nowrap">
+              <td class="py-3.5 px-4 font-semibold text-alpharo-700 font-mono whitespace-nowrap">
                 {{ sup.code || `SUP${String(sup.id).padStart(5, '0')}` }}
               </td>
 
-              <!-- Nama Supplier -->
               <td class="py-3.5 px-4 font-medium text-slate-900 whitespace-nowrap">
                 <div class="flex items-center gap-2">
                   <span>{{ sup.name }}</span>
                   <span
                     v-if="sup.status === 'Nonaktif'"
-                    class="px-1.5 py-0.2 bg-slate-100 text-slate-500 rounded text-[11px] font-semibold"
+                    class="px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded-md text-xs font-semibold"
                   >
                     Nonaktif
                   </span>
                 </div>
               </td>
 
-              <!-- Alamat -->
-              <td class="py-3.5 px-4 text-slate-600 max-w-xs md:max-w-sm truncate text-[11px] leading-relaxed" :title="sup.address">
+              <td class="py-3.5 px-4 text-slate-600 max-w-xs md:max-w-sm truncate text-[13px] leading-relaxed" :title="sup.address">
                 {{ sup.address || '-' }}
               </td>
 
-              <!-- Contact Person -->
-              <td class="py-3.5 px-4 text-slate-700 whitespace-nowrap text-xs">
+              <td class="py-3.5 px-4 text-slate-700 whitespace-nowrap">
                 {{ sup.contactPerson || sup.contact_person || '-' }}
               </td>
 
-              <!-- No HP -->
-              <td class="py-3.5 px-4 text-slate-700 font-mono whitespace-nowrap text-xs">
+              <td class="py-3.5 px-4 text-slate-700 font-mono whitespace-nowrap">
                 {{ sup.phone || '-' }}
               </td>
 
-              <!-- Email -->
-              <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap text-xs">
+              <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap">
                 {{ sup.email || '-' }}
               </td>
 
-              <!-- NPWP -->
-              <td class="py-3.5 px-4 text-slate-700 font-mono whitespace-nowrap text-xs">
+              <td class="py-3.5 px-4 text-slate-700 font-mono whitespace-nowrap">
                 {{ sup.npwp || '-' }}
               </td>
 
-              <!-- Aksi -->
               <td class="py-3.5 px-4 text-center whitespace-nowrap">
                 <div class="flex items-center justify-center gap-1.5">
-                  <!-- Detail Button -->
                   <button
                     type="button"
-                    class="p-1.5 bg-alpharo-600 hover:bg-alpharo-700 text-white rounded shadow-2xs transition-colors cursor-pointer"
+                    class="ui-icon-btn ui-btn-ghost"
                     title="Lihat Detail Supplier"
+                    :aria-label="`Lihat detail supplier ${sup.name}`"
                     @click="openDetailModal(sup)"
                   >
-                    <Eye class="w-3.5 h-3.5" />
+                    <Eye class="w-4 h-4" />
                   </button>
 
-                  <!-- Edit Button (Amber) -->
                   <button
                     type="button"
-                    class="p-1.5 bg-[#eab308] hover:bg-[#ca8a04] text-white rounded shadow-2xs transition-colors cursor-pointer"
+                    class="ui-icon-btn ui-btn-ghost"
                     title="Edit Data Supplier"
+                    :aria-label="`Edit supplier ${sup.name}`"
                     @click="openEditModal(sup)"
                   >
-                    <Edit3 class="w-3.5 h-3.5" />
+                    <Edit3 class="w-4 h-4" />
                   </button>
 
-                  <!-- Delete Button (Red) -->
                   <button
                     type="button"
-                    class="p-1.5 bg-[#ef4444] hover:bg-[#dc2626] text-white rounded shadow-2xs transition-colors cursor-pointer"
+                    class="ui-icon-btn ui-btn-danger-ghost"
                     title="Hapus Supplier"
+                    :aria-label="`Hapus supplier ${sup.name}`"
                     @click="confirmDelete(sup)"
                   >
-                    <Trash2 class="w-3.5 h-3.5" />
+                    <Trash2 class="w-4 h-4" />
                   </button>
                 </div>
               </td>
             </tr>
 
-            <!-- Empty State matching screenshot: "Tidak ada data" -->
             <tr v-if="filteredSuppliers.length === 0">
-              <td colspan="8" class="py-12 text-center text-slate-400 font-medium text-xs"><div class="ui-empty-state">
+              <td colspan="8" class="py-12 text-center text-slate-500 font-medium text-[13px]"><div class="ui-empty-state">
                 Tidak ada data
               </div></td>
             </tr>
@@ -332,9 +233,8 @@
         </table>
       </div>
 
-      <!-- PAGINATION FOOTER (Matching Screenshot Exactly) -->
+      <!-- PAGINATION FOOTER -->
       <div class="p-4 bg-white border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600 select-none">
-        <!-- Left: Menampilkan 0 - 0 dari 0 data -->
         <div>
           <span>
             Menampilkan
@@ -347,69 +247,53 @@
           </span>
         </div>
 
-        <!-- Right: First | Prev | 1 | Next | Last | [10 data v] -->
         <div class="flex items-center gap-1.5 flex-wrap">
-          <!-- First -->
           <button
             type="button"
             :disabled="currentPage === 1 || totalPages === 0"
-            class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium text-xs cursor-pointer transition-colors"
+            class="ui-btn ui-btn-secondary ui-btn-sm"
             @click="currentPage = 1"
           >
-            First
+            Pertama
           </button>
 
-          <!-- Prev -->
           <button
             type="button"
             :disabled="currentPage === 1 || totalPages === 0"
-            class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium text-xs cursor-pointer transition-colors"
+            class="ui-btn ui-btn-secondary ui-btn-sm"
             @click="currentPage--"
           >
-            Prev
+            Sebelumnya
           </button>
 
-          <!-- Dynamic Page Buttons -->
           <button
             v-for="page in displayedPages"
             :key="page"
+            :aria-current="currentPage === page ? 'page' : undefined"
             type="button"
             :class="[
-              currentPage === page
-                ? 'bg-[#1e40af] text-white font-semibold border-[#1e40af]'
-                : 'bg-white text-slate-700 hover:bg-slate-50 border-slate-300 font-medium',
-              'px-3 py-1 rounded border text-xs cursor-pointer transition-colors'
+              'ui-btn ui-btn-sm',
+              currentPage === page ? 'ui-btn-primary' : 'ui-btn-secondary'
             ]"
             @click="currentPage = page"
           >
             {{ page }}
           </button>
 
-          <!-- Next -->
           <button
             type="button"
             :disabled="currentPage >= totalPages || totalPages === 0"
-            class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium text-xs cursor-pointer transition-colors"
+            class="ui-btn ui-btn-secondary ui-btn-sm"
             @click="currentPage++"
           >
-            Next
+            Berikutnya
           </button>
 
-          <!-- Last -->
-          <button
-            type="button"
-            :disabled="currentPage >= totalPages || totalPages === 0"
-            class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium text-xs cursor-pointer transition-colors"
-            @click="currentPage = totalPages"
-          >
-            Last
-          </button>
-
-          <!-- Items per page dropdown matching screenshot: 10 data -->
           <div class="relative ml-1">
             <select
               v-model="perPage"
-              class="px-2.5 py-1 pr-6 text-xs rounded border border-slate-300 bg-white text-slate-700 focus:outline-hidden focus:ring-1 focus:ring-[#0284c7] cursor-pointer"
+              aria-label="Jumlah data per halaman"
+              class="px-2.5 py-1.5 pr-6 text-[13px] rounded-lg border border-slate-300 bg-white text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 cursor-pointer"
               @change="handlePerPageChange"
             >
               <option :value="10">10 data</option>
@@ -427,153 +311,142 @@
       v-model="supplierModalOpen"
       :title="isEditing ? 'Edit Data Supplier' : 'Tambah Supplier Baru'"
       :subtitle="isEditing ? 'Perbarui informasi profil dan legalitas supplier' : 'Lengkapi data rekanan pengadaan barang CV Alpharo'"
-      max-width="2xl"
+      size="2xl"
     >
       <form class="space-y-4" @submit.prevent="saveSupplier">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <!-- Kode Supplier -->
           <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1" for="supplier-code">
-              ID / Kode Supplier <span class="text-rose-500">*</span>
+            <label class="block text-[13px] font-medium text-slate-700 mb-1" for="supplier-code">
+              ID / Kode Supplier <span class="text-rose-600">*</span>
             </label>
             <input id="supplier-code"
               v-model="supplierForm.code"
               type="text"
               placeholder="Contoh: SUP00001"
               required
-              class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-[#0284c7] font-mono bg-slate-50"
+              class="w-full px-3 py-2 text-[13px] border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600 font-mono bg-slate-50"
             />
           </div>
 
-          <!-- Status -->
           <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1" for="supplier-status">Status Keaktifan</label>
+            <label class="block text-[13px] font-medium text-slate-700 mb-1" for="supplier-status">Status Keaktifan</label>
             <select id="supplier-status"
               v-model="supplierForm.status"
-              class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-[#0284c7] bg-white cursor-pointer"
+              class="w-full px-3 py-2 text-[13px] border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600 bg-white cursor-pointer"
             >
               <option value="Aktif">Aktif</option>
               <option value="Nonaktif">Nonaktif</option>
             </select>
           </div>
 
-          <!-- Nama Supplier -->
           <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold text-slate-700 mb-1" for="supplier-name">
-              Nama Supplier / Perusahaan <span class="text-rose-500">*</span>
+            <label class="block text-[13px] font-medium text-slate-700 mb-1" for="supplier-name">
+              Nama Supplier / Perusahaan <span class="text-rose-600">*</span>
             </label>
             <input id="supplier-name"
               v-model="supplierForm.name"
               type="text"
               placeholder="Contoh: PT Synnex Metrodata Indonesia"
               required
-              class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-[#0284c7]"
+              class="w-full px-3 py-2 text-[13px] border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
             />
           </div>
 
-          <!-- Contact Person -->
           <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1" for="supplier-contactPerson">Contact Person (PIC)</label>
+            <label class="block text-[13px] font-medium text-slate-700 mb-1" for="supplier-contactPerson">PIC / Kontak</label>
             <input id="supplier-contactPerson"
               v-model="supplierForm.contactPerson"
               type="text"
               placeholder="Contoh: Hendra Gunawan (Sales)"
-              class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-[#0284c7]"
+              class="w-full px-3 py-2 text-[13px] border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
             />
           </div>
 
-          <!-- No HP / Telepon -->
           <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1" for="supplier-phone">No HP / Telepon / WhatsApp</label>
+            <label class="block text-[13px] font-medium text-slate-700 mb-1" for="supplier-phone">No HP / Telepon / WhatsApp</label>
             <input id="supplier-phone"
               v-model="supplierForm.phone"
               type="text"
               placeholder="Contoh: 021-29345800 / 081298765432"
-              class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-[#0284c7] font-mono"
+              class="w-full px-3 py-2 text-[13px] border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600 font-mono"
             />
           </div>
 
-          <!-- Email -->
           <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1" for="supplier-email">Email</label>
+            <label class="block text-[13px] font-medium text-slate-700 mb-1" for="supplier-email">Email</label>
             <input id="supplier-email"
               v-model="supplierForm.email"
               type="email"
               placeholder="Contoh: sales@synnexmetrodata.com"
-              class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-[#0284c7]"
+              class="w-full px-3 py-2 text-[13px] border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
             />
           </div>
 
-          <!-- NPWP -->
           <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1" for="supplier-npwp">NPWP Supplier</label>
+            <label class="block text-[13px] font-medium text-slate-700 mb-1" for="supplier-npwp">NPWP Supplier</label>
             <input id="supplier-npwp"
               v-model="supplierForm.npwp"
               type="text"
               placeholder="Contoh: 01.345.678.9-031.000"
-              class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-[#0284c7] font-mono"
+              class="w-full px-3 py-2 text-[13px] border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600 font-mono"
             />
           </div>
 
-          <!-- Rekening Bank (Finance Payment Info) -->
           <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1" for="supplier-bankName">Nama Bank</label>
+            <label class="block text-[13px] font-medium text-slate-700 mb-1" for="supplier-bankName">Nama Bank</label>
             <input id="supplier-bankName"
               v-model="supplierForm.bankName"
               type="text"
               placeholder="Contoh: BCA / Mandiri / BNI"
-              class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-[#0284c7]"
+              class="w-full px-3 py-2 text-[13px] border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
             />
           </div>
 
           <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1" for="supplier-bankAccountNumber">Nomor Rekening</label>
+            <label class="block text-[13px] font-medium text-slate-700 mb-1" for="supplier-bankAccountNumber">Nomor Rekening</label>
             <input id="supplier-bankAccountNumber"
               v-model="supplierForm.bankAccountNumber"
               type="text"
               placeholder="Contoh: 5001239841"
-              class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-[#0284c7] font-mono"
+              class="w-full px-3 py-2 text-[13px] border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600 font-mono"
             />
           </div>
 
           <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold text-slate-700 mb-1" for="supplier-bankAccountName">Atas Nama Rekening</label>
+            <label class="block text-[13px] font-medium text-slate-700 mb-1" for="supplier-bankAccountName">Atas Nama Rekening</label>
             <input id="supplier-bankAccountName"
               v-model="supplierForm.bankAccountName"
               type="text"
               placeholder="Contoh: PT Synnex Metrodata Indonesia"
-              class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-[#0284c7]"
+              class="w-full px-3 py-2 text-[13px] border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
             />
           </div>
 
-          <!-- Alamat -->
           <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold text-slate-700 mb-1" for="supplier-address">Alamat Kantor / Gudang</label>
+            <label class="block text-[13px] font-medium text-slate-700 mb-1" for="supplier-address">Alamat Kantor / Gudang</label>
             <textarea id="supplier-address"
               v-model="supplierForm.address"
               rows="2"
               placeholder="Alamat lengkap supplier..."
-              class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-[#0284c7]"
+              class="w-full px-3 py-2 text-[13px] border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
             ></textarea>
           </div>
 
-          <!-- Catatan / Spesialisasi Produk -->
           <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold text-slate-700 mb-1" for="supplier-notes">Catatan / Spesialisasi Pengadaan</label>
+            <label class="block text-[13px] font-medium text-slate-700 mb-1" for="supplier-notes">Catatan / Spesialisasi Pengadaan</label>
             <textarea id="supplier-notes"
               v-model="supplierForm.notes"
               rows="2"
               placeholder="Catatan barang/layanan, kontak darurat, atau ketentuan retur barang..."
-              class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-[#0284c7]"
+              class="w-full px-3 py-2 text-[13px] border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
             ></textarea>
           </div>
         </div>
 
-        <!-- Form Actions -->
         <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
           <button
             type="button"
-            class="px-4 py-2 text-xs font-medium border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+            class="ui-btn ui-btn-secondary"
             @click="supplierModalOpen = false"
           >
             Batal
@@ -581,7 +454,7 @@
           <button
             type="submit"
             :disabled="supplierSaving"
-            class="px-5 py-2 text-xs font-semibold bg-alpharo-600 hover:bg-alpharo-700 text-white rounded-lg shadow-xs transition-colors cursor-pointer"
+            class="ui-btn ui-btn-primary"
           >
             {{ isEditing ? 'Simpan Perubahan' : 'Simpan Supplier' }}
           </button>
@@ -597,29 +470,28 @@
       max-width="2xl"
     >
       <div v-if="selectedSupplier" class="space-y-4">
-        <!-- Top Info Header -->
-        <div class="p-4 bg-slate-50 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div class="pb-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 bg-alpharo-100 text-[#1e40af] font-mono font-semibold rounded text-xs">
+              <span class="px-2 py-0.5 bg-slate-50 text-slate-700 border border-slate-200 font-mono font-semibold rounded-md text-xs">
                 {{ selectedSupplier.code || `SUP${String(selectedSupplier.id).padStart(5, '0')}` }}
               </span>
               <span
                 :class="[
-                  selectedSupplier.status === 'Nonaktif' ? 'bg-slate-200 text-slate-600' : 'bg-emerald-100 text-emerald-800',
-                  'px-2 py-0.5 rounded text-[11px] font-semibold'
+                  selectedSupplier.status === 'Nonaktif' ? 'bg-slate-50 text-slate-600 border border-slate-200' : 'bg-white text-green-700 border border-slate-200',
+                  'px-2 py-0.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5'
                 ]"
               >
+                <span class="w-1.5 h-1.5 rounded-full" :class="selectedSupplier.status === 'Nonaktif' ? 'bg-slate-400' : 'bg-green-600'"></span>
                 {{ selectedSupplier.status || 'Aktif' }}
               </span>
             </div>
-            <h3 class="text-base font-semibold text-slate-900 mt-1.5">{{ selectedSupplier.name }}</h3>
+            <h2 class="text-base font-semibold text-slate-900 mt-1.5">{{ selectedSupplier.name }}</h2>
           </div>
 
-          <!-- Quick Action PO -->
           <button
             type="button"
-            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-alpharo-600 hover:bg-alpharo-700 text-white font-semibold rounded-lg text-xs shadow-xs transition-colors cursor-pointer"
+            class="ui-btn ui-btn-primary ui-btn-sm"
             @click="goToPurchaseCreate(selectedSupplier)"
           >
             <ShoppingBag class="w-3.5 h-3.5" />
@@ -627,86 +499,74 @@
           </button>
         </div>
 
-        <!-- Detail Grid -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div class="p-3 bg-white border border-slate-200 rounded-lg">
-            <span class="text-slate-400 block text-[11px] font-medium">Contact Person (PIC)</span>
-            <span class="font-semibold text-slate-800 text-sm mt-0.5 block">
+        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-[13px]">
+          <div>
+            <dt class="text-slate-500 text-xs font-medium">PIC / Kontak</dt>
+            <dd class="font-semibold text-slate-800 text-sm mt-0.5">
               {{ selectedSupplier.contactPerson || selectedSupplier.contact_person || '-' }}
-            </span>
+            </dd>
           </div>
 
-          <div class="p-3 bg-white border border-slate-200 rounded-lg">
-            <span class="text-slate-400 block text-[11px] font-medium">Nomor HP / Telepon</span>
-            <span class="font-semibold text-slate-800 text-sm mt-0.5 block font-mono">
+          <div>
+            <dt class="text-slate-500 text-xs font-medium">Nomor HP / Telepon</dt>
+            <dd class="font-semibold text-slate-800 text-sm mt-0.5 font-mono">
               {{ selectedSupplier.phone || '-' }}
-            </span>
+            </dd>
           </div>
 
-          <div class="p-3 bg-white border border-slate-200 rounded-lg">
-            <span class="text-slate-400 block text-[11px] font-medium">Email Resmi</span>
-            <span class="font-semibold text-slate-800 mt-0.5 block">
+          <div>
+            <dt class="text-slate-500 text-xs font-medium">Email Resmi</dt>
+            <dd class="font-semibold text-slate-800 mt-0.5">
               {{ selectedSupplier.email || '-' }}
-            </span>
+            </dd>
           </div>
 
-          <div class="p-3 bg-white border border-slate-200 rounded-lg">
-            <span class="text-slate-400 block text-[11px] font-medium">NPWP Supplier</span>
-            <span class="font-semibold text-slate-800 mt-0.5 block font-mono">
+          <div>
+            <dt class="text-slate-500 text-xs font-medium">NPWP Supplier</dt>
+            <dd class="font-semibold text-slate-800 mt-0.5 font-mono">
               {{ selectedSupplier.npwp || '-' }}
-            </span>
+            </dd>
           </div>
 
-          <!-- Bank Account Info -->
-          <div class="sm:col-span-2 p-3 bg-slate-50/70 border border-slate-200 rounded-lg">
-            <span class="text-slate-500 block text-[11px] font-semibold uppercase tracking-wider mb-1">Informasi Pembayaran Bank (Finance)</span>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-1">
+          <div class="sm:col-span-2 pt-3 border-t border-slate-200">
+            <dt class="text-slate-700 text-xs font-semibold mb-1.5">Informasi Pembayaran Bank (Finance)</dt>
+            <dd class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <span class="text-slate-400 text-[11px] block">Bank:</span>
+                <span class="text-slate-500 text-xs block">Bank:</span>
                 <span class="font-semibold text-slate-800">{{ selectedSupplier.bankName || selectedSupplier.bank_name || '-' }}</span>
               </div>
               <div>
-                <span class="text-slate-400 text-[11px] block">No Rekening:</span>
+                <span class="text-slate-500 text-xs block">No Rekening:</span>
                 <span class="font-mono font-semibold text-slate-800">{{ selectedSupplier.bankAccountNumber || selectedSupplier.bank_account_number || '-' }}</span>
               </div>
               <div>
-                <span class="text-slate-400 text-[11px] block">Atas Nama:</span>
+                <span class="text-slate-500 text-xs block">Atas Nama:</span>
                 <span class="font-semibold text-slate-800">{{ selectedSupplier.bankAccountName || selectedSupplier.bank_account_name || selectedSupplier.name }}</span>
               </div>
-            </div>
+            </dd>
           </div>
 
-          <!-- Alamat -->
-          <div class="sm:col-span-2 p-3 bg-white border border-slate-200 rounded-lg">
-            <span class="text-slate-400 block text-[11px] font-medium">Alamat Kantor / Gudang</span>
-            <p class="text-slate-700 leading-relaxed mt-0.5">
+          <div class="sm:col-span-2 pt-3 border-t border-slate-200">
+            <dt class="text-slate-500 text-xs font-medium">Alamat Kantor / Gudang</dt>
+            <dd class="text-slate-700 leading-relaxed mt-0.5">
               {{ selectedSupplier.address || '-' }}
-            </p>
+            </dd>
           </div>
 
-          <!-- Catatan -->
-          <div v-if="selectedSupplier.notes" class="sm:col-span-2 p-3 bg-white border border-slate-200 rounded-lg">
-            <span class="text-slate-400 block text-[11px] font-medium">Catatan / Spesialisasi Pengadaan</span>
-            <p class="text-slate-700 leading-relaxed mt-0.5">
+          <div v-if="selectedSupplier.notes" class="sm:col-span-2 pt-3 border-t border-slate-200">
+            <dt class="text-slate-500 text-xs font-medium">Catatan / Spesialisasi Pengadaan</dt>
+            <dd class="text-slate-700 leading-relaxed mt-0.5">
               {{ selectedSupplier.notes }}
-            </p>
+            </dd>
           </div>
-        </div>
+        </dl>
 
         <div class="flex items-center justify-between pt-3 border-t border-slate-200">
           <div class="flex items-center gap-2">
             <a
-              v-if="selectedSupplier.phone"
-              :href="`https://wa.me/${formatWhatsAppNumber(selectedSupplier.phone)}`"
-              target="_blank"
-              class="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-semibold transition-colors"
-            >
-              <span>Hubungi WhatsApp</span>
-            </a>
-            <a
               v-if="selectedSupplier.email"
               :href="`mailto:${selectedSupplier.email}`"
-              class="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold transition-colors"
+              class="ui-btn ui-btn-secondary ui-btn-sm"
             >
               <span>Kirim Email</span>
             </a>
@@ -715,14 +575,14 @@
           <div class="flex items-center gap-2">
             <button
               type="button"
-              class="px-3.5 py-1.5 bg-[#eab308] hover:bg-[#ca8a04] text-white font-semibold rounded-lg text-xs transition-colors cursor-pointer"
+              class="ui-btn ui-btn-tonal ui-btn-sm"
               @click="openEditFromDetail"
             >
               Edit Data
             </button>
             <button
               type="button"
-              class="px-4 py-1.5 border border-slate-300 text-slate-700 rounded-lg text-xs hover:bg-slate-50 transition-colors cursor-pointer"
+              class="ui-btn ui-btn-secondary ui-btn-sm"
               @click="detailModalOpen = false"
             >
               Tutup
@@ -736,27 +596,27 @@
     <Modal
       v-model="deleteModalOpen"
       title="Konfirmasi Hapus Supplier"
-      max-width="md"
+      size="md"
     >
       <div v-if="deletingSupplier" class="space-y-3">
-        <p class="text-xs text-slate-600 leading-relaxed">
+        <p class="text-[13px] text-slate-600 leading-relaxed">
           Apakah Anda yakin ingin menghapus data supplier
           <strong class="text-slate-900">{{ deletingSupplier.name }}</strong> ({{ deletingSupplier.code }})?
         </p>
-        <p class="text-[11px] text-amber-700 bg-amber-50 p-2.5 rounded-lg border border-amber-200">
+        <p class="text-[13px] text-amber-800 bg-amber-50 p-2.5 rounded-lg border border-amber-200">
           Data supplier yang sudah memiliki histori transaksi pembelian (PO) disarankan untuk dinonaktifkan daripada dihapus permanen.
         </p>
         <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
           <button
             type="button"
-            class="px-3.5 py-1.5 border border-slate-300 text-slate-700 rounded-lg text-xs hover:bg-slate-50 transition-colors cursor-pointer"
+            class="ui-btn ui-btn-secondary"
             @click="deleteModalOpen = false"
           >
             Batal
           </button>
           <button
             type="button"
-            class="px-4 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-semibold rounded-lg text-xs transition-colors cursor-pointer"
+            class="ui-btn ui-btn-danger"
             @click="executeDelete"
           >
             Hapus Supplier
@@ -772,13 +632,15 @@ import { ref, computed, onMounted } from 'vue';
 import { useRouter } from '../../navigation';
 import AppLayout from '../../components/layout/AppLayout.vue';
 import Modal from '../../components/common/Modal.vue';
-import { store, storeActions } from '../../stores/mockData';
+import { store } from '../../stores/mockData';
 import { useToast } from '../../services/toast';
 import api from '../../services/api';
 import { orderError } from '../../services/orderWorkflow';
-import * as XLSX from 'xlsx';
+import writeXlsxFile from 'write-excel-file/browser';
 import {
-  Truck,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Plus,
   Search,
   RotateCcw,
@@ -804,6 +666,12 @@ const searchQuery = ref('');
 const appliedSearch = ref('');
 
 // Sorting: default sorted by code ascending
+const supplierColumns = [
+  { key: 'code', label: 'ID' }, { key: 'name', label: 'Nama Supplier' },
+  { label: 'Alamat' }, { key: 'contactPerson', label: 'PIC / Kontak' },
+  { key: 'phone', label: 'No HP' }, { key: 'email', label: 'Email' },
+  { key: 'npwp', label: 'NPWP' }, { label: 'Aksi' },
+];
 const sortCol = ref('code');
 const sortDir = ref('asc');
 
@@ -1106,13 +974,11 @@ const executeDelete = async () => {
     const identifier = target.id || target.code;
     if (!identifier) throw new Error('Identitas supplier tidak tersedia. Muat ulang data dari server.');
     await api.delete('/suppliers/' + encodeURIComponent(identifier));
-    storeActions.deleteSupplier(target.id || target.code);
     toast.success(`Supplier ${target.name} berhasil dihapus.`);
     deleteModalOpen.value = false;
     deletingSupplier.value = null;
     await loadSuppliers();
   } catch (e) {
-    console.error('Error deleting supplier:', e);
     toast.error(orderError(e));
   }
 };
@@ -1129,18 +995,8 @@ const goToPurchaseCreate = (sup) => {
   });
 };
 
-// Format WhatsApp Link
-const formatWhatsAppNumber = (rawPhone) => {
-  if (!rawPhone) return '';
-  let cleaned = rawPhone.replace(/\D/g, '');
-  if (cleaned.startsWith('0')) {
-    cleaned = '62' + cleaned.slice(1);
-  }
-  return cleaned;
-};
-
-// Export to Excel (Using SheetJS xlsx)
-const exportToExcel = () => {
+// Export to Excel (write-excel-file/browser)
+const exportToExcel = async () => {
   const listToExport = filteredSuppliers.value.length > 0 ? filteredSuppliers.value : suppliersList.value;
 
   if (listToExport.length === 0) {
@@ -1148,46 +1004,39 @@ const exportToExcel = () => {
     return;
   }
 
-  const dataToExport = listToExport.map((s, idx) => ({
-    'No': idx + 1,
-    'ID Supplier': s.code || `SUP${String(s.id).padStart(5, '0')}`,
-    'Nama Supplier': s.name,
-    'Alamat': s.address || '-',
-    'Contact Person': s.contactPerson || s.contact_person || '-',
-    'No HP': s.phone || '-',
-    'Email': s.email || '-',
-    'NPWP': s.npwp || '-',
-    'Bank': s.bankName || s.bank_name || '-',
-    'No Rekening': s.bankAccountNumber || s.bank_account_number || '-',
-    'Atas Nama': s.bankAccountName || s.bank_account_name || s.name,
-    'Status': s.status || 'Aktif',
-    'Catatan': s.notes || '-',
-  }));
+  const headerRow = [
+    'No', 'ID Supplier', 'Nama Supplier', 'Alamat', 'Contact Person', 'No HP',
+    'Email', 'NPWP', 'Bank', 'No Rekening', 'Atas Nama', 'Status', 'Catatan',
+  ].map((value) => ({ value, fontWeight: 'bold', type: String }));
 
-  const ws = XLSX.utils.json_to_sheet(dataToExport);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Data Supplier');
+  const dataRows = listToExport.map((s, idx) => [
+    { value: idx + 1, type: Number },
+    { value: String(s.code || `SUP${String(s.id).padStart(5, '0')}`), type: String },
+    { value: String(s.name || ''), type: String },
+    { value: String(s.address || '-'), type: String },
+    { value: String(s.contactPerson || s.contact_person || '-'), type: String },
+    { value: String(s.phone || '-'), type: String },
+    { value: String(s.email || '-'), type: String },
+    { value: String(s.npwp || '-'), type: String },
+    { value: String(s.bankName || s.bank_name || '-'), type: String },
+    { value: String(s.bankAccountNumber || s.bank_account_number || '-'), type: String },
+    { value: String(s.bankAccountName || s.bank_account_name || s.name || '-'), type: String },
+    { value: String(s.status || 'Aktif'), type: String },
+    { value: String(s.notes || '-'), type: String },
+  ]);
 
-  // Set column widths
-  ws['!cols'] = [
-    { wch: 6 },
-    { wch: 14 },
-    { wch: 35 },
-    { wch: 45 },
-    { wch: 25 },
-    { wch: 18 },
-    { wch: 30 },
-    { wch: 22 },
-    { wch: 15 },
-    { wch: 20 },
-    { wch: 30 },
-    { wch: 12 },
-    { wch: 35 },
-  ];
-
+  const columns = [6, 14, 35, 45, 25, 18, 30, 22, 15, 20, 30, 12, 35].map((width) => ({ width }));
   const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  XLSX.writeFile(wb, `Data_Supplier_Alpharo_${dateStr}.xlsx`);
-  toast.success(`Berhasil mengexport ${listToExport.length} data supplier ke Excel.`);
+  try {
+    await writeXlsxFile([headerRow, ...dataRows], {
+      columns,
+      sheet: 'Data Supplier',
+      fileName: `Data_Supplier_Alpharo_${dateStr}.xlsx`,
+    });
+    toast.success(`Berhasil mengexport ${listToExport.length} data supplier ke Excel.`);
+  } catch {
+    toast.error('Gagal mengexport data supplier ke Excel.');
+  }
 };
 
 // Lifecycle

@@ -3,15 +3,14 @@
 namespace App\Services;
 
 use DOMDocument;
-use DOMXPath;
 use Dompdf\Dompdf;
 use Dompdf\Options;
+use DOMXPath;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Symfony\Component\Process\Exception\ExceptionInterface;
-use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 use ZipArchive;
 
@@ -23,11 +22,15 @@ class FinanceInvoiceDocument
 
     public function render(array $invoice, string $format): string
     {
+        if ($format === 'pdf' && ! $this->configuredSofficeBinary()) {
+            return $this->renderCachedDompdf($invoice);
+        }
+
         $dir = str_replace(['/', '\\'], DIRECTORY_SEPARATOR, storage_path('app/temp/alpharo-inv-'.Str::uuid()));
         File::makeDirectory($dir, 0700, true);
         try {
             $docx = $dir.DIRECTORY_SEPARATOR.'invoice.docx';
-            File::copy(public_path('docs/Kuitansi-TEMPLATE.docx'), $docx);
+            File::copy($this->masterTemplatePath(), $docx);
             $zip = new ZipArchive;
             if ($zip->open($docx) !== true) {
                 throw new RuntimeException('Template Kuitansi tidak dapat dibuka.');
@@ -46,6 +49,7 @@ class FinanceInvoiceDocument
             if ($format === 'docx') {
                 return File::get($docx);
             }
+
             return $this->pdf($dir, $docx, $invoice);
         } finally {
             File::deleteDirectory($dir);
@@ -132,6 +136,25 @@ class FinanceInvoiceDocument
         return $text.', sesuai Faktur Penjualan Nomor: '.(trim($receipt['salesInvoiceNumber'] ?? '') ?: $invoice['invoiceNumber']);
     }
 
+    public function formatIndonesianDate(string $value): string
+    {
+        return $this->printedDate($value);
+    }
+
+    public function templateAssets(?string $templatePath = null, ?string $cacheDir = null): array
+    {
+        $path = $templatePath ?: $this->masterTemplatePath();
+        $cache = $cacheDir ?: str_replace(['/', '\\'], DIRECTORY_SEPARATOR, storage_path('framework/cache/invoice-pdf'));
+        File::ensureDirectoryExists($cache);
+
+        return $this->extractTemplateAssets($path, $cache);
+    }
+
+    public function amountBoxSvgDataUri(string $amount): string
+    {
+        return $this->amountBoxDataUri($amount);
+    }
+
     private function printedDate(string $value): string
     {
         foreach (['Y-m-d', 'd/m/Y', 'd-m-Y'] as $format) {
@@ -139,29 +162,31 @@ class FinanceInvoiceDocument
                 return Carbon::createFromFormat('!'.$format, $value)->locale('id')->translatedFormat('j F Y');
             }
         }
+
         return $value;
+    }
+
+    private function configuredSofficeBinary(): ?string
+    {
+        $configured = trim((string) config('services.invoice.soffice', ''));
+        if ($configured === '' || ! is_file($configured) || ! is_writable(sys_get_temp_dir())) {
+            return null;
+        }
+
+        return $configured;
     }
 
     private function pdf(string $dir, string $docx, array $invoice): string
     {
         $output = $dir.DIRECTORY_SEPARATOR.'invoice.pdf';
-        $office = config('services.invoice.soffice') ?: (new ExecutableFinder)->find('soffice');
-        $command = null;
+        $office = $this->configuredSofficeBinary();
         if ($office) {
             $profile = str_replace('\\', '/', $dir).'/profile';
-            $uri = 'file://'.(str_starts_with($profile, '/') ? '' : '/').str_replace(['%',' ','#','?'], ['%25','%20','%23','%3F'], $profile);
+            $uri = 'file://'.(str_starts_with($profile, '/') ? '' : '/').str_replace(['%', ' ', '#', '?'], ['%25', '%20', '%23', '%3F'], $profile);
             $command = [$office, '-env:UserInstallation='.$uri, '--headless', '--convert-to', 'pdf:writer_pdf_Export', '--outdir', $dir, $docx];
-        } elseif (PHP_OS_FAMILY === 'Windows' && app()->environment('local', 'testing')) {
-            $powershell = (new ExecutableFinder)->find('powershell.exe') ?: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
-            if (is_file($powershell)) {
-                $command = [$powershell, '-NoProfile', '-NonInteractive', '-File', resource_path('scripts/invoice-pdf.ps1'), $docx, $output];
-            }
-        }
-
-        if ($command !== null) {
             $process = new Process($command, $dir, ['TEMP' => $dir, 'TMP' => $dir]);
             try {
-                $process->setTimeout(45)->run();
+                $process->setTimeout(15)->run();
                 if ($process->isSuccessful() && is_file($output)) {
                     $bytes = File::get($output);
                     if (str_starts_with($bytes, '%PDF-')) {
@@ -173,10 +198,55 @@ class FinanceInvoiceDocument
             }
         }
 
-        return $this->renderPdfWithDompdf($invoice);
+        return $this->renderCachedDompdf($invoice);
     }
 
-    private function renderPdfWithDompdf(array $invoice): string
+    private function renderCachedDompdf(array $invoice): string
+    {
+        $cacheDir = str_replace(['/', '\\'], DIRECTORY_SEPARATOR, storage_path('framework/cache/invoice-pdf'));
+        File::ensureDirectoryExists($cacheDir);
+
+        $templatePath = $this->masterTemplatePath();
+        $templateStamp = is_file($templatePath) ? filemtime($templatePath).'-'.filesize($templatePath) : 'no-tpl';
+        $viewPath = resource_path('views/invoice/kuitansi.blade.php');
+        $viewStamp = is_file($viewPath) ? (string) filemtime($viewPath) : '0';
+
+        $receipt = $invoice['receipt'] ?? [];
+        $cachePayload = [
+            'v' => 'dompdf-v3',
+            'tpl' => $templateStamp,
+            'view' => $viewStamp,
+            'totalAmount' => (float) ($invoice['totalAmount'] ?? 0),
+            'receiptNumber' => trim($receipt['number'] ?? '') ?: ($invoice['invoiceNumber'] ?? $invoice['orderNumber'] ?? '-'),
+            'clientName' => $invoice['clientName'] ?? '',
+            'description' => $this->paymentDescription($invoice, $receipt),
+            'printedDate' => $this->printedDate($invoice['invoiceDate'] ?? ''),
+        ];
+        $hash = substr(hash('sha256', json_encode($cachePayload, JSON_UNESCAPED_UNICODE)), 0, 28);
+        $cachedPdf = $cacheDir.DIRECTORY_SEPARATOR.'inv-'.$hash.'.pdf';
+
+        if (is_file($cachedPdf)) {
+            $existing = File::get($cachedPdf);
+            if (str_starts_with($existing, '%PDF-')) {
+                return $existing;
+            }
+        }
+
+        $bytes = $this->renderPdfWithDompdf($invoice, $cacheDir);
+        $tmpPdf = $cachedPdf.'.'.Str::uuid().'.tmp';
+        try {
+            File::put($tmpPdf, $bytes);
+            File::move($tmpPdf, $cachedPdf);
+        } catch (\Throwable) {
+            if (is_file($tmpPdf)) {
+                @unlink($tmpPdf);
+            }
+        }
+
+        return $bytes;
+    }
+
+    private function renderPdfWithDompdf(array $invoice, ?string $cache = null): string
     {
         $receipt = $invoice['receipt'] ?? [];
         $totalAmount = (float) ($invoice['totalAmount'] ?? 0);
@@ -186,11 +256,12 @@ class FinanceInvoiceDocument
         $amountWords = '# '.app(SpjDocumentContent::class)->words($totalAmount).' #';
         $paymentDescription = $this->paymentDescription($invoice, $receipt);
         $printedDate = $this->printedDate($invoice['invoiceDate'] ?? '');
-        $assets = $this->extractTemplateAssets(public_path('docs/Kuitansi-TEMPLATE.docx'));
-        $amountBoxSvg = $this->amountBoxDataUri($amountFormatted);
 
-        $cache = str_replace(['/', '\\'], DIRECTORY_SEPARATOR, storage_path('framework/cache/invoice-pdf'));
+        $cache ??= str_replace(['/', '\\'], DIRECTORY_SEPARATOR, storage_path('framework/cache/invoice-pdf'));
         File::ensureDirectoryExists($cache);
+
+        $assets = $this->extractTemplateAssets($this->masterTemplatePath(), $cache);
+        $amountBoxSvg = $this->amountBoxDataUri($amountFormatted);
 
         $options = new Options([
             'isRemoteEnabled' => false,
@@ -222,11 +293,21 @@ class FinanceInvoiceDocument
         return $bytes;
     }
 
-    private function extractTemplateAssets(string $templatePath): array
+    private function extractTemplateAssets(string $templatePath, string $cacheDir): array
     {
         if (isset(self::$cachedAssets[$templatePath])) {
             return self::$cachedAssets[$templatePath];
         }
+
+        $stamp = is_file($templatePath) ? filemtime($templatePath).'-'.filesize($templatePath) : 'missing';
+        $assetCacheFile = $cacheDir.DIRECTORY_SEPARATOR.'tpl-assets-v3-'.md5($templatePath.'|'.$stamp).'.json';
+        if (is_file($assetCacheFile)) {
+            $decoded = json_decode((string) File::get($assetCacheFile), true);
+            if (is_array($decoded) && array_key_exists('background', $decoded) && ! empty($decoded['background'])) {
+                return self::$cachedAssets[$templatePath] = $decoded;
+            }
+        }
+
         $assets = [
             'background' => null,
             'logo' => null,
@@ -237,42 +318,99 @@ class FinanceInvoiceDocument
             return $assets;
         }
         try {
-            $toDataUri = static function (?string $bytes): ?string {
+            $mediaEntries = [];
+            for ($idx = 0; $idx < $zip->numFiles; $idx++) {
+                $entryName = $zip->getNameIndex($idx);
+                if ($entryName && str_starts_with($entryName, 'word/media/') && ! str_starts_with(basename($entryName), 'spj-photo-')) {
+                    $mediaEntries[] = $entryName;
+                }
+            }
+            natsort($mediaEntries);
+            foreach ($mediaEntries as $entryName) {
+                $bytes = $zip->getFromName($entryName);
                 if (! $bytes) {
-                    return null;
+                    continue;
                 }
                 $info = @getimagesizefromstring($bytes);
                 if (! $info || ! in_array($info['mime'], ['image/png', 'image/jpeg'], true)) {
-                    return null;
-                }
-
-                return 'data:'.$info['mime'].';base64,'.base64_encode($bytes);
-            };
-
-            // image2.png (1044x1491) is the full-page A4 stationery; image1.png (1254x1254) is the top-left logo.
-            for ($i = 1; $i <= 5; $i++) {
-                $bytes = $zip->getFromName('word/media/image'.$i.'.png');
-                if (! $bytes) {
                     continue;
                 }
-                $info = @getimagesizefromstring($bytes);
-                if (! $info) {
-                    continue;
-                }
-                $uri = $toDataUri($bytes);
                 if ($info[1] > $info[0] && $assets['background'] === null) {
-                    $assets['background'] = $uri;
-                } elseif ($info[0] >= 500 && $assets['logo'] === null) {
-                    $assets['logo'] = $uri;
-                } elseif ($info[0] <= 300) {
-                    $assets['icons'][] = $uri;
+                    $assets['background'] = $this->optimizePdfImage($bytes, $info, 1044, true);
+                } elseif ($info[0] >= 400 && $assets['logo'] === null) {
+                    $assets['logo'] = $this->optimizePdfImage($bytes, $info, 180, false);
+                } elseif ($info[0] <= 300 && count($assets['icons']) < 3) {
+                    $assets['icons'][] = $this->optimizePdfImage($bytes, $info, 44, false);
                 }
             }
         } finally {
             $zip->close();
         }
 
+        try {
+            File::put($assetCacheFile, json_encode($assets, JSON_UNESCAPED_SLASHES));
+        } catch (\Throwable) {
+            // Ignore cache write errors; in-memory assets remain usable.
+        }
+
         return self::$cachedAssets[$templatePath] = $assets;
+    }
+
+    /**
+     * Converts full-page backgrounds to opaque JPEG (bypassing Dompdf's slow pure-PHP RGBA loop)
+     * and downscales small logos/icons to print DPI so Dompdf renders in <250ms instead of >30s.
+     */
+    private function optimizePdfImage(string $bytes, array $info, int $maxDimension, bool $flattenToJpeg): string
+    {
+        if (! function_exists('imagecreatefromstring')) {
+            return 'data:'.$info['mime'].';base64,'.base64_encode($bytes);
+        }
+
+        $src = @imagecreatefromstring($bytes);
+        if ($src === false) {
+            return 'data:'.$info['mime'].';base64,'.base64_encode($bytes);
+        }
+
+        $srcW = imagesx($src);
+        $srcH = imagesy($src);
+        $scale = min(1.0, $maxDimension / max(1, max($srcW, $srcH)));
+        $dstW = max(1, (int) round($srcW * $scale));
+        $dstH = max(1, (int) round($srcH * $scale));
+
+        $dst = imagecreatetruecolor($dstW, $dstH);
+        if ($flattenToJpeg) {
+            $white = imagecolorallocate($dst, 255, 255, 255);
+            imagefilledrectangle($dst, 0, 0, $dstW, $dstH, $white);
+            imagealphablending($dst, true);
+            imagecopyresampled($dst, $src, 0, 0, 0, 0, $dstW, $dstH, $srcW, $srcH);
+
+            ob_start();
+            imagejpeg($dst, null, 92);
+            $encoded = (string) ob_get_clean();
+
+            return $encoded !== ''
+                ? 'data:image/jpeg;base64,'.base64_encode($encoded)
+                : 'data:'.$info['mime'].';base64,'.base64_encode($bytes);
+        }
+
+        imagealphablending($dst, false);
+        imagesavealpha($dst, true);
+        $transparent = imagecolorallocatealpha($dst, 255, 255, 255, 127);
+        imagefilledrectangle($dst, 0, 0, $dstW, $dstH, $transparent);
+        imagecopyresampled($dst, $src, 0, 0, 0, 0, $dstW, $dstH, $srcW, $srcH);
+
+        ob_start();
+        imagepng($dst, null, 6);
+        $encoded = (string) ob_get_clean();
+
+        return $encoded !== ''
+            ? 'data:image/png;base64,'.base64_encode($encoded)
+            : 'data:'.$info['mime'].';base64,'.base64_encode($bytes);
+    }
+
+    private function masterTemplatePath(): string
+    {
+        return storage_path('app/templates/invoice/Kuitansi-TEMPLATE.docx');
     }
 
     private function amountBoxDataUri(string $amount): string

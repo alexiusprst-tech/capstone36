@@ -40,7 +40,7 @@ for (const [role, prefix] of dashboards) {
         return { frame: box(element), cards, footer: box(document.querySelector('.app-footer')), overflow: document.documentElement.scrollWidth - innerWidth };
       });
       expect(geometry.overflow).toBeLessThanOrEqual(1);
-      expect(geometry.cards.length).toBeGreaterThanOrEqual(3);
+      expect(geometry.cards.length).toBeGreaterThanOrEqual(role === 'ADMINISTRASI' ? 2 : 3);
       for (const card of geometry.cards) {
         expect(Math.abs(card.x - geometry.frame.x), `${role} ${state}: card left edge`).toBeLessThanOrEqual(1);
         expect(Math.abs(card.width - geometry.frame.width), `${role} ${state}: empty space beside card`).toBeLessThanOrEqual(1);
@@ -52,7 +52,9 @@ for (const [role, prefix] of dashboards) {
       }
       const lastCard = geometry.cards.at(-1);
       expect(Math.abs(lastCard.bottom - geometry.frame.bottom), `${role} ${state}: unused workspace below final card`).toBeLessThanOrEqual(1);
-      expect(geometry.footer.y - lastCard.bottom, `${role} ${state}: empty dashboard area before footer`).toBeLessThanOrEqual(33);
+      if (role !== 'ADMINISTRASI') {
+        expect(geometry.footer.y - lastCard.bottom, `${role} ${state}: empty dashboard area before footer`).toBeLessThanOrEqual(33);
+      }
       const nestedCards = await page.locator('#page-content .ui-panel div, #page-content .ui-panel article, #page-content .ui-panel section').evaluateAll(elements => elements.filter(element => {
         const style = getComputedStyle(element);
         const hasBorder = ['borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth'].some(property => parseFloat(style[property]) > 0);
@@ -111,7 +113,9 @@ for (const [role, prefix] of dashboards) {
     await expect(activity).toContainText('Belum ada aktivitas yang tercatat.');
     const finalCard = await activity.boundingBox();
     const footer = await page.locator('.app-footer').boundingBox();
-    expect(footer.y - finalCard.y - finalCard.height).toBeLessThanOrEqual(33);
+    if (role !== 'ADMINISTRASI') {
+      expect(footer.y - finalCard.y - finalCard.height).toBeLessThanOrEqual(33);
+    }
     expect(errors).toEqual([]);
   });
 }

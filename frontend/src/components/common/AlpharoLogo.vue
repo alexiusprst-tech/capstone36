@@ -45,7 +45,7 @@ const sizeClasses = computed(() => {
     return {
       emblem: 'w-7 h-7',
       titleText: 'text-xs',
-      taglineText: 'text-[9px]',
+      taglineText: 'text-xs',
     };
   }
   if (props.size === 'lg') {
@@ -66,7 +66,7 @@ const sizeClasses = computed(() => {
   return {
     emblem: 'w-10 h-10',
     titleText: 'text-sm',
-    taglineText: 'text-[10px]',
+    taglineText: 'text-xs',
   };
 });
 
@@ -75,6 +75,6 @@ const textColorClass = computed(() => {
 });
 
 const taglineColorClass = computed(() => {
-  return props.theme === 'dark' ? 'text-slate-500' : 'text-blue-200/90';
+  return props.theme === 'dark' ? 'text-slate-500' : 'text-alpharo-100';
 });
 </script>

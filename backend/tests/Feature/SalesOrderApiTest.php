@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\SalesOrder;
 use App\Models\SpjProject;
 use App\Models\User;
+use App\Services\SpjProjectFromOrder;
 use App\Services\SpjService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -52,6 +53,20 @@ class SalesOrderApiTest extends TestCase
         $this->putJson('/api/orders/ORD-T22', [])->assertUnauthorized();
     }
 
+    public function test_two_orders_for_one_school_project_keep_separate_spj_documents(): void
+    {
+        $first = $this->draft();
+        $payload = ['version' => 0, 'details' => $first->details, 'items' => $first->items];
+        $this->putJson('/api/orders/ORD-T22-SECOND', $payload)->assertOk();
+        $second = SalesOrder::where('order_number', 'ORD-T22-SECOND')->firstOrFail();
+        $original = SpjProject::where('metadata->source_order_number', $first->order_number)->sole();
+        $separate = SpjProject::where('metadata->source_order_number', $second->order_number)->sole();
+        $this->assertNotEquals($original->id, $separate->id);
+        $this->assertSame(15, $separate->documents()->count());
+        app(SpjProjectFromOrder::class)->sync($second);
+        $this->assertSame($separate->id, SpjProject::where('metadata->source_order_number', $second->order_number)->sole()->id);
+    }
+
     #[TestWith(['FINANCE'])]
     #[TestWith(['WAREHOUSE'])]
     #[TestWith(['DIREKTUR'])]
@@ -67,10 +82,10 @@ class SalesOrderApiTest extends TestCase
         $this->assertSame('Draft', $order->fresh()->status);
     }
 
-    #[TestWith([4_504_504, 4_999_999, 'Siap Invoice'])]
-    #[TestWith([4_504_504.5, 5_000_000, 'Siap Invoice'])]
+    #[TestWith([4_504_504, 4_999_999, 'Menunggu Verifikasi'])]
+    #[TestWith([4_504_504.5, 5_000_000, 'Menunggu Verifikasi'])]
     #[TestWith([4_504_505, 5_000_001, 'Menunggu Verifikasi'])]
-    #[TestWith([4_000_000, 4_440_000, 'Siap Invoice'])]
+    #[TestWith([4_000_000, 4_440_000, 'Menunggu Verifikasi'])]
     public function test_server_routes_using_total_including_tax(float $subtotal, int $total, string $status): void
     {
         $order = $this->draft($subtotal);
@@ -109,41 +124,33 @@ class SalesOrderApiTest extends TestCase
         $this->assertSame('Draft', $order->fresh()->status);
     }
 
-    public function test_stock_in_a_similar_catalog_item_does_not_satisfy_legacy_order_skus(): void
+    public function test_non_catalog_custom_skus_are_rejected_on_order_creation(): void
     {
         $this->loginAsRole('MARKETING');
         Product::create(['sku' => 'A00000714', 'name' => 'Granit 60 x 60', 'category' => 'Bangunan', 'unit' => 'M', 'stock' => 100, 'sell_price' => 0]);
-        Product::create(['sku' => 'A00001678', 'name' => 'Pasir Pasang', 'category' => 'Bangunan', 'unit' => 'M3', 'stock' => 100, 'sell_price' => 0]);
         $details = ['clientId' => 1, 'clientName' => 'Customer Uji', 'projectName' => 'Pengadaan Material'];
         $legacy = [
             ['sku' => 'MAT-007', 'name' => 'Granit Tile 60x60 Polished Glazed', 'unit' => 'Dus', 'qty' => 1, 'price' => 215000],
-            ['sku' => 'MAT-004', 'name' => 'Pasir Pasang Ekstra Bangunan', 'unit' => 'M3', 'qty' => 1, 'price' => 320000],
         ];
         $this->putJson('/api/orders/ORD-CATALOG', ['version' => 0, 'details' => $details, 'items' => $legacy])
-            ->assertOk()->assertJsonPath('data.stockReadiness.items.0.catalogFound', false);
-
-        $this->submitOrder('ORD-CATALOG')->assertUnprocessable()->assertJsonPath('errors.items.0',
-            'Barang belum terdaftar: Granit Tile 60x60 Polished Glazed dan 1 lainnya. Pilih ulang di Edit Order.');
+            ->assertUnprocessable();
 
         $this->assertDatabaseCount('sales_order_allocations', 0);
-        $this->assertSame('Draft', SalesOrder::where('order_number', 'ORD-CATALOG')->first()->status);
-        $this->assertDatabaseHas('products', ['sku' => 'A00000714', 'stock' => 100]);
+        $this->assertDatabaseMissing('sales_orders', ['order_number' => 'ORD-CATALOG']);
     }
 
-    public function test_marketing_can_submit_real_stock_after_explicitly_selecting_catalog_items_and_order_prices(): void
+    public function test_marketing_can_submit_real_stock_using_registered_catalog_items(): void
     {
         $this->loginAsRole('MARKETING');
         Product::create(['sku' => 'A00000714', 'name' => 'Granit 60 x 60', 'category' => 'Bangunan', 'unit' => 'M', 'stock' => 100, 'sell_price' => 0]);
         $details = ['clientId' => 1, 'clientName' => 'Customer Uji', 'projectName' => 'Pengadaan Material'];
-        $legacy = [['sku' => 'MAT-007', 'name' => 'Granit Tile Lama', 'unit' => 'Dus', 'qty' => 1, 'price' => 215000]];
-        $saved = $this->putJson('/api/orders/ORD-CATALOG', ['version' => 0, 'details' => $details, 'items' => $legacy])->assertOk()->json('data');
         $selected = [['sku' => 'A00000714', 'name' => 'Granit 60 x 60', 'unit' => 'M', 'qty' => 2, 'price' => 100000]];
 
-        $this->putJson('/api/orders/ORD-CATALOG', ['version' => $saved['version'], 'details' => $details, 'items' => $selected])
+        $this->putJson('/api/orders/ORD-CATALOG', ['version' => 0, 'details' => $details, 'items' => $selected])
             ->assertOk()->assertJsonPath('data.stockReadiness.status', 'Siap Diajukan')
             ->assertJsonPath('data.stockReadiness.items.0.catalogFound', true)
             ->assertJsonPath('data.stockReadiness.items.0.allocated', 2);
-        $this->submitOrder('ORD-CATALOG')->assertOk()->assertJsonPath('data.status', 'Siap Invoice')
+        $this->submitOrder('ORD-CATALOG')->assertOk()->assertJsonPath('data.status', 'Menunggu Verifikasi')
             ->assertJsonPath('data.items.0.unit', 'M')->assertJsonPath('data.grandTotal', 222000);
 
         $this->assertDatabaseHas('products', ['sku' => 'A00000714', 'stock' => 100, 'sell_price' => 0]);
@@ -203,13 +210,15 @@ class SalesOrderApiTest extends TestCase
     {
         $order = $this->draft();
         $this->submitOrder('ORD-T22')->assertOk();
+        $this->loginAsRole('DIREKTUR');
+        $this->postJson('/api/orders/ORD-T22/approve')->assertOk();
         $this->loginAsRole('FINANCE');
         $this->postJson('/api/orders/ORD-T22/invoice', [...$this->invoicePayload(), 'totalAmount' => 1])
             ->assertOk()->assertJsonPath('data.invoice.totalAmount', 4_440_000)
             ->assertJsonPath('data.invoice.terminCount', 1)->assertJsonPath('data.status', 'Menunggu Pembayaran');
         $this->postJson('/api/orders/ORD-T22/invoice', $this->invoicePayload())->assertConflict();
         $this->assertSame(4_440_000, $order->fresh()->invoice['totalAmount']);
-        $this->assertCount(3, $order->fresh()->history);
+        $this->assertCount(4, $order->fresh()->history);
     }
 
     public function test_finance_checks_full_payment_and_current_stock_before_writing_invoice(): void
@@ -217,6 +226,8 @@ class SalesOrderApiTest extends TestCase
         $order = $this->draft(stock: 1);
         $this->submitOrder('ORD-T22')->assertOk();
         $this->postJson('/api/orders/ORD-T22/invoice', $this->invoicePayload())->assertForbidden();
+        $this->loginAsRole('DIREKTUR');
+        $this->postJson('/api/orders/ORD-T22/approve')->assertOk();
         $this->loginAsRole('FINANCE');
         $this->postJson('/api/orders/ORD-T22/invoice', [...$this->invoicePayload(), 'paymentType' => 'Termin', 'terminCount' => 4])
             ->assertUnprocessable()->assertJsonValidationErrors(['paymentType', 'terminCount']);
@@ -231,6 +242,8 @@ class SalesOrderApiTest extends TestCase
         $order = $this->draft(4_504_504.50);
         $contact = Customer::findOrFail($order->customer_id)->contact_person;
         $this->submitOrder('ORD-T22')->assertOk();
+        $this->loginAsRole('DIREKTUR');
+        $this->postJson('/api/orders/ORD-T22/approve')->assertOk();
         $issuer = $this->loginAsRole('FINANCE');
         $this->postJson('/api/orders/ORD-T22/invoice', [...$this->invoicePayload(), 'items' => [], 'paidAmount' => 123, 'issuedBy' => 'Nama formulir'])
             ->assertOk()->assertJsonPath('data.invoice.items.0.price', 4_504_504.50)
@@ -250,21 +263,41 @@ class SalesOrderApiTest extends TestCase
         $this->assertSame($before, $order->fresh()->invoice);
     }
 
+    public function test_invoice_pdf_preview_streams_inline_quickly(): void
+    {
+        $this->draft(4_504_504.50);
+        $this->submitOrder('ORD-T22')->assertOk();
+        $this->loginAsRole('DIREKTUR');
+        $this->postJson('/api/orders/ORD-T22/approve')->assertOk();
+        $this->loginAsRole('FINANCE');
+        $this->postJson('/api/orders/ORD-T22/invoice', $this->invoicePayload())->assertOk();
+
+        $startedAt = hrtime(true);
+        $preview = $this->get('/api/orders/ORD-T22/invoice/download?preview=1')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+        $elapsedMs = (hrtime(true) - $startedAt) / 1_000_000;
+
+        $this->assertStringStartsWith('inline;', (string) $preview->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('%PDF-', $preview->getContent());
+        $this->assertLessThan(1500, $elapsedMs, sprintf('Invoice PDF preview took %.1f ms (expected < 1500 ms).', $elapsedMs));
+    }
+
     #[TestWith([true])]
     #[TestWith([false])]
     public function test_word_invoice_fills_the_kuitansi_master_without_generating_spj(bool $hasReceiptDetails): void
     {
         $order = $this->draft(4_504_504.50);
         if ($hasReceiptDetails) {
-            $this->putJson('/api/orders/ORD-T22', [
-                'version' => $order->version, 'items' => $order->items,
-                'details' => [...$order->details, 'namaKegiatan' => 'Administrasi Kegiatan Sekolah (ADIWIYATA)',
-                    'sumberDana' => 'BOP', 'tahunAnggaran' => '2026', 'docNumbers' => [
-                        'faktur' => '462/AAJ/FK/VI/2026', 'kuitansi' => '462/AAJ/KUI/VI/2026',
-                    ]],
-            ])->assertOk();
+            $order->details = [...$order->details, 'namaKegiatan' => 'Administrasi Kegiatan Sekolah (ADIWIYATA)',
+                'sumberDana' => 'BOP', 'tahunAnggaran' => '2026', 'docNumbers' => [
+                    'faktur' => '462/AAJ/FK/VI/2026', 'kuitansi' => '462/AAJ/KUI/VI/2026',
+                ]];
+            $order->save();
         }
         $this->submitOrder('ORD-T22')->assertOk();
+        $this->loginAsRole('DIREKTUR');
+        $this->postJson('/api/orders/ORD-T22/approve')->assertOk();
         $this->loginAsRole('FINANCE');
         $invoice = $this->postJson('/api/orders/ORD-T22/invoice', [
             ...$this->invoicePayload(), 'invoiceDate' => '2026-06-22', 'dueDate' => '2026-06-29',
@@ -277,7 +310,7 @@ class SalesOrderApiTest extends TestCase
         $master = new \ZipArchive;
         $issued = new \ZipArchive;
         file_put_contents($file, $download->getContent());
-        $this->assertTrue($master->open(public_path('docs/Kuitansi-TEMPLATE.docx')));
+        $this->assertTrue($master->open(storage_path('app/templates/invoice/Kuitansi-TEMPLATE.docx')));
         $this->assertTrue($issued->open($file));
         try {
             $this->assertSame($master->numFiles, $issued->numFiles);

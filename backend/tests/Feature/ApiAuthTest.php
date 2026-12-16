@@ -13,7 +13,7 @@ class ApiAuthTest extends TestCase
 
     public function test_admin_can_create_accounts_for_every_division(): void
     {
-        Sanctum::actingAs(User::factory()->create(['role' => 'ADMINISTRASI']));
+        Sanctum::actingAs(User::factory()->create(['role' => 'DIREKTUR']));
         $roles = ['MARKETING', 'DIREKTUR', 'ADMINISTRASI', 'WAREHOUSE', 'FINANCE', 'CLIENT'];
 
         foreach ($roles as $role) {

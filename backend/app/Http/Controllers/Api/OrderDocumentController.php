@@ -112,25 +112,28 @@ class OrderDocumentController extends Controller
     public function uploadScan(Request $request): JsonResponse
     {
         $request->validate([
-            'order_number' => ['required', 'string'],
-            'doc_type' => ['required', 'string'],
-            'title' => ['required', 'string'],
+            'order_number' => ['required', 'string', 'max:80', 'exists:sales_orders,order_number'],
+            'doc_type' => ['required', 'string', 'max:100'],
+            'title' => ['required', 'string', 'max:255'],
             'file' => ['required', 'file', 'mimes:pdf,docx,jpg,jpeg,png', 'max:20480'], // Max 20MB
-            'doc_number' => ['nullable', 'string'],
-            'notes' => ['nullable', 'string'],
+            'doc_number' => ['nullable', 'string', 'max:100'],
+            'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
         $orderNumber = $request->input('order_number');
         $file = $request->file('file');
-        $relativeDir = 'generated_docs/orders/'.Str::slug($orderNumber);
+        $slugOrder = Str::slug($orderNumber);
+        $relativeDir = 'generated_docs/orders/'.$slugOrder;
         $absoluteDir = storage_path('app/'.$relativeDir);
 
         if (! File::exists($absoluteDir)) {
             File::makeDirectory($absoluteDir, 0755, true);
         }
 
-        $extension = $file->getClientOriginalExtension();
-        $safeName = Str::slug($request->input('doc_type'))."_{$orderNumber}_".time().".{$extension}";
+        $extension = strtolower((string) ($file->guessExtension() ?: $file->extension() ?: 'bin'));
+        $fileSize = (int) ($file->getSize() ?: 0);
+        $mimeType = $file->getMimeType() ?: 'application/octet-stream';
+        $safeName = Str::slug($request->input('doc_type'))."_{$slugOrder}_".Str::uuid().".{$extension}";
         $file->move($absoluteDir, $safeName);
 
         $doc = OrderDocument::create([
@@ -140,8 +143,8 @@ class OrderDocumentController extends Controller
             'title' => $request->input('title'),
             'file_path' => "{$relativeDir}/{$safeName}",
             'file_name' => $safeName,
-            'file_size' => $file->getSize(),
-            'mime_type' => $file->getClientMimeType() ?: 'application/octet-stream',
+            'file_size' => $fileSize,
+            'mime_type' => $mimeType,
             'status' => 'SIGNED',
             'generated_by' => $request->user()?->id,
             'notes' => $request->input('notes', 'Arsip scan basah diunggah manual.'),
@@ -157,8 +160,9 @@ class OrderDocumentController extends Controller
     /**
      * Hapus berkas arsip dokumen.
      */
-    public function destroy(int $id): JsonResponse
+    public function destroy(Request $request, int $id): JsonResponse
     {
+        abort_unless(strtoupper((string) $request->user()?->role) === 'ADMINISTRASI', 403, 'Hanya Administrasi yang dapat menghapus arsip dokumen.');
         $doc = OrderDocument::findOrFail($id);
 
         if (file_exists($doc->full_path)) {

@@ -35,7 +35,7 @@
             <button
               type="button"
               aria-label="Tutup panel detail"
-              class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+              class="ui-icon-btn ui-btn-ghost shrink-0"
               @click="$emit('update:modelValue', false)"
             >
               <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">

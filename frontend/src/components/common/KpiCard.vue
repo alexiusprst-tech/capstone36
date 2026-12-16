@@ -40,23 +40,23 @@
         </div>
       </div>
 
-      <!-- Icon Component -->
-      <div
+      <!-- Unboxed Clean Icon -->
+      <component
         v-if="iconComponent"
-        class="flex items-center justify-center shrink-0 pt-0.5"
-      >
-        <component :is="iconComponent" :class="[iconColorClass, 'w-4 h-4']" :stroke-width="1.7" />
-      </div>
+        :is="iconComponent"
+        :class="[iconColorClass, 'w-4 h-4 shrink-0 mt-0.5']"
+        :stroke-width="1.8"
+      />
     </div>
 
     <!-- Subtitle / Trend Footer -->
-    <div v-if="subtitle || trend" class="mt-3 flex flex-wrap gap-y-1 items-center justify-between text-[11px] min-w-0">
+    <div v-if="subtitle || trend" class="mt-3 flex flex-wrap gap-y-1 items-center justify-between text-xs min-w-0">
       <span class="text-slate-500 truncate" :title="subtitle">{{ subtitle }}</span>
       <span
         v-if="trend"
         :class="[
-          trendPositive ? 'text-emerald-700' : 'text-slate-600',
-          'font-medium shrink-0 ml-2 text-[11px]'
+          trendPositive ? 'text-green-700' : 'text-amber-700',
+          'font-medium shrink-0 ml-2 text-xs'
         ]"
       >
         {{ trend }}
@@ -75,7 +75,7 @@ const props = defineProps({
   unit: { type: String, default: '' },
   isCurrency: { type: Boolean, default: false },
   iconComponent: { type: Object, default: null },
-  iconVariant: { type: String, default: 'blue' }, // 'blue', 'amber', 'emerald', 'rose', 'slate', 'indigo'
+  iconVariant: { type: String, default: 'blue' }, // 'blue', 'green', 'amber', 'rose', 'slate'
   subtitle: { type: String, default: '' },
   trend: { type: String, default: '' },
   trendPositive: { type: Boolean, default: true },
@@ -102,7 +102,7 @@ const valueFontSizeClass = computed(() => {
 });
 
 const iconColorClass = computed(() => {
-  const variants = { amber: 'text-amber-600', emerald: 'text-emerald-600', rose: 'text-rose-600', slate: 'text-slate-500' };
+  const variants = { green: 'text-green-600', amber: 'text-amber-600', rose: 'text-rose-600', slate: 'text-slate-500' };
   return variants[props.iconVariant] || 'text-alpharo-600';
 });
 </script>

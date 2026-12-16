@@ -5,6 +5,7 @@ export const SHIPPING_STATUS = Object.freeze({
   ARRIVED: 'Armada Tiba di Area Bongkar Muat Gudang',
   DELAYED: 'Penundaan Pengiriman / Kendala Rute (Delayed)',
   REPLACEMENT: 'Barang Pengganti Sedang Dikirim (Retur)',
+  RETURN_PENDING: 'Ketidaksesuaian Fisik (Menunggu Retur)',
 });
 
 export const SHIPPING_STATUS_OPTIONS = Object.freeze([
@@ -14,7 +15,43 @@ export const SHIPPING_STATUS_OPTIONS = Object.freeze([
   { value: SHIPPING_STATUS.ARRIVED, label: '🏁 Armada Tiba di Area Bongkar Muat' },
   { value: SHIPPING_STATUS.DELAYED, label: '⚠️ Penundaan Pengiriman / Kendala Rute' },
   { value: SHIPPING_STATUS.REPLACEMENT, label: '🚚 Barang Pengganti Sedang Dikirim (Retur)' },
+  { value: SHIPPING_STATUS.RETURN_PENDING, label: '⚠️ Ditolak Gudang · Menunggu Kirim Ulang Supplier' },
 ]);
+
+export const ACTIVE_SHIPPING_SUPPLIER_STATUSES = Object.freeze([
+  'Dikirim ke Gudang CV',
+  'Barang Pengganti Dikirim',
+  'Diterima Sebagian',
+]);
+
+export function isOutForDeliveryStatus(status) {
+  const normalized = String(status ?? '').trim().toLowerCase();
+  if (!normalized) return false;
+  return (
+    normalized.includes('menuju alamat gudang') ||
+    normalized.includes('out for delivery') ||
+    normalized.includes('tiba di gudang') ||
+    normalized.includes('tiba di area bongkar muat')
+  );
+}
+
+export function isReadyForWarehouseReceiving(purchase) {
+  if (!purchase) return false;
+  if (purchase.status === 'DITERIMA_GUDANG' || ['DIBATALKAN', 'DITOLAK', 'CANCELLED'].includes(purchase.status)) {
+    return false;
+  }
+  const supplierStatus = String(purchase.supplier_status || '').trim();
+  if (
+    purchase.pending_followup ||
+    ['Ketidaksesuaian Fisik (Menunggu Retur)', 'Ketidaksesuaian', 'Ditolak Supplier', 'Barang Pengganti Dipesan'].includes(supplierStatus)
+  ) {
+    return false;
+  }
+  if (!ACTIVE_SHIPPING_SUPPLIER_STATUSES.includes(supplierStatus)) {
+    return false;
+  }
+  return Boolean(purchase.warehouse_arrived) || isOutForDeliveryStatus(purchase.delivery_info?.shipping_status);
+}
 
 /**
  * Opsi status pengiriman khusus untuk Supplier di Portal Supplier.

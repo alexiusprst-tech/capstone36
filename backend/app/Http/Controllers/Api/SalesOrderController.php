@@ -8,12 +8,15 @@ use App\Models\Product;
 use App\Models\PurchaseTransaction;
 use App\Models\SalesOrder;
 use App\Models\WarehouseRequest;
+use App\Services\CustomerPortalAccessService;
+use App\Services\DocumentNumberGenerator;
 use App\Services\FinanceInvoiceDocument;
 use App\Services\InventoryTransaction;
 use App\Services\InvoiceDeliveryService;
 use App\Services\InvoiceEmailSender;
 use App\Services\OrderProcurement;
 use App\Services\SalesOrderInventory;
+use App\Services\SalesTax;
 use App\Services\SpjLetterhead;
 use App\Services\SpjProjectFromOrder;
 use Illuminate\Http\JsonResponse;
@@ -25,8 +28,6 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 class SalesOrderController extends Controller
 {
     private array $procurement = [];
-
-    private const APPROVAL_LIMIT = 5_000_000;
 
     public function __construct(private SalesOrderInventory $inventory) {}
 
@@ -96,53 +97,90 @@ class SalesOrderController extends Controller
             $order = SalesOrder::whereKey($order->id)->lockForUpdate()->firstOrFail();
             abort_unless($order->status === 'Draft', 409, 'Rincian pesanan terkunci setelah diajukan.');
             abort_if(! empty($order->history) && $data['version'] !== $order->version, 409, 'Data pesanan berubah. Muat ulang sebelum menyimpan.');
-            $before = ['details' => $order->details, 'items' => $order->items, 'subtotal' => $order->subtotal, 'tax' => $order->tax, 'grandTotal' => $order->grand_total];
-            $catalog = Product::whereIn('sku', array_column($data['items'], 'sku'))->get()->keyBy(fn ($product) => strtolower($product->sku));
-            $items = collect($data['items'])->map(function ($item) use ($catalog) {
-                $product = $catalog->get(strtolower($item['sku']));
-                abort_if($product && strcasecmp($product->unit, $item['unit']) !== 0, 422, 'Satuan pesanan harus mengikuti master barang.');
+            $stripHeavy = static function (array $details): array {
+                if (isset($details['customerProfile']) && is_array($details['customerProfile'])) {
+                    unset($details['customerProfile']['logoDataUrl']);
+                }
 
-                return [
-                    'sku' => $product?->sku ?? $item['sku'], 'name' => $product?->name ?? $item['name'], 'unit' => $product?->unit ?? $item['unit'],
-                    'specs' => $item['specs'] ?? '',
-                    'qty' => (int) $item['qty'], 'price' => (float) $item['price'],
-                    'total' => (int) $item['qty'] * (int) round($item['price'] * 100) / 100,
-                ];
-            })->all();
+                return $details;
+            };
+            $before = ['details' => $stripHeavy($order->details ?? []), 'items' => $order->items, 'subtotal' => $order->subtotal, 'tax' => $order->tax, 'grandTotal' => $order->grand_total];
+            $isExistingOrder = ! empty($order->items);
+            $catalog = Product::whereIn('sku', array_column($data['items'], 'sku'))->get()->keyBy(fn ($product) => strtolower($product->sku));
+
+            if ($isExistingOrder) {
+                $existingItems = array_values($order->items);
+                abort_unless(count($data['items']) === count($existingItems), 422, 'Pada mode edit pesanan, hanya jumlah barang (qty) yang dapat diubah.');
+                $items = [];
+                foreach ($existingItems as $idx => $existingItem) {
+                    $incoming = $data['items'][$idx] ?? null;
+                    abort_unless(is_array($incoming) && strcasecmp((string) ($existingItem['sku'] ?? ''), (string) ($incoming['sku'] ?? '')) === 0, 422, 'Pada mode edit pesanan, jenis barang tidak dapat diubah; hanya jumlah barang (qty) yang dapat diperbarui.');
+                    $qty = (int) $incoming['qty'];
+                    $price = (float) ($existingItem['price'] ?? 0);
+                    $items[] = [
+                        'sku' => $existingItem['sku'],
+                        'name' => $existingItem['name'],
+                        'unit' => $existingItem['unit'],
+                        'specs' => $existingItem['specs'] ?? '',
+                        'qty' => $qty,
+                        'price' => $price,
+                        'total' => $qty * (int) round($price * 100) / 100,
+                    ];
+                }
+            } else {
+                $items = collect($data['items'])->map(function ($item) use ($catalog) {
+                    $product = $catalog->get(strtolower($item['sku']));
+                    abort_unless($product instanceof Product, 422, 'Semua barang pesanan wajib dipilih dari Master Katalog yang aktif (barang custom tidak diperbolehkan).');
+                    abort_if(strcasecmp($product->unit, $item['unit']) !== 0, 422, 'Satuan pesanan harus mengikuti master barang.');
+
+                    return [
+                        'sku' => $product->sku, 'name' => $product->name, 'unit' => $product->unit,
+                        'specs' => $item['specs'] ?? '',
+                        'qty' => (int) $item['qty'], 'price' => (float) $item['price'],
+                        'total' => (int) $item['qty'] * (int) round($item['price'] * 100) / 100,
+                    ];
+                })->all();
+            }
             $subtotalCents = 0;
             if (WarehouseRequest::itemsHash($order->items) !== WarehouseRequest::itemsHash($items)) {
                 $requests = WarehouseRequest::where('sales_order_id', $order->id)->pluck('id');
                 abort_if(PurchaseTransaction::whereIn('warehouse_request_id', $requests)
                     ->whereNotIn('status', ['DITERIMA_GUDANG', 'DIBATALKAN', 'CANCELLED'])->exists(), 409,
-                    'Barang atau jumlah belum dapat diubah selama PO terkait masih berjalan. Harga dan informasi pesanan tetap dapat diperbarui.');
+                    'Barang atau jumlah belum dapat diubah selama PO terkait masih berjalan.');
             }
             foreach ($items as $item) {
                 $subtotalCents += $item['qty'] * (int) round($item['price'] * 100);
                 abort_if($subtotalCents > 100_000_000_000_000, 422, 'Nilai pesanan melebihi batas sistem.');
             }
-            $order->details = collect($data['details'])->only([
-                'clientId', 'clientName', 'projectName', 'projectId', 'description', 'notes', 'date',
-                'company', 'marketingName', 'namaKegiatan', 'rincianKegiatan', 'kodeRekening',
-                'nomorRekening', 'bankPenerima', 'tahunAnggaran', 'sumberDana', 'kategori',
-                'paguAnggaran', 'tglMulai', 'estimasiSelesai', 'penanggungJawabNama',
-                'penanggungJawabJabatan', 'penanggungJawabNip', 'kotaTandaTangan', 'docNumbers', 'customerProfile',
-            ])->all();
+            if (! $isExistingOrder) {
+                $order->details = collect($data['details'])->only([
+                    'clientId', 'clientName', 'projectName', 'projectId', 'description', 'notes', 'date',
+                    'company', 'marketingName', 'namaKegiatan', 'rincianKegiatan', 'kodeRekening',
+                    'nomorRekening', 'bankPenerima', 'tahunAnggaran', 'sumberDana', 'kategori',
+                    'paguAnggaran', 'tglMulai', 'estimasiSelesai', 'penanggungJawabNama',
+                    'penanggungJawabJabatan', 'penanggungJawabNip', 'kotaTandaTangan', 'docNumbers', 'customerProfile',
+                ])->all();
+                $order->customer_id = $customer->id;
+                $details = $order->details;
+                $details['clientId'] = $customer->id;
+                $details['clientName'] = $customer->name;
+                $details['customerProfile'] = [...collect($customer->present())->only(SpjLetterhead::FIELDS)->all(), ...($data['details']['customerProfile'] ?? []), 'code' => $customer->code, 'name' => $customer->name];
+                $order->details = $details;
+            }
             $order->items = $items;
-            $order->customer_id = $customer->id;
-            $details = $order->details;
-            $details['clientId'] = $customer->id;
-            $details['clientName'] = $customer->name;
-            $details['customerProfile'] = [...collect($customer->present())->only(SpjLetterhead::FIELDS)->all(), ...($data['details']['customerProfile'] ?? []), 'code' => $customer->code, 'name' => $customer->name];
-            $order->details = $details;
-            // Calculate in cents, then round the final amount once to whole rupiah.
-            $order->subtotal = intdiv($subtotalCents + 50, 100);
-            $order->grand_total = intdiv($subtotalCents * 111 + 5000, 10000);
-            $order->tax = $order->grand_total - $order->subtotal;
+            $order->fill(SalesTax::totals($subtotalCents));
             $this->inventory->allocate($order);
-            $this->record($order, $request, 'Draft Disimpan', 'Rincian pesanan disimpan oleh Marketing.');
+            $stockAfterEdit = $this->inventory->summaries(collect([$order]))[$order->id];
+            if ($order->warehouse_approved_at !== null && $stockAfterEdit['status'] !== 'Siap Diajukan') {
+                $order->warehouse_approved_at = null;
+                $order->warehouse_approved_by = null;
+            }
+            $this->record($order, $request, 'Draft Disimpan', $isExistingOrder
+                ? 'Jumlah barang pesanan diperbarui oleh Marketing.'
+                : 'Rincian pesanan disimpan oleh Marketing.');
             $history = $order->history;
             $history[array_key_last($history)]['before'] = $before;
-            $history[array_key_last($history)]['after'] = ['details' => $order->details, 'items' => $order->items, 'subtotal' => $order->subtotal, 'tax' => $order->tax, 'grandTotal' => $order->grand_total];
+            $history[array_key_last($history)]['after'] = ['details' => $stripHeavy($order->details ?? []), 'items' => $order->items, 'subtotal' => $order->subtotal, 'tax' => $order->tax, 'grandTotal' => $order->grand_total];
             $order->history = $history;
             $order->save();
             app(SpjProjectFromOrder::class)->sync($order);
@@ -176,13 +214,53 @@ class SalesOrderController extends Controller
         return $this->transition($order, function ($order) use ($request, $data) {
             abort_unless($order->status === 'Draft', 409, 'Pesanan telah diajukan; pengajuan ulang tidak diizinkan.');
             abort_unless($order->version === $data['version'], 409, 'Rincian pesanan berubah. Periksa ulang sebelum mengajukan.');
+            abort_if($order->warehouse_requested_at !== null && $order->warehouse_approved_at === null, 409, 'Pesanan masih menunggu ACC kesiapan stok dari Warehouse sebelum dapat diajukan ke Direktur.');
             $this->inventory->assertReady($order);
-            $order->status = $order->grand_total > self::APPROVAL_LIMIT ? 'Menunggu Verifikasi' : 'Siap Invoice';
+            $order->status = 'Menunggu Verifikasi';
             $order->submitted_by = $request->user()->id;
             $order->submitted_at = now();
-            $this->record($order, $request, 'Pengajuan Persetujuan', $order->status === 'Siap Invoice'
-                ? 'Stok terpenuhi. Nilai tidak di atas Rp5.000.000; diteruskan ke Finance.'
-                : 'Stok terpenuhi. Menunggu persetujuan Direktur sebelum invoice.');
+            $this->record($order, $request, 'Pengajuan Persetujuan', 'Stok terpenuhi. Menunggu persetujuan Direktur sebelum invoice.');
+        });
+    }
+
+    public function requestWarehouse(Request $request, SalesOrder $order): JsonResponse
+    {
+        $this->allow($request, ['MARKETING']);
+
+        return $this->transition($order, function ($order) use ($request) {
+            abort_unless($order->status === 'Draft', 409, 'Hanya pesanan Draft yang dapat diajukan ke Warehouse.');
+            if (($order->details['source'] ?? null) === 'public_portal' && empty($order->details['stockReservedByMarketing'])) {
+                $details = $order->details;
+                $details['stockReservedByMarketing'] = true;
+                $order->details = $details;
+            }
+            $this->inventory->allocate($order);
+            $summary = $this->inventory->summaries(collect([$order]))[$order->id];
+            abort_if($summary['status'] === 'Siap Diajukan', 409, 'Stok pesanan sudah terpenuhi penuh; silakan langsung ajukan ke Direktur.');
+            abort_if($order->warehouse_requested_at !== null && $order->warehouse_approved_at === null, 409, 'Pesanan sudah diajukan ke Warehouse dan sedang menunggu pemenuhan stok.');
+
+            $order->warehouse_requested_at = now();
+            $order->warehouse_requested_by = $request->user()->id;
+            $order->warehouse_approved_at = null;
+            $order->warehouse_approved_by = null;
+            $this->record($order, $request, 'Diajukan ke Warehouse', 'Stok gudang belum mencukupi; Marketing mengajukan pemenuhan stok ke Warehouse.');
+        });
+    }
+
+    public function approveWarehouseStock(Request $request, SalesOrder $order): JsonResponse
+    {
+        $this->allow($request, ['WAREHOUSE']);
+
+        return $this->transition($order, function ($order) use ($request) {
+            abort_unless($order->status === 'Draft', 409, 'Hanya pesanan Draft yang dapat di-ACC kesiapan stoknya oleh Warehouse.');
+            abort_unless($order->warehouse_requested_at !== null, 409, 'Pesanan belum diajukan Marketing ke Warehouse.');
+            abort_if($order->warehouse_approved_at !== null, 409, 'Kesiapan stok pesanan ini sudah di-ACC oleh Warehouse.');
+            $this->inventory->allocate($order);
+            $this->inventory->assertReady($order);
+
+            $order->warehouse_approved_at = now();
+            $order->warehouse_approved_by = $request->user()->id;
+            $this->record($order, $request, 'Stok Di-ACC Warehouse', 'Warehouse mengonfirmasi seluruh stok barang pesanan telah tersedia dan siap diajukan Marketing ke Direktur.');
         });
     }
 
@@ -192,7 +270,17 @@ class SalesOrderController extends Controller
 
         return $this->transition($order, function ($order) use ($request) {
             abort_unless($order->status === 'Draft', 409, 'Alokasi pesanan yang telah diajukan terkunci.');
+            if (($order->details['source'] ?? null) === 'public_portal' && empty($order->details['stockReservedByMarketing'])) {
+                $details = $order->details;
+                $details['stockReservedByMarketing'] = true;
+                $order->details = $details;
+            }
             $this->inventory->allocate($order);
+            $summary = $this->inventory->summaries(collect([$order]))[$order->id];
+            if ($order->warehouse_approved_at !== null && $summary['status'] !== 'Siap Diajukan') {
+                $order->warehouse_approved_at = null;
+                $order->warehouse_approved_by = null;
+            }
             $this->record($order, $request, 'Pemeriksaan Alokasi Stok', 'Ketersediaan stok gudang dibaca dan alokasi pesanan diperbarui oleh sistem.');
         });
     }
@@ -203,13 +291,33 @@ class SalesOrderController extends Controller
         $data = $request->validate(['notes' => ['nullable', 'string', 'max:2000']]);
 
         return $this->transition($order, function ($order) use ($request, $data) {
-            abort_unless($order->status === 'Menunggu Verifikasi' && $order->grand_total > self::APPROVAL_LIMIT, 409, 'Pesanan tidak sedang menunggu persetujuan Direktur.');
+            abort_unless($order->status === 'Menunggu Verifikasi', 409, 'Pesanan tidak sedang menunggu persetujuan Direktur.');
             $this->inventory->assertReady($order);
             $order->status = 'Siap Invoice';
             $order->approved_by = $request->user()->id;
             $order->approved_at = now();
             $order->approval_notes = $data['notes'] ?? 'Disetujui oleh Direktur.';
             $this->record($order, $request, 'Disetujui Direktur', $order->approval_notes);
+        });
+    }
+
+    public function revise(Request $request, SalesOrder $order): JsonResponse
+    {
+        $this->allow($request, ['DIREKTUR']);
+        $data = $request->validate(['notes' => ['required', 'string', 'max:2000']]);
+        $notes = trim($data['notes']);
+        abort_if($notes === '', 422, 'Catatan instruksi revisi wajib diisi oleh Direktur.');
+
+        return $this->transition($order, function ($order) use ($request, $notes) {
+            abort_unless($order->status === 'Menunggu Verifikasi', 409, 'Pesanan tidak sedang menunggu persetujuan Direktur.');
+            $order->status = 'Draft';
+            $order->submitted_by = null;
+            $order->submitted_at = null;
+            $order->approved_by = null;
+            $order->approved_at = null;
+            $order->approval_notes = $notes;
+            $this->inventory->allocate($order);
+            $this->record($order, $request, 'Dikembalikan Direktur untuk Revisi', $notes);
         });
     }
 
@@ -234,7 +342,7 @@ class SalesOrderController extends Controller
             $finalDetails['customerProfile']['contactPerson'] ??= Customer::whereKey($order->customer_id)->value('contact_person');
             $order->invoice = [
                 ...$finalDetails,
-                'id' => 'server-'.$order->id, 'invoiceNumber' => 'INV-'.now(config('app.business_timezone'))->year.'-S'.str_pad((string) $order->id, 6, '0', STR_PAD_LEFT),
+                'id' => 'server-'.$order->id, 'invoiceNumber' => DocumentNumberGenerator::invoiceNumber($order->id),
                 'invoiceDate' => $data['invoiceDate'], 'dueDate' => $data['dueDate'],
                 'issuedBy' => $request->user()->name, 'paymentMethods' => ['Virtual Account', 'QRIS'],
                 'paidAmount' => 0, 'remainingAmount' => $order->grand_total,
@@ -293,9 +401,10 @@ class SalesOrderController extends Controller
         abort_unless($salesOrder, 404, 'Pesanan tidak ditemukan.');
 
         if (strtoupper((string) $request->user()?->role) === 'CLIENT') {
-            $clientId = $salesOrder->customer_id;
-            abort_unless($clientId && $request->user()?->client_id
-                && (int) $clientId === (int) $request->user()->client_id, 403, 'Akses invoice tidak diizinkan.');
+            $salesOrder->loadMissing('customer:id,email');
+            $ownsOrder = app(CustomerPortalAccessService::class)
+                ->isAuthenticatedCustomerOwner($request->user(), $salesOrder->customer_id, $salesOrder->customer);
+            abort_unless($ownsOrder, 403, 'Akses invoice tidak diizinkan.');
         }
 
         abort_unless($salesOrder->invoice !== null, 404, 'Invoice belum diterbitkan untuk pesanan ini.');
@@ -354,6 +463,8 @@ class SalesOrderController extends Controller
         unset($item);
         $stock['ready'] = $stock['status'] === 'Siap Diajukan';
 
+        $lastRevision = collect($order->history)->last(fn ($event) => ($event['stage'] ?? null) === 'Dikembalikan Direktur untuk Revisi');
+
         return [...$order->details,
             'clientId' => $order->customer_id,
             'id' => 'server-'.$order->id, 'serverId' => $order->id, 'serverManaged' => true, 'version' => $order->version,
@@ -362,8 +473,17 @@ class SalesOrderController extends Controller
             'createdById' => $order->created_by, 'submittedById' => $order->submitted_by,
             'submittedBy' => collect($order->history)->last(fn ($event) => $event['stage'] === 'Pengajuan Persetujuan')['user'] ?? null,
             'submittedAt' => $order->submitted_at?->toIso8601String(),
+            'warehouseRequestedAt' => $order->warehouse_requested_at?->toIso8601String(),
+            'warehouseRequestedById' => $order->warehouse_requested_by,
+            'warehouseRequestedBy' => collect($order->history)->last(fn ($event) => ($event['stage'] ?? null) === 'Diajukan ke Warehouse')['user'] ?? null,
+            'warehouseApprovedAt' => $order->warehouse_approved_at?->toIso8601String(),
+            'warehouseApprovedById' => $order->warehouse_approved_by,
+            'warehouseApprovedBy' => collect($order->history)->last(fn ($event) => ($event['stage'] ?? null) === 'Stok Di-ACC Warehouse')['user'] ?? null,
             'approvedById' => $order->approved_by, 'approvalDate' => $order->approved_at?->toIso8601String(),
             'approvedBy' => collect($order->history)->last(fn ($event) => $event['stage'] === 'Disetujui Direktur')['user'] ?? null,
+            'revisionRequestedAt' => $lastRevision['timestamp'] ?? null,
+            'revisionRequestedBy' => $lastRevision['user'] ?? null,
+            'revisionNotes' => $order->status === 'Draft' ? ($lastRevision['notes'] ?? null) : null,
             'stockReadiness' => $stock,
             'procurement' => $procurement['requests'],
             'approvalNotes' => $order->approval_notes, 'timeline' => $order->history, 'invoice' => $order->invoice,

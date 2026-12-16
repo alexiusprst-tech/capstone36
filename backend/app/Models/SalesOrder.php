@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class SalesOrder extends Model
 {
@@ -13,6 +15,7 @@ class SalesOrder extends Model
         return [
             'details' => 'array', 'items' => 'array', 'history' => 'array', 'invoice' => 'array',
             'submitted_at' => 'datetime', 'approved_at' => 'datetime',
+            'warehouse_requested_at' => 'datetime', 'warehouse_approved_at' => 'datetime',
             'subtotal' => 'integer', 'tax' => 'integer', 'grand_total' => 'integer',
         ];
     }
@@ -25,7 +28,23 @@ class SalesOrder extends Model
     public function isApprovedForInvoice(): bool
     {
         return $this->submitted_at !== null
-            && ($this->grand_total <= 5_000_000 || $this->approved_at !== null)
-            && in_array($this->status, ['Siap Invoice', 'Menunggu Pembayaran', 'Selesai'], true);
+            && $this->approved_at !== null
+            && in_array($this->status, ['Siap Invoice', 'Menunggu Pembayaran', 'Lunas', 'Selesai'], true);
+    }
+
+    public function isPaid(): bool
+    {
+        return ($this->invoice['status'] ?? null) === 'Lunas'
+            || in_array($this->status, ['Lunas', 'Selesai'], true);
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    public function shipment(): HasOne
+    {
+        return $this->hasOne(SalesOrderShipment::class);
     }
 }

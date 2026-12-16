@@ -57,11 +57,19 @@ Status ini tidak digabung menjadi satu enum global. Order, pembelian, pembayaran
 
 Komentar migrasi SPJ juga mencantumkan `DATA_BELUM_LENGKAP`, `MENUNGGU_PERSETUJUAN` dan `PERLU_REVISI`. Label legacy/cadangan tersebut tidak membuktikan tersedia transisi review/revisi formal pada service aktif. Kekurangan data dapat dikembalikan sebagai hasil validasi tanpa menulis semua label itu ke status dokumen.
 
-## Konsep target Sprint 2 — belum field/enum/tabel final
+## Pemeriksaan bukti simulasi pembayaran
+
+`invoice_payment_proofs.invoice_payment_id` mengikat setiap unggahan ke instruksi QRIS/VA dan invoice terkait. Status bukti bergerak dari `pending` ke `approved` atau `rejected`. Pengiriman ulang setelah penolakan membuat bukti baru dan menyimpan alasan pada riwayat sebelumnya. Selama pemeriksaan, invoice tetap **Menunggu Pembayaran**. Persetujuan Finance memperbarui pembayaran, invoice dan proyek SPJ terkait dalam satu transaksi.
+
+## Penyimpanan bundel SPJ
+
+Tabel `spj_ready_bundles` mengikat proyek dan pesanan sumber ke versi, petugas, waktu, fingerprint, dan manifest dokumen. Pasangan `spj_project_id/version` bersifat unik. Setiap entri dokumen di manifest menyimpan path, versi dan SHA-256.
+
+## Konsep target Sprint 2
 
 - Pembayaran: invoice yang stabil, attempt instruksi tertunda/gagal/kedaluwarsa, hasil provider terverifikasi lunas. Paid tidak diturunkan oleh event lama. Token/signature provider tidak berasal isian UI.
-- SPJ: fase persiapan metadata, antrean aktual setelah lunas, bundel pra-kirim belum siap/Siap serta kelengkapan susulan setelah penyerahan. Nama internal state final dan daftar wajib ditetapkan saat CAPS-24; bukan penambahan `VERIFIED/ARCHIVED` seolah sudah ada.
+- Kesiapan SPJ dihitung ulang dari pesanan, pembayaran terverifikasi serta berkas wajib. Riwayat versi tersimpan pada tabel bundel.
 - Pengiriman customer: belum dikirim → dispatch sah → penerimaan terkonfirmasi, dengan bukti kurir/resi/waktu dan versi SPJ. Status pengiriman supplier tidak boleh menggerakkan state ini.
 - Konten susulan: BAST bertanda tangan/foto penerimaan diberi fase pascapenyerahan, tidak menuntut `TERKIRIM` untuk seluruh bundel pra-kirim. Draft dan file bertanda tangan adalah bukti berbeda.
 
-Tabel dan API target dirancang bersama sesuai provider dan keputusan cakupan. `source_order_number` proyek saat ini menunjuk satu sumber utama; order tambahan dengan instansi sama tidak otomatis teragregasi. Cakupan multi-order masih terbuka. Jangan menganggap nilai/default lama di proyek sebagai pembayaran/approval/pengiriman otoritatif.
+Setiap berkas proyek menunjuk satu pesanan melalui `metadata.source_order_number`. Pesanan lain untuk proyek sekolah yang sama memperoleh berkas SPJ tersendiri.

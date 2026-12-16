@@ -12,7 +12,7 @@ export default function teardown() {
   if (!/^mail-[a-zA-Z0-9]+$/.test(name)) throw new Error('Unknown test mailbox directory');
   const directory = path.join(scratch, name);
   for (const file of readdirSync(directory)) {
-    if (/^caps26-(desktop|mobile)@example\.test-\d+\.eml$/.test(file)) unlinkSync(path.join(directory, file));
+    if (/^(?:caps26|manual-demo)-(desktop|mobile)@example\.test-\d+\.eml$/.test(file)) unlinkSync(path.join(directory, file));
   }
   rmdirSync(directory);
   unlinkSync(pointer);

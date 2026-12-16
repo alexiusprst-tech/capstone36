@@ -11,21 +11,21 @@
         />
         <div>
           <strong>CV. Alpharo Artha Jaya</strong>
-          <span>Supplier &amp; kontraktor</span>
+          <span>Pengadaan instansi &amp; general supplier</span>
         </div>
       </div>
 
       <div class="login-intro">
         <h1 id="login-title">Sistem Informasi Terintegrasi</h1>
-        <p>Kelola pengadaan barang, distribusi logistik, dan pekerjaan proyek dalam satu portal.</p>
+        <p>Kelola pengadaan barang instansi, dokumen SPJ resmi, dan distribusi logistik dalam satu portal.</p>
       </div>
 
       <ul class="login-divisions">
         <li>
           <HardHat aria-hidden="true" />
           <div>
-            <strong>Kontraktor</strong>
-            <span>Pelaksanaan proyek, pengawasan, dan Berita Acara (BAST)</span>
+            <strong>Pengadaan sekolah &amp; instansi</strong>
+            <span>Pemenuhan sarana prasarana, dokumen SPJ, dan Berita Acara (BAST)</span>
           </div>
         </li>
         <li>
@@ -148,6 +148,11 @@ const handleSubmit = async () => {
   loading.value = true;
   try {
     const user = await login({ email: form.value.email.trim().toLowerCase(), password: form.value.password });
+    if (user.must_change_password) {
+      toast.info('Silakan buat kata sandi pribadi terlebih dahulu pada login pertama.');
+      router.replace('/change-password');
+      return;
+    }
     const requested = route.query.redirect;
     const home = roleHome[user.role] || '/';
     const prefix = home.split('/')[1];
@@ -167,18 +172,18 @@ const handleSubmit = async () => {
 
 <style scoped>
 .login-shell {
-  --login-navy: #1e3a8a;
-  --login-blue: #2563eb;
-  --login-tint: #eff6ff;
-  --login-ink: #1c2130;
-  --login-muted: #686e7e;
-  --login-line: #e5e7ed;
+  --login-navy: var(--color-alpharo-900);
+  --login-blue: var(--color-alpharo-600);
+  --login-tint: var(--color-alpharo-50);
+  --login-ink: var(--color-slate-900);
+  --login-muted: var(--color-slate-500);
+  --login-line: var(--color-slate-200);
   display: grid;
   grid-template-columns: minmax(320px, 5fr) minmax(360px, 6fr);
   min-height: 100vh;
   min-height: 100svh;
   color: var(--login-ink);
-  background: #fafafb;
+  background: var(--color-slate-50);
   color-scheme: light;
 }
 
@@ -192,8 +197,8 @@ const handleSubmit = async () => {
   gap: 48px;
   padding: 48px clamp(28px, 4vw, 72px);
   color: var(--login-navy);
-  background: #eff6ff;
-  border-right: 1px solid #dbeafe;
+  background: var(--color-alpharo-50);
+  border-right: 1px solid var(--color-alpharo-100);
 }
 
 .login-side::before {
@@ -231,7 +236,7 @@ const handleSubmit = async () => {
   display: block;
   margin-top: 4px;
   font-size: 13px;
-  color: #515868;
+  color: var(--color-slate-600);
 }
 
 .login-intro h1 {
@@ -246,7 +251,7 @@ const handleSubmit = async () => {
 .login-intro p {
   max-width: 40ch;
   margin: 0;
-  color: #515868;
+  color: var(--color-slate-600);
   font-size: 16px;
   line-height: 1.7;
 }
@@ -285,7 +290,7 @@ const handleSubmit = async () => {
 .login-divisions span {
   display: block;
   margin-top: 3px;
-  color: #515868;
+  color: var(--color-slate-600);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -351,21 +356,27 @@ const handleSubmit = async () => {
   padding: 0 14px 0 42px;
   border: 1px solid var(--login-line);
   border-radius: 8px;
-  background: #fff;
+  background: var(--color-white);
   color: var(--login-ink);
   font: inherit;
   font-size: 15px;
   transition: border-color .15s, box-shadow .15s;
 }
 
-.login-input input:focus {
-  outline: none;
+.login-input input:focus-visible {
+  outline: 2px solid var(--login-blue);
+  outline-offset: 2px;
   border-color: var(--login-blue);
-  box-shadow: 0 0 0 3px rgb(37 99 235 / 12%);
+}
+
+.login-toggle:focus-visible,
+.login-submit:focus-visible {
+  outline: 2px solid var(--login-blue);
+  outline-offset: 2px;
 }
 
 .login-input input[aria-invalid='true'] {
-  border-color: #b3261e;
+  border-color: var(--color-rose-700);
 }
 
 .login-input .login-password {
@@ -379,7 +390,7 @@ const handleSubmit = async () => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 36px;
+  min-height: 44px;
   padding: 8px 10px;
   transform: translateY(-50%);
   border: 0;
@@ -410,7 +421,7 @@ const handleSubmit = async () => {
   border: 0;
   border-radius: 8px;
   background: var(--login-blue);
-  color: #fff;
+  color: var(--color-white);
   font-size: 15px;
   font-weight: 700;
   cursor: pointer;
@@ -418,7 +429,7 @@ const handleSubmit = async () => {
 }
 
 .login-submit:hover {
-  background: #1d4ed8;
+  background: var(--color-alpharo-700);
 }
 
 .login-submit svg {
@@ -428,7 +439,7 @@ const handleSubmit = async () => {
 
 .login-error {
   margin: 0 0 16px;
-  color: #b3261e;
+  color: var(--color-rose-700);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -437,7 +448,7 @@ const handleSubmit = async () => {
   width: 16px;
   height: 16px;
   border: 2px solid rgb(255 255 255 / 40%);
-  border-top-color: #fff;
+  border-top-color: var(--color-white);
   border-radius: 50%;
   animation: login-spin .8s linear infinite;
 }

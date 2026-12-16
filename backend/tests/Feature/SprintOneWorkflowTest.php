@@ -74,6 +74,21 @@ class SprintOneWorkflowTest extends TestCase
         return $this->postJson('/api/purchases', $this->purchasePayload($request))->assertCreated()->json('data');
     }
 
+    private function markOutForDelivery(string $code = 'PO-SP1', string $supplierStatus = 'Dikirim ke Gudang CV'): void
+    {
+        $po = PurchaseTransaction::where('purchase_code', $code)->firstOrFail();
+        $po->update([
+            'supplier_progress' => [
+                ...($po->supplier_progress ?? []),
+                'supplier_status' => $supplierStatus,
+                'delivery_info' => [
+                    ...(is_array($po->supplier_progress['delivery_info'] ?? null) ? $po->supplier_progress['delivery_info'] : []),
+                    'shipping_status' => 'Menuju Alamat Gudang CV Alpharo (Out for Delivery)',
+                ],
+            ],
+        ]);
+    }
+
     private function receipt(array $purchase, int $accepted, int $rejected = 0, string $key = '9ac7ad63-68df-44a6-9c63-f973114ebba1'): TestResponse
     {
         return $this->postJson('/api/purchases/'.$purchase['purchase_code'].'/receive', [
@@ -122,6 +137,7 @@ class SprintOneWorkflowTest extends TestCase
         $this->assertSame(80000.0, (float) $purchase['total_price']);
         $this->assertDatabaseHas('products', ['sku' => 'SP1-ITEM', 'stock' => 2]);
 
+        $this->markOutForDelivery('PO-SP1');
         $warehouse = $this->role('WAREHOUSE');
         $receipt = $this->receipt($purchase, 3, 2)->assertOk()->json('data.purchase');
         $this->assertSame(true, $receipt['pending_followup']);
@@ -142,6 +158,7 @@ class SprintOneWorkflowTest extends TestCase
         ])->assertOk()->json('data');
         $this->assertSame(false, $followup['pending_followup']);
 
+        $this->markOutForDelivery('PO-SP1', 'Barang Pengganti Dikirim');
         Sanctum::actingAs($warehouse);
         $complete = $this->receipt($followup, 5, key: 'f98963a7-41ee-41e8-b09a-32801a115d14')->assertOk()->json('data.purchase');
         $this->assertSame('DITERIMA_GUDANG', $complete['status']);
@@ -175,6 +192,7 @@ class SprintOneWorkflowTest extends TestCase
     {
         $this->order();
         $purchase = $this->purchase($this->materialRequest());
+        $this->markOutForDelivery('PO-SP1');
         $this->role('WAREHOUSE');
         $accepted = $this->receipt($purchase, 3)->assertOk()->json('data.purchase');
 
@@ -336,24 +354,32 @@ class SprintOneWorkflowTest extends TestCase
         $this->assertDatabaseHas('products', ['sku' => 'SP1-ITEM', 'stock' => 2]);
     }
 
-    public function test_supplier_cannot_clear_a_receipt_discrepancy_before_finance_acknowledges_followup(): void
+    public function test_supplier_can_directly_reship_after_warehouse_rejection_without_waiting_for_finance_followup(): void
     {
         $this->order();
         $purchase = $this->purchase($this->materialRequest());
+        $this->markOutForDelivery('PO-SP1');
         $this->role('WAREHOUSE');
         $rejected = $this->receipt($purchase, 3, 2)->assertOk()->json('data.purchase');
         $supplier = $this->role('SUPPLIER');
         Supplier::where('code', 'SUP-SP1')->update(['email' => $supplier->email]);
 
-        $this->postJson('/api/purchases/PO-SP1/supplier-progress', [
+        $reshipped = $this->postJson('/api/purchases/PO-SP1/supplier-progress', [
             'action' => 'replacement', 'version' => $rejected['progress_version'],
             'progress' => ['delivery_info' => ['surat_jalan' => 'SJ-REPLACE', 'courier' => 'Kurir QA',
                 'tracking_number' => 'RESI-REPLACE', 'dispatch_date' => '2026-11-19']],
-        ])->assertConflict();
+        ])->assertOk()->json('data');
 
-        $this->assertDatabaseHas('purchase_transactions', ['purchase_code' => 'PO-SP1', 'pending_followup' => true,
-            'progress_version' => $rejected['progress_version']]);
+        $this->assertSame(false, $reshipped['pending_followup']);
+        $this->assertSame('Barang Pengganti Dikirim', $reshipped['supplier_status']);
+        $this->assertSame('Barang Pengganti Sedang Dikirim (Retur)', $reshipped['delivery_info']['shipping_status']);
+        $this->assertDatabaseHas('purchase_transactions', ['purchase_code' => 'PO-SP1', 'pending_followup' => false,
+            'status' => 'DIPESAN', 'progress_version' => $reshipped['progress_version']]);
         $this->assertDatabaseHas('products', ['sku' => 'SP1-ITEM', 'stock' => 5]);
+
+        // Warehouse remains blocked until Supplier updates reshipment status to Menuju Alamat Gudang.
+        $this->role('WAREHOUSE');
+        $this->receipt($reshipped, 5, key: '8a0f02fb-c493-4781-9e14-2fb94c887d5b')->assertConflict();
         $this->assertDatabaseCount('purchase_receipts', 1);
     }
 
@@ -399,17 +425,18 @@ class SprintOneWorkflowTest extends TestCase
         $this->assertDatabaseHas('products', ['sku' => 'SP1-ITEM', 'stock' => 10, 'last_buy_price' => 0]);
     }
 
-    public function test_active_po_locks_required_quantities_but_allows_prices_and_unlocks_after_receipt(): void
+    public function test_active_po_locks_required_quantities_and_unlocks_after_receipt(): void
     {
         $this->order();
         $purchase = $this->purchase($this->materialRequest());
         $this->role('MARKETING');
         $order = SalesOrder::where('order_number', 'ORD-SP1')->firstOrFail();
+        // R5: existing order preserves unit price (12500) and blocks qty change while PO is active.
         $items = [['sku' => 'SP1-ITEM', 'name' => 'Barang Sprint 1', 'unit' => 'PCS', 'qty' => 10, 'price' => 13000]];
         $priced = $this->putJson('/api/orders/ORD-SP1', ['version' => $order->version, 'details' => $order->details,
             'items' => $items,
         ])->assertOk()->json('data');
-        $this->assertSame(144300, $priced['grandTotal']);
+        $this->assertSame(138750, $priced['grandTotal']);
 
         $items[0]['qty'] = 11;
         $this->putJson('/api/orders/ORD-SP1', ['version' => $priced['version'], 'details' => $order->details,
@@ -418,13 +445,14 @@ class SprintOneWorkflowTest extends TestCase
         $this->assertSame(10, SalesOrder::whereKey($order->id)->firstOrFail()->items[0]['qty']);
         $this->assertSame($priced['version'], $order->fresh()->version);
 
+        $this->markOutForDelivery('PO-SP1');
         $this->role('WAREHOUSE');
         $this->receipt($purchase, 8)->assertOk();
         $this->role('MARKETING');
         $this->putJson('/api/orders/ORD-SP1', ['version' => $priced['version'], 'details' => $order->details,
             'items' => $items,
         ])->assertOk()->assertJsonPath('data.stockReadiness.items.0.shortage', 1)
-            ->assertJsonPath('data.grandTotal', 158730);
+            ->assertJsonPath('data.grandTotal', 152625);
         $this->assertDatabaseHas('products', ['sku' => 'SP1-ITEM', 'stock' => 10]);
         $this->assertDatabaseCount('purchase_receipts', 1);
     }

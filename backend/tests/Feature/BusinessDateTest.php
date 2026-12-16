@@ -25,6 +25,7 @@ class BusinessDateTest extends TestCase
         Product::create(['sku' => 'DATE-QA', 'name' => 'Barang tanggal', 'unit' => 'PCS', 'category' => 'QA', 'stock' => 0]);
         PurchaseTransaction::create(['purchase_code' => 'PO-DATE', 'transaction_date' => '2026-11-18', 'project_name' => 'Uji tanggal',
             'payment_method' => 'Transfer', 'status' => 'DIPESAN', 'progress_version' => 1, 'subtotal' => 100, 'total_price' => 100,
+            'supplier_progress' => ['supplier_status' => 'Dikirim ke Gudang CV', 'delivery_info' => ['shipping_status' => 'Menuju Alamat Gudang CV Alpharo (Out for Delivery)']],
             'items' => [['sku' => 'DATE-QA', 'barang' => 'Barang tanggal', 'unit' => 'PCS', 'qty' => 2]]]);
         $payload = ['version' => 1, 'received_date' => '2026-11-20', 'idempotency_key' => '6e0e23a1-104b-4691-b9c6-aa1fbb5a59af',
             'items' => [['line_index' => 0, 'accepted_qty' => 1, 'rejected_qty' => 0]]];
@@ -49,7 +50,7 @@ class BusinessDateTest extends TestCase
             'items' => [['sku' => 'NEW-YEAR', 'name' => 'Barang tahun baru', 'qty' => 1, 'unit' => 'PCS']], 'history' => [], 'subtotal' => 0, 'tax' => 0, 'grand_total' => 0]);
         $response = $this->postJson('/api/warehouse/requests', ['order_number' => 'ORD-NEW-YEAR', 'purpose' => 'Kekurangan tanggal bisnis WIB',
             'items' => [['sku' => 'NEW-YEAR', 'qty' => 1, 'est_price' => 0]]])->assertCreated()->assertJsonPath('data.request_date', '2027-01-01');
-        $this->assertStringStartsWith('REQ-2027-', $response->json('data.request_code'));
+        $this->assertStringStartsWith('MR-2027-', $response->json('data.request_code'));
         $this->assertSame('2026-12-31', now()->toDateString());
         $this->assertDatabaseHas('warehouse_requests', ['created_at' => '2026-12-31 17:30:00']);
     }

@@ -25,7 +25,8 @@ class SupplierController extends Controller
 
         $query = Supplier::query();
         if (strtoupper((string) $request->user()?->role) === 'SUPPLIER') {
-            $query->whereRaw('LOWER(email) = ?', [strtolower($request->user()->email)]);
+            $resolved = Supplier::resolveForUser($request->user());
+            $resolved ? $query->whereKey($resolved->id) : $query->whereRaw('1 = 0');
         }
 
         if ($status !== null && $status !== '') {
@@ -141,7 +142,10 @@ class SupplierController extends Controller
             ], 404);
         }
 
-        abort_if(strtoupper((string) $request->user()?->role) === 'SUPPLIER' && strcasecmp((string) $supplier->email, $request->user()->email) !== 0, 403, 'Data Supplier bukan milik Anda.');
+        if (strtoupper((string) $request->user()?->role) === 'SUPPLIER') {
+            $resolved = Supplier::resolveForUser($request->user());
+            abort_unless($resolved && (int) $resolved->id === (int) $supplier->id, 403, 'Data Supplier bukan milik Anda.');
+        }
 
         return response()->json([
             'success' => true,

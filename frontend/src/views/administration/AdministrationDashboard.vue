@@ -3,363 +3,260 @@
     <template #header>
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 class="text-2xl font-semibold text-slate-900 tracking-tight">Dashboard Administrasi</h1>
-          <p class="text-sm text-slate-500 mt-1">
-            Pusat penerbitan PO, Surat Jalan, BAST, Faktur, dan monitoring kelengkapan berkas proyek.
+          <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Dashboard Administrasi</h1>
+          <p class="mt-1 text-sm text-slate-500">
+            Pantau kesiapan berkas, kelengkapan dokumentasi, dan penyusunan buku SPJ proyek lunas.
           </p>
         </div>
-        <div class="flex items-center gap-2">
-          <Link
-            href="/administration/spj"
-            class="inline-flex items-center gap-2 px-4 py-2 bg-alpharo-500 hover:bg-alpharo-600 text-white font-semibold rounded-lg text-xs shadow-xs transition-colors"
-          >
-            <FolderCheck class="w-4 h-4" />
+        <div class="flex flex-wrap gap-2">
+          <Link href="/administration/spj" class="ui-btn ui-btn-primary">
+            <FolderCheck class="h-4 w-4" />
             <span>Kelola Dokumen SPJ</span>
-          </Link>
-          <Link
-            href="/administration/accounts"
-            class="inline-flex items-center gap-2 px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-semibold rounded-lg text-xs shadow-xs transition-colors"
-          >
-            <Users class="w-4 h-4" />
-            <span>Kelola Akun</span>
           </Link>
         </div>
       </div>
     </template>
 
-    <!-- KPIS FOR ADMINISTRASI: 4 PRIMARY KPIS ACTION-ORIENTED -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <!-- ACTION STRIP: ONLY SHOWN WHEN PROJECTS NEED ACTION -->
+    <div
+      v-if="loaded && firstIncompleteProject"
+      class="bg-white border border-slate-200 rounded-xl p-4 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+    >
+      <div class="flex items-start gap-3">
+        <Camera v-if="summary.waitingDocumentationCount > 0" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+        <FileCheck2 v-else class="w-5 h-5 text-alpharo-600 shrink-0 mt-0.5" />
+        <div>
+          <h2 class="text-sm font-semibold text-slate-900">
+            {{ summary.incompleteCount }} proyek lunas menunggu penyelesaian berkas SPJ
+          </h2>
+          <p class="text-xs text-slate-600 mt-0.5">
+            <template v-if="summary.waitingDocumentationCount > 0">
+              Dokumen utama otomatis siap dibuat; lengkapi unggahan <strong>Lampiran Dokumentasi Pekerjaan (No. 15)</strong> atau unduh buku SPJ gabungan.
+            </template>
+            <template v-else>
+              Seluruh data telah lengkap. Terbitkan berkas tersisa untuk mengunduh buku SPJ gabungan.
+            </template>
+          </p>
+        </div>
+      </div>
+      <Link :href="projectUrl(firstIncompleteProject)" class="ui-btn ui-btn-tonal ui-btn-sm shrink-0">
+        <span>Buka Proyek Prioritas</span>
+        <ChevronRight class="w-4 h-4" />
+      </Link>
+    </div>
+
+    <!-- 4 DISTINCT KPI CARDS (ZERO DUPLICATE PANELS, ZERO ACCOUNT COUNTS) -->
+    <div class="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <KpiCard
-        title="Order Perlu SPJ"
-        :value="approvedOrders.length"
-        unit="Order"
-        subtitle="Lolos persetujuan Direktur"
+        title="Proyek SPJ Lunas"
+        :value="summary.totalProjects"
+        :unavailable="!loaded"
+        unit="proyek"
+        subtitle="Antrean proyek siap SPJ"
         :icon-component="FileCheck2"
         icon-variant="blue"
       />
       <KpiCard
-        title="Dokumen Belum Lengkap"
-        :value="incompleteCount"
-        unit="Order"
-        subtitle="PO / SJ / BAST / Faktur tertunda"
-        :icon-component="Clock"
-        icon-variant="blue"
-        :trend="incompleteCount > 0 ? 'Perlu Dibuat' : 'Tuntas'"
-        :trend-positive="incompleteCount === 0"
+        title="Total Nilai Kontrak SPJ"
+        :value="summary.totalContractValue"
+        :unavailable="!loaded"
+        :is-currency="true"
+        subtitle="Akumulasi nilai proyek lunas"
+        :icon-component="Wallet"
+        icon-variant="slate"
       />
       <KpiCard
-        title="Sedang Diproses"
-        :value="inProcessCount"
-        unit="Order"
-        subtitle="Verifikasi tanda tangan & stempel"
-        :icon-component="Layers"
-        icon-variant="blue"
+        title="Menunggu Dokumentasi"
+        :value="summary.waitingDocumentationCount"
+        :unavailable="!loaded"
+        unit="proyek"
+        :subtitle="summary.waitingDocumentationCount > 0 ? 'Kurang lampiran foto (No. 15)' : 'Semua dokumentasi lengkap'"
+        :icon-component="Camera"
+        icon-variant="amber"
       />
       <KpiCard
-        title="Dokumen SPJ Lengkap"
-        :value="completeCount"
-        unit="Order"
-        subtitle="100% legalitas proyek tuntas"
+        title="SPJ Lengkap (15/15)"
+        :value="summary.completeCount"
+        :unavailable="!loaded"
+        unit="proyek"
+        subtitle="Siap unduh buku gabungan"
         :icon-component="FolderCheck"
-        icon-variant="blue"
-        :trend="'100% Lengkap'"
-        :trend-positive="true"
+        icon-variant="green"
       />
     </div>
 
-    <!-- MAIN TWO-COLUMN LAYOUT -->
-    <div class="dashboard-workspace min-w-0 flex flex-col gap-4 sm:gap-5">
-      <div class="ui-panel bg-white rounded-xl border border-slate-200/90 p-5 shadow-xs">
-          <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-            <div>
-              <h3 class="font-semibold text-slate-900 text-sm">Order Disetujui Membutuhkan Dokumen</h3>
-              <p class="text-xs text-slate-500">Order yang telah lolos approval Direktur dan siap diproses berkasnya</p>
-            </div>
-            <Link
-              href="/administration/spj"
-              class="text-xs font-semibold text-alpharo-500 hover:underline flex items-center gap-1"
+    <p v-if="error" role="alert" class="mb-4 flex flex-wrap items-center gap-3 text-sm text-rose-700">
+      <span>{{ error }}</span>
+      <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="loadProjects">Coba lagi</button>
+    </p>
+    <p v-else-if="!loaded" role="status" class="mb-4 text-sm text-slate-600">Memuat proyek SPJ…</p>
+
+    <div class="dashboard-workspace flex min-w-0 flex-col gap-5">
+      <!-- UNIFIED SPJ PROJECT TABLE -->
+      <section aria-label="Daftar Proyek dan Kelengkapan SPJ" class="ui-panel min-w-0 rounded-xl border border-slate-200 bg-white p-5">
+        <div class="flex flex-col gap-3 border-b border-slate-100 pb-4 mb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Daftar Proyek & Kelengkapan SPJ</h2>
+            <p class="mt-0.5 text-xs text-slate-500">Ringkasan terpadu progres penerbitan dan kesiapan berkas per proyek</p>
+          </div>
+
+          <div role="group" aria-label="Filter status proyek SPJ" class="inline-flex flex-wrap gap-1.5">
+            <button
+              v-for="tab in filterTabs"
+              :key="tab.key"
+              type="button"
+              :aria-pressed="activeFilter === tab.key"
+              @click="activeFilter = tab.key"
+              :class="[
+                'px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border',
+                activeFilter === tab.key
+                  ? 'bg-alpharo-50 text-alpharo-700 border-alpharo-200'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              ]"
             >
-              Semua Order Disetujui <ChevronRight class="w-3.5 h-3.5" />
-            </Link>
-          </div>
-
-          <div class="overflow-x-auto xl:max-h-[26rem] xl:overflow-y-auto overscroll-auto">
-            <table class="ui-table w-full text-left text-xs border-collapse">
-              <thead>
-                <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[11px]">
-                  <th class="py-2.5 px-3">No. Order</th>
-                  <th class="py-2.5 px-3">Client</th>
-                  <th class="py-2.5 px-3 text-center">Kelengkapan</th>
-                  <th class="py-2.5 px-3 text-right">Aksi Buat</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100">
-                <tr v-for="order in approvedOrders" :key="order.id" class="hover:bg-slate-50/60 transition-colors">
-                  <td class="py-3 px-3 font-mono font-semibold text-slate-900">{{ order.orderNumber }}</td>
-                  <td class="py-3 px-3">
-                    <div class="font-semibold text-slate-800">{{ order.clientName }}</div>
-                    <div class="text-[11px] text-slate-400">{{ order.projectName }}</div>
-                  </td>
-                  <td class="py-3 px-3 text-center">
-                    <span
-                      :class="[
-                        getCompletedCount(order) === 4 ? 'text-emerald-700' : 'text-amber-700',
-                        'font-medium text-[11px] whitespace-nowrap'
-                      ]"
-                    >
-                      {{ getCompletedCount(order) }} / 4 Lengkap
-                    </span>
-                  </td>
-                  <td class="py-3 px-3 text-right whitespace-nowrap">
-                    <button
-                      type="button"
-                      class="px-2.5 py-1 bg-alpharo-500 hover:bg-alpharo-600 text-white rounded text-[11px] font-semibold"
-                      @click="openDocProcess(order)"
-                    >
-                      Proses Dokumen
-                    </button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+              {{ tab.label }} ({{ tab.count }})
+            </button>
           </div>
         </div>
 
-      <div class="ui-panel bg-white rounded-xl border border-slate-200/90 p-5 shadow-xs">
-          <h3 class="font-semibold text-slate-900 text-sm mb-3 pb-2 border-b border-slate-100">
-            Daftar Berkas Belum Lengkap (Perlu Tindak Lanjut)
-          </h3>
-          <div class="divide-y divide-slate-100 text-xs xl:max-h-80 xl:overflow-y-auto overscroll-auto">
-            <div
-              v-for="order in incompleteOrders"
-              :key="order.id"
-              class="py-3 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
-            >
-              <div class="min-w-0 flex-1">
-                <span class="font-mono font-semibold text-slate-900">{{ order.orderNumber }}</span>
-                <span class="mx-2 text-slate-300">&bull;</span>
-                <span class="font-semibold text-slate-800">{{ order.clientName }}</span>
-                <div class="text-[11px] text-slate-500 mt-0.5">
-                  Berkas kurang:
-                  <span v-if="!order.documents?.po?.exists" class="text-rose-600 font-semibold">[PO] </span>
-                  <span v-if="!order.documents?.suratJalan?.exists" class="text-rose-600 font-semibold">[Surat Jalan] </span>
-                  <span v-if="!order.documents?.bast?.exists" class="text-rose-600 font-semibold">[BAST] </span>
-                  <span v-if="!order.documents?.faktur?.exists" class="text-rose-600 font-semibold">[Faktur] </span>
-                </div>
-              </div>
-              <button
-                type="button"
-                class="px-3 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-semibold rounded text-[11px] self-start sm:self-center"
-                @click="openDocProcess(order)"
-              >
-                Lengkapi Sekarang →
-              </button>
-            </div>
-          </div>
+        <div class="overflow-x-auto xl:max-h-[26rem]">
+          <table class="ui-table-wide ui-table w-full text-left text-[13px] border-collapse">
+            <thead>
+              <tr class="bg-slate-50/70 border-b border-slate-200 text-slate-600 font-semibold uppercase text-xs tracking-wider">
+                <th scope="col" class="py-2.5 px-4 whitespace-nowrap">Proyek</th>
+                <th scope="col" class="py-2.5 px-4">Instansi / Sekolah</th>
+                <th scope="col" class="py-2.5 px-4 text-right whitespace-nowrap">Nilai Proyek</th>
+                <th scope="col" class="py-2.5 px-4 w-52">Progres Berkas</th>
+                <th scope="col" class="py-2.5 px-4 whitespace-nowrap">Status Kelengkapan</th>
+                <th scope="col" class="py-2.5 px-4 text-right whitespace-nowrap">Aksi</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <tr v-for="project in filteredProjects" :key="project.project_id" class="hover:bg-slate-50/60 transition-colors">
+                <td class="py-3 px-4">
+                  <span class="block font-mono text-xs font-semibold text-slate-900">{{ project.project_id }}</span>
+                  <span class="block text-xs text-slate-600 mt-0.5">{{ project.project_name || '—' }}</span>
+                </td>
+                <td class="py-3 px-4">
+                  <div class="font-semibold text-slate-900 leading-snug">{{ project.customer_name || '—' }}</div>
+                  <div class="text-xs text-slate-500 mt-0.5">
+                    {{ project.funding_source || 'BOP' }}{{ project.fiscal_year ? ` · TA ${project.fiscal_year}` : '' }}
+                  </div>
+                </td>
+                <td class="py-3 px-4 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                  {{ project.contractValue > 0 ? formatRupiah(project.contractValue) : '—' }}
+                </td>
+                <td class="py-3 px-4">
+                  <div class="flex items-center justify-between text-xs font-medium text-slate-700 mb-1">
+                    <span>{{ project.issuedCount }} / {{ project.totalDocs }} terbit</span>
+                    <span class="tabular-nums text-slate-500">{{ project.progressPercent }}%</span>
+                  </div>
+                  <progress
+                    :aria-label="`Progres dokumen ${project.project_id}`"
+                    :value="project.progressPercent"
+                    max="100"
+                    class="h-2 w-full accent-alpharo-600"
+                  ></progress>
+                </td>
+                <td class="py-3 px-4 whitespace-nowrap">
+                  <span
+                    :class="[
+                      'inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-semibold bg-white',
+                      project.statusKey === 'complete'
+                        ? 'border-slate-200 text-green-700'
+                        : project.statusKey === 'waiting_photo'
+                          ? 'border-slate-200 text-amber-700'
+                          : 'border-slate-200 text-alpharo-700'
+                    ]"
+                  >
+                    <CheckCircle2 v-if="project.statusKey === 'complete'" class="h-3.5 w-3.5 shrink-0" />
+                    <Camera v-else-if="project.statusKey === 'waiting_photo'" class="h-3.5 w-3.5 shrink-0" />
+                    <Sparkles v-else class="h-3.5 w-3.5 shrink-0" />
+                    <span>{{ project.statusLabel }}</span>
+                  </span>
+                </td>
+                <td class="py-3 px-4 text-right whitespace-nowrap">
+                  <Link
+                    :href="projectUrl(project)"
+                    class="ui-btn ui-btn-tonal ui-btn-sm"
+                    :aria-label="`Proses dokumen ${project.project_id}`"
+                  >
+                    <span>Kelola SPJ</span>
+                  </Link>
+                </td>
+              </tr>
+              <tr v-if="loaded && !filteredProjects.length">
+                <td colspan="6" class="py-8 px-4 text-center text-sm text-slate-500">
+                  {{ projects.length ? 'Tidak ada proyek pada kategori filter ini.' : 'Belum ada proyek lunas dalam antrean SPJ.' }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-
-      <div class="ui-panel bg-white rounded-xl border border-slate-200/90 p-5 shadow-xs">
-          <h3 class="font-semibold text-slate-900 text-sm mb-3 pb-2 border-b border-slate-100">
-            Dokumen Baru Diterbitkan
-          </h3>
-          <div class="divide-y divide-slate-100 text-xs">
-            <div
-              v-for="(doc, idx) in recentDocs"
-              :key="idx"
-              class="py-3 flex items-start justify-between gap-4"
-            >
-              <div class="min-w-0 flex-1">
-                <span class="font-mono font-semibold text-slate-900 block">{{ doc.number }}</span>
-                <span class="text-[11px] text-slate-500">{{ doc.type }} &bull; {{ doc.orderNumber }}</span>
-              </div>
-              <StatusBadge plain status="Lengkap" />
-            </div>
-          </div>
-        </div>
-
-      <div class="ui-panel bg-white rounded-xl border border-slate-200/90 p-5 shadow-xs">
-          <h3 class="font-semibold text-slate-900 text-sm mb-4 pb-2 border-b border-slate-100">
-            Progress Penerbitan Dokumen
-          </h3>
-          <div class="space-y-4 text-xs">
-            <div>
-              <div class="flex justify-between font-semibold mb-1">
-                <span>Purchase Order (PO)</span>
-                <span>{{ poPercent }}%</span>
-              </div>
-              <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                <div class="bg-alpharo-500 h-full" :style="{ width: `${poPercent}%` }"></div>
-              </div>
-            </div>
-
-            <div>
-              <div class="flex justify-between font-semibold mb-1">
-                <span>Surat Jalan</span>
-                <span>{{ sjPercent }}%</span>
-              </div>
-              <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                <div class="bg-alpharo-500 h-full" :style="{ width: `${sjPercent}%` }"></div>
-              </div>
-            </div>
-
-            <div>
-              <div class="flex justify-between font-semibold mb-1">
-                <span>BAST</span>
-                <span>{{ bastPercent }}%</span>
-              </div>
-              <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                <div class="bg-emerald-500 h-full" :style="{ width: `${bastPercent}%` }"></div>
-              </div>
-            </div>
-
-            <div>
-              <div class="flex justify-between font-semibold mb-1">
-                <span>Faktur Komersial/Pajak</span>
-                <span>{{ fakturPercent }}%</span>
-              </div>
-              <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                <div class="bg-alpharo-500 h-full" :style="{ width: `${fakturPercent}%` }"></div>
-              </div>
-            </div>
-          </div>
-        </div>
+      </section>
 
       <ActivityLogCard class="dashboard-activity" />
     </div>
-
-    <!-- QUICK PROCESS MODAL -->
-    <Modal
-      v-model="processModalOpen"
-      :title="`Penerbitan Dokumen: ${activeOrder?.orderNumber || ''}`"
-      :subtitle="activeOrder?.clientName || ''"
-      size="md"
-    >
-      <div v-if="activeOrder" class="space-y-4 text-xs">
-        <DocumentChecklist :documents="activeOrder.documents" />
-
-        <div class="space-y-3 pt-2 border-t border-slate-200">
-          <p class="font-semibold text-slate-800 uppercase tracking-wider">Aksi Cepat Terbitkan Berkas:</p>
-          
-          <div class="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              class="p-2.5 border rounded-lg hover:bg-slate-50 text-left font-medium flex items-center justify-between"
-              @click="generateDoc('po')"
-            >
-              <span>Terbitkan PO</span>
-              <span class="text-alpharo-500 font-semibold">+</span>
-            </button>
-            <button
-              type="button"
-              class="p-2.5 border rounded-lg hover:bg-slate-50 text-left font-medium flex items-center justify-between"
-              @click="generateDoc('suratJalan')"
-            >
-              <span>Terbitkan Surat Jalan</span>
-              <span class="text-alpharo-500 font-semibold">+</span>
-            </button>
-            <button
-              type="button"
-              class="p-2.5 border rounded-lg hover:bg-slate-50 text-left font-medium flex items-center justify-between"
-              @click="generateDoc('bast')"
-            >
-              <span>Terbitkan BAST</span>
-              <span class="text-alpharo-500 font-semibold">+</span>
-            </button>
-            <button
-              type="button"
-              class="p-2.5 border rounded-lg hover:bg-slate-50 text-left font-medium flex items-center justify-between"
-              @click="generateDoc('faktur')"
-            >
-              <span>Terbitkan Faktur</span>
-              <span class="text-alpharo-500 font-semibold">+</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </Modal>
   </AppLayout>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import { Link } from '@inertiajs/vue3';
+import {
+  Camera,
+  CheckCircle2,
+  ChevronRight,
+  FileCheck2,
+  FolderCheck,
+  Sparkles,
+  Wallet,
+} from 'lucide-vue-next';
 import AppLayout from '../../components/layout/AppLayout.vue';
 import KpiCard from '../../components/common/KpiCard.vue';
 import ActivityLogCard from '../../components/common/ActivityLogCard.vue';
-import StatusBadge from '../../components/common/StatusBadge.vue';
-import DocumentChecklist from '../../components/common/DocumentChecklist.vue';
-import Modal from '../../components/common/Modal.vue';
-import { store, storeActions } from '../../stores/mockData';
-import { useToast } from '../../services/toast';
-import {
-  Archive,
-  ChevronRight,
-  FolderCheck,
-  Users,
-  FileCheck2,
-  FileText,
-  Truck,
-  ClipboardList,
-  Receipt,
-  Clock,
-  Layers,
-} from 'lucide-vue-next';
+import spjService from '../../services/spjService';
+import { summarizeSpjProjectsForDashboard } from '../../utils/spjReportModel';
 
-const toast = useToast();
+const projects = ref([]);
+const loaded = ref(false);
+const error = ref('');
+const activeFilter = ref('all');
 
-const processModalOpen = ref(false);
-const activeOrder = ref(null);
+const projectUrl = (project) => `/administration/spj?project=${encodeURIComponent(project.project_id)}`;
+const formatRupiah = (val) => `Rp ${Number(val || 0).toLocaleString('id-ID')}`;
 
-const approvedOrders = computed(() => store.orders.filter((o) => o.status === 'Disetujui' || o.status === 'Diproses' || o.status === 'Selesai'));
+const summary = computed(() => summarizeSpjProjectsForDashboard(projects.value));
 
-const getCompletedCount = (order) => {
-  let count = 0;
-  if (order.documents?.po?.status === 'Lengkap') count++;
-  if (order.documents?.suratJalan?.status === 'Lengkap') count++;
-  if (order.documents?.bast?.status === 'Lengkap') count++;
-  if (order.documents?.faktur?.status === 'Lengkap') count++;
-  return count;
-};
+const filterTabs = computed(() => [
+  { key: 'all', label: 'Semua', count: summary.value.totalProjects },
+  { key: 'incomplete', label: 'Perlu Dilengkapi', count: summary.value.incompleteCount },
+  { key: 'complete', label: 'Lengkap 15/15', count: summary.value.completeCount },
+]);
 
-const incompleteOrders = computed(() => approvedOrders.value.filter((o) => getCompletedCount(o) < 4));
-
-const missingPoCount = computed(() => approvedOrders.value.filter((o) => !o.documents?.po?.exists).length);
-const missingSjCount = computed(() => approvedOrders.value.filter((o) => !o.documents?.suratJalan?.exists).length);
-const missingBastCount = computed(() => approvedOrders.value.filter((o) => !o.documents?.bast?.exists).length);
-const missingFakturCount = computed(() => approvedOrders.value.filter((o) => !o.documents?.faktur?.exists).length);
-
-const incompleteCount = computed(() => incompleteOrders.value.length);
-const inProcessCount = computed(() => approvedOrders.value.filter((o) => getCompletedCount(o) > 0 && getCompletedCount(o) < 4).length);
-const completeCount = computed(() => approvedOrders.value.filter((o) => getCompletedCount(o) === 4).length);
-
-const totalApproved = computed(() => approvedOrders.value.length || 1);
-const poPercent = computed(() => Math.round(((totalApproved.value - missingPoCount.value) / totalApproved.value) * 100));
-const sjPercent = computed(() => Math.round(((totalApproved.value - missingSjCount.value) / totalApproved.value) * 100));
-const bastPercent = computed(() => Math.round(((totalApproved.value - missingBastCount.value) / totalApproved.value) * 100));
-const fakturPercent = computed(() => Math.round(((totalApproved.value - missingFakturCount.value) / totalApproved.value) * 100));
-
-const recentDocs = computed(() => {
-  const docs = [];
-  for (const order of store.orders || []) {
-    if (order.documents) {
-      if (order.documents.po?.exists) docs.push({ number: order.documents.po.number, type: 'Purchase Order', orderNumber: order.orderNumber });
-      if (order.documents.suratJalan?.exists) docs.push({ number: order.documents.suratJalan.number, type: 'Surat Jalan', orderNumber: order.orderNumber });
-      if (order.documents.bast?.exists) docs.push({ number: order.documents.bast.number, type: 'BAST', orderNumber: order.orderNumber });
-      if (order.documents.faktur?.exists) docs.push({ number: order.documents.faktur.number, type: 'Faktur Pajak', orderNumber: order.orderNumber });
-    }
+const filteredProjects = computed(() => {
+  if (activeFilter.value === 'complete') {
+    return summary.value.rows.filter((row) => row.statusKey === 'complete');
   }
-  return docs.slice(0, 5);
+  if (activeFilter.value === 'incomplete') {
+    return summary.value.rows.filter((row) => row.statusKey !== 'complete');
+  }
+  return summary.value.rows;
 });
 
-const openDocProcess = (order) => {
-  activeOrder.value = order;
-  processModalOpen.value = true;
-};
+const firstIncompleteProject = computed(() => summary.value.rows.find((row) => row.statusKey !== 'complete') || null);
 
-const generateDoc = (docType) => {
-  if (activeOrder.value) {
-    const docNum = `${docType.toUpperCase()}-2026-${String(Math.floor(100 + Math.random() * 900))}`;
-    storeActions.generateDocument(activeOrder.value.orderNumber, docType, docNum);
-    toast.success(`Dokumen ${docType.toUpperCase()} berhasil diterbitkan.`);
+async function loadProjects() {
+  loaded.value = false;
+  error.value = '';
+  try {
+    const { data } = await spjService.getProjects();
+    projects.value = Array.isArray(data) ? data : [];
+    loaded.value = true;
+  } catch {
+    error.value = 'Daftar proyek SPJ belum dapat dimuat.';
   }
-};
+}
+
+onMounted(loadProjects);
 </script>

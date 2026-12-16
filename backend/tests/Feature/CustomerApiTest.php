@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\Product;
 use App\Models\SalesOrder;
 use App\Models\User;
+use Database\Seeders\CustomerSeeder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -176,5 +177,34 @@ class CustomerApiTest extends TestCase
         $this->getJson('/api/orders')->assertOk()->assertJsonPath('data.0.clientId', null)->assertJsonPath('data.0.clientName', 'Nama Lama');
         $this->deleteJson('/api/customers/'.$customer->id)->assertConflict();
         $this->assertModelExists($customer);
+    }
+
+    public function test_customer_seeder_matches_fixed_legacy_customer_master_data(): void
+    {
+        $marketing = User::factory()->create(['role' => 'MARKETING']);
+        Sanctum::actingAs($marketing);
+
+        $this->seed(CustomerSeeder::class);
+
+        $this->assertDatabaseCount('customers', 16);
+        $this->assertDatabaseHas('customers', [
+            'code' => 'CS00010',
+            'name' => 'SMAN 67 JAKARTA',
+            'contact_person' => 'PAK GATOT SMA 67',
+            'phone' => '087757770321',
+            'email' => 'info@sman67-jkt.sch.id',
+        ]);
+        $this->assertDatabaseHas('customers', [
+            'code' => 'CS00011',
+            'name' => 'SMAN 68 JAKARTA',
+            'contact_person' => 'BU YANI SMA 68',
+            'phone' => '087896090000',
+            'email' => 'sman68@gmail.com',
+            'address' => 'Jalan Salemba Raya No. 18, Kelurahan Kenari, Kecamatan Senen, Kota Jakarta Pusat, DKI Jakarta 10430',
+        ]);
+        $sman71 = Customer::where('code', 'CS00012')->firstOrFail();
+        $sman76 = Customer::where('code', 'CS00013')->firstOrFail();
+        $this->assertSame('SEKOLAH MENENGAH ATAS NEGERI 71 JAKARTA', $sman71->profile['orgFullName']);
+        $this->assertSame('SEKOLAH MENENGAH ATAS NEGERI 76 JAKARTA', $sman76->profile['orgFullName']);
     }
 }

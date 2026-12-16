@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-const props = defineProps({ timeline: { type: Array, default: () => [] } });
+const props = defineProps({ event: { type: Object, required: true } });
 const labels = {
   clientId: 'ID Customer', clientName: 'Nama Customer', projectName: 'Nama Proyek', projectId: 'Kode Proyek',
   description: 'Deskripsi', notes: 'Catatan', date: 'Tanggal Pesanan', company: 'Perusahaan', marketingName: 'PIC Marketing',
@@ -61,18 +61,14 @@ function snapshotChanges(event) {
   }
   return changes;
 }
-const events = computed(() => props.timeline.filter(event => event.before && event.after).map(event => ({ ...event, changes: snapshotChanges(event) })).reverse());
+const changes = computed(() => snapshotChanges(props.event));
 function timestamp(value) { const date = new Date(value); return Number.isNaN(date.valueOf()) ? value || 'Waktu tidak tersedia' : date.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }); }
 </script>
 
 <template>
-  <section aria-label="Riwayat Perubahan Pesanan" class="space-y-3">
-    <h4 class="font-semibold uppercase tracking-wider text-slate-600">Riwayat Perubahan Pesanan</h4>
-    <p class="text-xs text-slate-500">Perubahan rincian dan nilai pesanan yang tersimpan di server, beserta pelaku dan waktunya.</p>
-    <p v-if="!events.length" class="rounded-lg border border-dashed p-3 text-xs text-slate-500">Belum ada rekaman perubahan rincian pesanan.</p>
-    <details v-for="event in events" :key="event.id || event.timestamp" class="min-w-0 rounded-lg border border-slate-200 bg-white">
-      <summary class="cursor-pointer break-words p-3 text-xs"><span class="font-semibold text-slate-900">{{ event.stage }} · Versi {{ event.id }}</span><span class="mt-1 block text-slate-600">{{ event.user || 'Pelaku tidak tersedia' }}<span v-if="event.role"> ({{ event.role }})</span> · {{ timestamp(event.timestamp) }} · {{ event.changes.length }} perubahan</span></summary>
-      <div class="overflow-x-auto border-t"><table v-if="event.changes.length" class="w-full min-w-[480px] table-fixed text-left text-xs"><caption class="sr-only">Nilai sebelum dan sesudah versi {{ event.id }}</caption><thead class="bg-slate-50 text-slate-600"><tr><th class="w-2/5 p-3">Bagian yang Berubah</th><th class="p-3">Sebelum</th><th class="p-3">Sesudah</th></tr></thead><tbody><tr v-for="(change, index) in event.changes" :key="index" class="border-t"><th class="break-words p-3 font-medium text-slate-700">{{ change.field }}</th><td class="break-words p-3 text-slate-600">{{ change.before }}</td><td class="break-words p-3 text-slate-900">{{ change.after }}</td></tr></tbody></table><p v-else class="p-3 text-xs text-slate-500">Pesanan disimpan tanpa perubahan rincian atau nilai.</p></div>
-    </details>
-  </section>
+  <details class="min-w-0">
+      <summary class="cursor-pointer break-words py-1 text-xs"><span class="font-semibold text-slate-900">{{ event.stage }} · Versi {{ event.id }}</span><span class="mt-0.5 block text-slate-500">{{ event.user || 'Pelaku tidak tersedia' }}<span v-if="event.role"> ({{ event.role }})</span> · {{ timestamp(event.timestamp) }} · {{ changes.length }} perubahan</span></summary>
+      <div class="mt-2 overflow-x-auto border-y border-slate-200"><table v-if="changes.length" class="w-full min-w-[480px] table-fixed text-left text-xs"><caption class="sr-only">Nilai sebelum dan sesudah versi {{ event.id }}</caption><thead class="bg-slate-50 text-slate-600"><tr><th class="w-2/5 p-2.5">Bagian yang Berubah</th><th class="p-2.5">Sebelum</th><th class="p-2.5">Sesudah</th></tr></thead><tbody><tr v-for="(change, index) in changes" :key="index" class="border-t border-slate-100"><th class="break-words p-2.5 font-medium text-slate-700">{{ change.field }}</th><td class="break-words p-2.5 text-slate-600">{{ change.before }}</td><td class="break-words p-2.5 text-slate-900">{{ change.after }}</td></tr></tbody></table><p v-else class="py-2.5 text-xs text-slate-500">Pesanan disimpan tanpa perubahan rincian atau nilai.</p></div>
+    <p v-if="event.notes && event.notes !== '-'" class="pt-2 text-xs text-slate-600 border-l-2 border-slate-200 pl-3 mt-2">{{ event.notes }}</p>
+  </details>
 </template>

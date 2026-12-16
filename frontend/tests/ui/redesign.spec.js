@@ -52,10 +52,16 @@ test('navigation and notification panels remain usable', async ({ page }, testIn
   await isolate(page, 'MARKETING');
   await page.goto('/marketing/dashboard');
   if (testInfo.project.name === 'mobile') {
+    await expect(page.locator('#app-sidebar')).toBeHidden();
     await page.getByRole('button', { name: 'Buka navigasi', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Buka navigasi', exact: true })).toHaveAttribute('aria-expanded', 'true');
     await expect.poll(async () => (await page.locator('#app-sidebar').boundingBox())?.x).toBe(0);
-    await page.getByRole('button', { name: 'Tutup navigasi' }).click();
+    await page.getByRole('button', { name: 'Tutup navigasi' }).focus();
+    await page.keyboard.press('Shift+Tab');
+    await expect.poll(() => page.locator('#app-sidebar').evaluate(sidebar => sidebar.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#app-sidebar')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Buka navigasi', exact: true })).toBeFocused();
   } else {
     await page.getByRole('button', { name: 'Ciutkan sidebar', exact: true }).click();
     await expect(page.locator('#app-sidebar')).toHaveCSS('width', '80px');
@@ -65,6 +71,7 @@ test('navigation and notification panels remain usable', async ({ page }, testIn
   await expect(page.locator('#notification-panel')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('#notification-panel')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Buka pusat notifikasi' })).toBeFocused();
 });
 
 test('existing role guard rejects another internal role', async ({ page }) => {
@@ -72,6 +79,23 @@ test('existing role guard rejects another internal role', async ({ page }) => {
   await page.goto('/finance/dashboard');
   await expect(page).toHaveURL(/\/marketing\/dashboard$/);
   await expect(page.locator('#app-sidebar a[href="/finance/purchases"]')).toHaveCount(0);
+});
+
+test('Director distinguishes unavailable orders from a verified empty queue', async ({ page }) => {
+  await signIn(page, 'DIREKTUR');
+  let unavailable = true;
+  await page.route('**/api/orders', route => unavailable
+    ? route.fulfill({ status: 503, json: { message: 'Layanan pesanan tidak tersedia.' } })
+    : route.fulfill({ json: { data: [] } }));
+  await page.goto('/director/verification');
+  const pending = page.getByRole('region', { name: /Antrean Menunggu Telaah Direktur/ });
+  const status = page.getByRole('button', { name: /Antrean Menunggu Telaah/ });
+  await expect(pending).toContainText('Data pesanan belum tersedia.');
+  await expect(status).toContainText('—');
+  unavailable = false;
+  await page.getByRole('button', { name: 'Muat ulang', exact: true }).click();
+  await expect(pending).toContainText('Tidak ada pengajuan yang menunggu keputusan Direktur.');
+  await expect(status).toContainText('0');
 });
 
 test('protected pages continue to require authentication', async ({ page }) => {
@@ -128,7 +152,7 @@ test('director monitoring and report categories keep their existing content', as
     await expect(page.locator('#page-content table').first()).toBeVisible();
   }
   await page.goto('/director/reports');
-  for (const name of ['Client', 'Barang', 'Fulfillment', 'Invoice', 'Pembayaran', 'Piutang', 'Log Aktivitas', 'Order']) {
+  for (const name of ['Invoice & Piutang', 'Pembelian & Supplier', 'Pengiriman & SPJ', 'Log Audit Sistem', 'Penjualan & Margin']) {
     await page.getByRole('button', { name, exact: true }).click();
     await expect(page.locator('#page-content table').first()).toBeVisible();
   }
@@ -182,12 +206,35 @@ test('client search shows a readable empty state and restores rows', async ({ pa
 
 test('payment modal traps focus and closes without changing transactions', async ({ page }, testInfo) => {
   await isolate(page, 'FINANCE');
+  await page.route('**/api/payments*', route => route.fulfill({
+    json: {
+      success: true,
+      data: [{
+        id: 1,
+        providerOrderId: 'PAY-QA-001',
+        invoiceNumber: 'INV-QA-001',
+        clientName: 'SMAN 1 Jakarta',
+        paymentMethod: 'Virtual Account',
+        paymentChannel: 'BCA',
+        amount: 1000000,
+        status: 'pending',
+        statusLabel: 'Menunggu Pembayaran',
+      }],
+      meta: {
+        manualDemoEnabled: false,
+        midtransConfigured: true,
+        midtransEnvironment: 'sandbox',
+        totalPaidAmount: 0,
+        counts: { all: 1, paid: 0, pending: 1, expired: 0, failed: 0 },
+      },
+    },
+  }));
   await page.goto('/finance/payments');
   await expect(page.locator('tbody tr').first()).toBeVisible();
   const rowsBefore = await page.locator('tbody tr').count();
-  const trigger = page.getByRole('button', { name: 'Informasi Pembayaran', exact: true });
+  const trigger = page.getByRole('button', { name: 'Buat Instruksi VA / QRIS', exact: true });
   await trigger.click();
-  const dialog = page.getByRole('dialog', { name: 'Input Pembayaran Masuk', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Buat / Tampilkan Ulang Instruksi Pembayaran', exact: true });
   await expect(dialog).toBeVisible();
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true);
   await page.keyboard.press('Shift+Tab');
@@ -223,4 +270,26 @@ test('order detail drawer and quick customer form retain their fields', async ({
   await page.screenshot({ path: testInfo.outputPath('quick-customer.png'), fullPage: true });
   await page.keyboard.press('Escape');
   await expect(customer).toHaveCount(0);
+});
+
+
+test('Warehouse dashboard opens the fulfillment queue and shipment filters work by keyboard', async ({ page }) => {
+  await signIn(page, 'WAREHOUSE');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/warehouse/dashboard');
+  await page.getByRole('link', { name: /Antrean Pemenuhan/ }).click();
+  await expect(page.getByRole('button', { name: 'Pemenuhan Order Proyek' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Kesiapan Stok Pesanan' })).toBeVisible();
+
+  await page.goto('/warehouse/shipments');
+  const filter = page.getByRole('button', { name: 'Sedang Dikirim', exact: true });
+  await filter.focus();
+  await page.keyboard.press('Space');
+  await expect(filter).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Semua', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('button', { name: 'Berangkatkan Pengiriman Baru' })).toBeDisabled();
+
+  await page.goto('/warehouse/products');
+  await expect(page.getByRole('textbox', { name: 'Pencarian', exact: true })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Kategori', exact: true })).toBeVisible();
 });

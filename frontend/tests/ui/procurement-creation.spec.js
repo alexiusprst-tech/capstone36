@@ -38,10 +38,13 @@ test('Warehouse creates and cancels a real order shortage, Finance buys only its
 
     async function createRequest() {
       await warehouse.getByRole('button', { name: 'Buat Pengajuan Kebutuhan', exact: true }).click();
-      await warehouse.getByLabel(/^Pesanan Sumber/).selectOption(orderNumber);
       await warehouse.getByLabel(/^Supplier Default/).selectOption(String(supplier.data.id));
-      await expect(warehouse.getByLabel(`Jumlah Pengadaan ${sku}`, { exact: true })).toHaveValue('3');
-      await warehouse.getByLabel(/^Keperluan Pengadaan/).fill('Memenuhi tiga unit kekurangan stok pesanan.');
+      await warehouse.getByRole('button', { name: 'Tambah Barang', exact: true }).click();
+      const itemDialog = warehouse.getByRole('dialog', { name: 'Pilih Barang Katalog Gudang', exact: true });
+      await itemDialog.getByLabel('Cari Barang Katalog', { exact: true }).fill(sku);
+      await itemDialog.getByRole('button', { name: `Tambahkan ${sku}`, exact: true }).click();
+      await warehouse.getByLabel(`Jumlah Pengadaan ${sku}`, { exact: true }).fill('3');
+      await warehouse.getByLabel(/^Keperluan Pengadaan/).fill(`Memenuhi stok gudang ${suffix}`);
       await warehouse.getByLabel(`Estimasi Harga ${sku}`, { exact: true }).fill('100.10');
       const response = warehouse.waitForResponse(response => response.url().endsWith('/api/warehouse/requests') && response.request().method() === 'POST');
       await warehouse.getByRole('button', { name: 'Simpan Pengajuan', exact: true }).click();
@@ -49,24 +52,43 @@ test('Warehouse creates and cancels a real order shortage, Finance buys only its
       const record = (await saved.json()).data;
       const row = warehouse.getByRole('row').filter({ hasText: record.request_code });
       await expect(row).toBeVisible();
-      await expect(row).toContainText(`Pesanan ${orderNumber}`);
-      await expect(row).toContainText(`Proyek Pengadaan UI ${suffix} Revisi`);
+      await expect(row).toContainText(`Supplier Pengadaan UI ${suffix}`);
+      await expect(row).toContainText(`Memenuhi stok gudang ${suffix}`);
       await expect(row).toContainText('300,30');
       await expect(row.getByRole('button', { name: `Detail Pengajuan ${record.request_code}`, exact: true })).toBeVisible();
       return record;
     }
     const first = await createRequest();
     const firstRequestRow = warehouse.getByRole('row').filter({ hasText: first.request_code });
-    await expect(firstRequestRow).toContainText(`Pesanan ${orderNumber}`);
+    const list = warehouse.locator('section[aria-labelledby="mr-list-title"]');
+    const search = list.getByRole('searchbox', { name: 'Cari Pengajuan' });
+    const filter = list.getByLabel('Filter Status Pengajuan');
+    await search.fill(first.request_code);
+    await filter.selectOption('SELESAI');
+    await expect(list).toContainText('Tidak ada pengajuan yang sesuai pencarian atau status.');
+    await filter.selectOption('MENUNGGU_FINANCE');
+    await expect(firstRequestRow).toContainText('1 jenis barang');
+    const detailButton = firstRequestRow.getByRole('button', { name: `Detail Pengajuan ${first.request_code}` });
+    const cancel = firstRequestRow.getByRole('button', { name: `Batalkan Pengajuan ${first.request_code}` });
+    const detailBounds = await detailButton.boundingBox();
+    const cancelBounds = await cancel.boundingBox();
+    expect(Math.abs(detailBounds.y - cancelBounds.y)).toBeLessThan(2);
+    expect(await list.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await detailButton.click();
+    const details = warehouse.getByRole('dialog', { name: `Detail Pengajuan ${first.request_code}` });
+    await expect(details).toContainText(sku);
+    await details.getByRole('button', { name: 'Tutup', exact: true }).last().click();
+    await expect(details).toBeHidden();
+    await search.fill('');
+    await filter.selectOption('');
+    await expect(warehouse.getByText('Pengajuan kebutuhan tersimpan dan diteruskan ke Finance.', { exact: true })).toBeHidden();
+    await list.screenshot({ path: testInfo.outputPath('daftar-pengajuan-warehouse.png') });
     const cancellation = warehouse.waitForResponse(response => response.url().endsWith(`/api/warehouse/requests/${first.request_code}/cancel`) && response.request().method() === 'POST');
     await firstRequestRow.getByRole('button', { name: `Batalkan Pengajuan ${first.request_code}`, exact: true }).click();
     expect((await cancellation).status()).toBe(200);
     await expect(warehouse.getByRole('button', { name: `Batalkan Pengajuan ${first.request_code}`, exact: true })).toHaveCount(0);
     await expect(firstRequestRow).toContainText('Dibatalkan');
     const request = await createRequest(); expect(request.request_code).not.toBe(first.request_code);
-    await warehouse.getByRole('button', { name: 'Buat Pengajuan Kebutuhan', exact: true }).click();
-    await expect(warehouse.getByLabel(/^Pesanan Sumber/).locator(`option[value="${orderNumber}"]`)).toHaveCount(0);
-
 
     await finance.reload();
     await finance.getByRole('button', { name: `Pilih Supplier & Beli ${request.request_code}`, exact: true }).click();
@@ -86,7 +108,7 @@ test('Warehouse creates and cancels a real order shortage, Finance buys only its
     expect(Number(purchased.total_price)).toBe(300.05);
     expect(purchased.items).toHaveLength(1); expect(purchased.items[0]).toMatchObject({ sku, qty: 3 });
     await expect(finance.getByRole('heading', { name: purchased.purchase_code, exact: true })).toBeVisible();
-    await expect(finance.locator('#page-content')).toContainText(orderNumber);
+    await expect(finance.locator('#page-content')).toContainText(`Memenuhi stok gudang ${suffix}`);
     expect(Number((await api(warehouse, 'get', `/products/${product.data.id}`)).data.stock)).toBe(2);
     await finance.reload();
     expect((await api(finance, 'get', '/purchases')).data.filter(record => record.warehouse_request_code === request.request_code)).toHaveLength(1);
@@ -96,8 +118,7 @@ test('Warehouse creates and cancels a real order shortage, Finance buys only its
     await marketing.reload();
     await marketing.getByRole('row').filter({ hasText: orderNumber }).getByTitle('Lihat Rincian Barang & Monitoring Order', { exact: true }).click();
     const detail = marketing.getByRole('dialog');
-    await expect(detail.getByRole('region', { name: 'Pengadaan Terkait Pesanan', exact: true })).toContainText(purchased.purchase_code);
-    await expect(detail).toContainText('Dalam pengadaan 3, belum diajukan 0 PCS.');
+    await expect(detail).toContainText('teralokasi 2/5, kurang 3 PCS.');
     const audit = detail.getByRole('region', { name: 'Riwayat Perubahan Pesanan', exact: true });
     await audit.getByText(`Draft Disimpan · Versi ${revised.data.version}`, { exact: true }).click();
     const priceHistory = audit.getByRole('row').filter({ hasText: `Barang ${sku} · Harga Satuan` }).first();
@@ -125,6 +146,9 @@ test('Warehouse creates and cancels a real order shortage, Finance buys only its
     const received = (await api(warehouse, 'get', '/purchases')).data.find(record => record.purchase_code === purchased.purchase_code);
     expect(received.receipts).toHaveLength(1);
     expect(Number((await api(warehouse, 'get', `/products/${product.data.id}`)).data.stock)).toBe(5);
+
+    await marketing.reload();
+    await expect(marketing.getByRole('row').filter({ hasText: orderNumber })).toContainText('Siap Diajukan');
     expect(errors).toEqual([]);
   } finally { for (const context of contexts) await context.close(); }
 });

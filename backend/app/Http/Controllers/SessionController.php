@@ -21,7 +21,7 @@ class SessionController extends Controller
         $credentials['email'] = strtolower(trim($credentials['email']));
 
         if (! Auth::guard('web')->attempt($credentials)) {
-            throw ValidationException::withMessages(['email' => [__('auth.failed')]]);
+            throw ValidationException::withMessages(['email' => ['Email atau kata sandi tidak sesuai.']]);
         }
 
         $request->session()->regenerate();
@@ -30,23 +30,30 @@ class SessionController extends Controller
 
         // Keep bearer authentication for the existing transaction API consumers.
         return response()->json([
-            'user' => $user->only('id', 'name', 'email', 'role'),
+            'user' => $user->only('id', 'name', 'email', 'role', 'must_change_password'),
             'token' => $user->createToken('web-api')->plainTextToken,
         ]);
     }
 
     public function destroy(Request $request): JsonResponse
     {
-        // Revoke only the token presented by this browser, not other sessions.
+        $user = $request->user('web') ?? $request->user('sanctum');
+
+        // Revoke the token presented by this browser (or session-minted web-api tokens on cookie-only logout).
         $token = $request->bearerToken();
         if ($token) {
             $accessToken = PersonalAccessToken::findToken($token);
-            if ($accessToken) {
-                $request->user()->tokens()->whereKey($accessToken->getKey())->delete();
+            if ($accessToken && $user) {
+                $user->tokens()->whereKey($accessToken->getKey())->delete();
+            } else {
+                $accessToken?->delete();
             }
+        } elseif ($user) {
+            $user->tokens()->where('name', 'web-api')->delete();
         }
 
         Auth::guard('web')->logout();
+        Auth::forgetGuards();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
         Inertia::clearHistory();

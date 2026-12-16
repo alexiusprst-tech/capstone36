@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Product;
+use App\Models\PurchaseTransaction;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -115,7 +116,8 @@ class PurchaseApiTest extends TestCase
 
         $response->assertStatus(201)
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.purchase_code', 'PB20261014114148');
+            ->assertJsonPath('data.purchase_code', 'PB20261014114148')
+            ->assertJsonPath('data.payment_method', 'VA / QRIS');
 
         $purchaseId = $response->json('data.id');
 
@@ -126,6 +128,14 @@ class PurchaseApiTest extends TestCase
 
         $this->assertEquals(100000, (float) $prod->fresh()->last_buy_price);
         $this->assertEquals(100000, (float) $prod->fresh()->hpp);
+
+        $poModel = PurchaseTransaction::findOrFail($purchaseId);
+        $poModel->update([
+            'supplier_progress' => [
+                'supplier_status' => 'Dikirim ke Gudang CV',
+                'delivery_info' => ['shipping_status' => 'Menuju Alamat Gudang CV Alpharo (Out for Delivery)'],
+            ],
+        ]);
 
         Sanctum::actingAs(User::factory()->create(['role' => 'WAREHOUSE']));
         $receiptPayload = ['version' => 1, 'idempotency_key' => 'ae4b75aa-1145-4e1e-9ea6-21c7d3d61da6', 'items' => [['line_index' => 0, 'accepted_qty' => 100, 'rejected_qty' => 0]], 'notes' => 'Barang diterima dan diperiksa oleh Warehouse.'];

@@ -11,16 +11,16 @@
         <div class="flex items-center gap-2 flex-wrap">
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 bg-white shadow-2xs transition-colors cursor-pointer"
+            class="ui-btn ui-btn-secondary"
             @click="markAllAsRead"
           >
-            <CheckCheck class="w-4 h-4 text-emerald-600" />
+            <CheckCheck class="w-4 h-4 text-green-600" />
             <span>Tandai Semua Sudah Dibaca</span>
           </button>
           <button
             v-if="readCount > 0"
             type="button"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 bg-white shadow-2xs transition-colors cursor-pointer"
+            class="ui-btn ui-btn-danger-ghost"
             @click="clearReadNotifs"
           >
             <Trash2 class="w-4 h-4" />
@@ -31,14 +31,14 @@
     </template>
 
     <!-- Context Info Per Role -->
-    <div class="bg-alpharo-50/70 border border-alpharo-200 rounded-xl p-3.5 mb-5 text-xs text-slate-700 flex items-center justify-between">
+    <div class="mb-4 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-2">
-        <Bell class="w-4 h-4 text-alpharo-600 shrink-0" />
+        <Bell class="w-4 h-4 text-slate-500 shrink-0" />
         <span>
-          Menampilkan notifikasi masuk khusus untuk peran aktif: <strong class="text-alpharo-900 uppercase">{{ store.currentUser.role }}</strong> ({{ store.currentUser.name }})
+          Menampilkan notifikasi masuk khusus untuk peran aktif: <strong class="text-slate-900 uppercase">{{ store.currentUser.role }}</strong> ({{ store.currentUser.name }})
         </span>
       </div>
-      <span class="px-2 py-0.5 bg-alpharo-100 text-alpharo-800 font-semibold rounded text-[11px]">
+      <span class="px-2 py-0.5 bg-white border border-slate-200 text-alpharo-700 font-semibold rounded-md text-xs">
         {{ unreadCount }} Belum Dibaca
       </span>
     </div>
@@ -46,50 +46,38 @@
     <!-- MAIN NOTIFICATIONS CONTAINER -->
     <div class="ui-panel bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
       <!-- Filter Tabs -->
-      <div class="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
-        <div class="flex items-center gap-1.5">
+      <div class="p-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
+        <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Filter notifikasi">
           <button
             type="button"
-            :class="[
-              filterTab === 'all'
-                ? 'bg-white text-slate-900 shadow-2xs font-semibold border-slate-300'
-                : 'text-slate-600 hover:text-slate-900 border-transparent',
-              'px-3 py-1.5 rounded-lg border text-xs transition-all cursor-pointer'
-            ]"
+            class="ui-tab"
+            :class="{ 'ui-tab-active': filterTab === 'all' }"
+            :aria-pressed="filterTab === 'all'"
             @click="filterTab = 'all'"
           >
             Semua ({{ roleNotifs.length }})
           </button>
           <button
             type="button"
-            :class="[
-              filterTab === 'unread'
-                ? 'bg-white text-alpharo-700 shadow-2xs font-semibold border-slate-300'
-                : 'text-slate-600 hover:text-slate-900 border-transparent',
-              'px-3 py-1.5 rounded-lg border text-xs transition-all cursor-pointer flex items-center gap-1.5'
-            ]"
+            class="ui-tab"
+            :class="{ 'ui-tab-active': filterTab === 'unread' }"
+            :aria-pressed="filterTab === 'unread'"
             @click="filterTab = 'unread'"
           >
-            <span>Belum Dibaca</span>
-            <span v-if="unreadCount > 0" class="px-1.5 py-0.2 bg-rose-500 text-white rounded-full text-[11px] font-semibold">
-              {{ unreadCount }}
-            </span>
+            <span>Belum Dibaca ({{ unreadCount }})</span>
           </button>
           <button
             type="button"
-            :class="[
-              filterTab === 'read'
-                ? 'bg-white text-slate-900 shadow-2xs font-semibold border-slate-300'
-                : 'text-slate-600 hover:text-slate-900 border-transparent',
-              'px-3 py-1.5 rounded-lg border text-xs transition-all cursor-pointer'
-            ]"
+            class="ui-tab"
+            :class="{ 'ui-tab-active': filterTab === 'read' }"
+            :aria-pressed="filterTab === 'read'"
             @click="filterTab = 'read'"
           >
             Sudah Dibaca ({{ readCount }})
           </button>
         </div>
 
-        <div class="text-slate-400 text-xs">
+        <div class="text-slate-500 text-xs">
           Otomatis diperbarui saat terjadi alur kerja antar role
         </div>
       </div>
@@ -105,60 +93,58 @@
           ]"
         >
           <!-- Category Indicator Icon -->
-          <div
-            :class="[
-              getCategoryBadge(notif.category).bgClass,
-              'w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 shadow-2xs'
-            ]"
-          >
-            <component :is="getCategoryBadge(notif.category).icon" class="w-4 h-4" />
-          </div>
+          <component
+            :is="getCategoryBadge(notif.category).icon"
+            :class="[getCategoryBadge(notif.category).iconClass, 'w-4 h-4 shrink-0 mt-1']"
+          />
 
           <!-- Body Content -->
           <div class="flex-1 min-w-0">
             <div class="flex items-start justify-between gap-3">
               <div>
                 <div class="flex items-center gap-2 flex-wrap">
-                  <span class="font-semibold text-slate-900 text-sm">{{ notif.title }}</span>
+                  <h2 class="font-semibold text-slate-900 text-sm">{{ notif.title }}</h2>
                   <span
                     :class="[
                       getCategoryBadge(notif.category).badgeClass,
-                      'px-2 py-0.5 rounded text-[11px] font-semibold uppercase tracking-wider'
+                      'px-2 py-0.5 rounded-md text-xs font-semibold'
                     ]"
                   >
                     {{ getCategoryBadge(notif.category).label }}
                   </span>
                   <span
                     v-if="!notif.isRead"
-                    class="px-1.5 py-0.2 bg-alpharo-100 text-alpharo-700 font-semibold rounded-full text-[9px]"
+                    class="inline-flex items-center gap-1 px-2 py-0.5 bg-white border border-slate-200 text-alpharo-700 font-semibold rounded-md text-xs"
                   >
-                    Baru
+                    <span class="w-1.5 h-1.5 rounded-full bg-alpharo-600"></span>
+                    <span>Baru</span>
                   </span>
                 </div>
-                <p class="text-slate-600 mt-1.5 leading-relaxed text-xs">{{ notif.message }}</p>
+                <p class="text-slate-600 mt-1.5 leading-relaxed text-[13px]">{{ notif.message }}</p>
               </div>
 
               <!-- Time & Delete -->
               <div class="flex flex-col items-end gap-1.5 shrink-0">
-                <span class="text-[11px] text-slate-400 whitespace-nowrap">{{ notif.time }}</span>
+                <span class="text-xs text-slate-500 whitespace-nowrap">{{ notif.time }}</span>
                 <button
                   type="button"
-                  class="text-slate-400 hover:text-rose-600 p-1 transition-colors cursor-pointer"
+                  class="ui-icon-btn ui-btn-danger-ghost"
                   title="Hapus notifikasi ini"
+                  :aria-label="`Hapus notifikasi ${notif.title}`"
                   @click="deleteSingleNotif(notif.id)"
                 >
-                  <X class="w-3.5 h-3.5" />
+                  <X class="w-4 h-4" />
                 </button>
               </div>
             </div>
 
             <!-- Action Link Buttons -->
-            <div class="mt-3 flex items-center gap-3">
+            <div class="mt-3 flex flex-wrap items-center gap-3">
               <Link
                 v-if="notif.link"
                 :href="notif.link"
-                class="inline-flex items-center gap-1 font-semibold text-alpharo-500 hover:text-alpharo-800 hover:underline cursor-pointer"
-                @click="notif.isRead = true"
+                class="inline-flex items-center gap-1 font-semibold text-alpharo-600 hover:text-alpharo-800 hover:underline cursor-pointer"
+                @click="markSingleAsRead(notif)"
               >
                 <span>Buka Halaman Terkait</span>
                 <ArrowRight class="w-3.5 h-3.5" />
@@ -166,8 +152,8 @@
               <button
                 v-if="!notif.isRead"
                 type="button"
-                class="text-slate-400 hover:text-slate-700 cursor-pointer"
-                @click="notif.isRead = true"
+                class="text-slate-500 hover:text-slate-800 font-medium cursor-pointer"
+                @click="markSingleAsRead(notif)"
               >
                 Tandai sudah dibaca
               </button>
@@ -176,10 +162,10 @@
         </div>
 
         <!-- Empty State -->
-        <div v-if="displayedNotifs.length === 0" class="p-12 text-center text-slate-400 text-xs space-y-1">
+        <div v-if="displayedNotifs.length === 0" class="p-12 text-center text-slate-600 text-xs space-y-1">
           <CheckCircle2 class="w-8 h-8 text-slate-300 mx-auto mb-2" />
           <p class="font-semibold text-slate-600">Tidak ada notifikasi dalam filter ini.</p>
-          <p class="text-[11px] text-slate-400">Seluruh proses kerja yang ditujukan ke role Anda akan muncul secara langsung di sini.</p>
+          <p class="text-xs text-slate-600">Seluruh proses kerja yang ditujukan ke role Anda akan muncul secara langsung di sini.</p>
         </div>
       </div>
     </div>
@@ -187,10 +173,11 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import AppLayout from '../../components/layout/AppLayout.vue';
 import { store } from '../../stores/mockData';
 import { useToast } from '../../services/toast';
+import { fetchServerNotifications, markNotificationsRead, dismissNotificationsApi } from '../../services/notifications';
 import {
   Bell,
   CheckCheck,
@@ -229,24 +216,29 @@ const displayedNotifs = computed(() => {
   return roleNotifs.value;
 });
 
-const markAllAsRead = () => {
-  roleNotifs.value.forEach((n) => (n.isRead = true));
+onMounted(() => {
+  fetchServerNotifications();
+});
+
+const markSingleAsRead = (notif) => {
+  if (!notif || notif.isRead) return;
+  markNotificationsRead([notif.id]);
+};
+
+const markAllAsRead = async () => {
+  const keys = roleNotifs.value.filter((n) => !n.isRead).map((n) => n.id);
+  await markNotificationsRead(keys);
   toast.success('Semua notifikasi berhasil ditandai telah dibaca.');
 };
 
-const clearReadNotifs = () => {
-  const currentRole = store.currentUser.role;
-  store.notifications = store.notifications.filter(
-    (n) => !(n.role === currentRole && n.isRead)
-  );
+const clearReadNotifs = async () => {
+  const keys = roleNotifs.value.filter((n) => n.isRead).map((n) => n.id);
+  await dismissNotificationsApi(keys);
   toast.info('Notifikasi yang sudah dibaca telah dibersihkan.');
 };
 
-const deleteSingleNotif = (notifId) => {
-  const idx = store.notifications.findIndex((n) => n.id === notifId);
-  if (idx !== -1) {
-    store.notifications.splice(idx, 1);
-  }
+const deleteSingleNotif = async (notifId) => {
+  await dismissNotificationsApi([notifId]);
 };
 
 const getCategoryBadge = (category) => {
@@ -256,15 +248,15 @@ const getCategoryBadge = (category) => {
       return {
         label: 'Pengadaan Supplier',
         icon: ShoppingBag,
-        bgClass: 'bg-alpharo-100 text-alpharo-700',
-        badgeClass: 'bg-alpharo-50 text-alpharo-700 border border-alpharo-200',
+        iconClass: 'text-alpharo-600',
+        badgeClass: 'bg-white text-slate-700 border border-slate-200',
       };
     case 'warehouse':
       return {
         label: 'Gudang & Stok',
         icon: Package,
-        bgClass: 'bg-emerald-100 text-emerald-700',
-        badgeClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+        iconClass: 'text-alpharo-600',
+        badgeClass: 'bg-white text-slate-700 border border-slate-200',
       };
     case 'finance':
     case 'invoice':
@@ -272,42 +264,42 @@ const getCategoryBadge = (category) => {
       return {
         label: 'Keuangan & Pembayaran',
         icon: CreditCard,
-        bgClass: 'bg-blue-100 text-blue-700',
-        badgeClass: 'bg-blue-50 text-blue-700 border border-blue-200',
+        iconClass: 'text-green-600',
+        badgeClass: 'bg-white text-slate-700 border border-slate-200',
       };
     case 'approval':
       return {
         label: 'Persetujuan Direktur',
         icon: Check,
-        bgClass: 'bg-amber-100 text-amber-700',
-        badgeClass: 'bg-amber-50 text-amber-700 border border-amber-200',
+        iconClass: 'text-amber-600',
+        badgeClass: 'bg-white text-amber-700 border border-slate-200',
       };
     case 'document':
       return {
         label: 'Dokumen SPJ',
         icon: FileText,
-        bgClass: 'bg-cyan-100 text-cyan-700',
-        badgeClass: 'bg-cyan-50 text-cyan-700 border border-cyan-200',
+        iconClass: 'text-slate-500',
+        badgeClass: 'bg-slate-50 text-slate-700 border border-slate-200',
       };
     case 'shipment':
       return {
         label: 'Pengiriman & Resi',
         icon: Truck,
-        bgClass: 'bg-sky-100 text-sky-700',
-        badgeClass: 'bg-sky-50 text-sky-700 border border-sky-200',
+        iconClass: 'text-alpharo-600',
+        badgeClass: 'bg-white text-slate-700 border border-slate-200',
       };
     case 'warning':
       return {
         label: 'Kendala / Peringatan',
         icon: AlertTriangle,
-        bgClass: 'bg-rose-100 text-rose-700',
-        badgeClass: 'bg-rose-50 text-rose-700 border border-rose-200',
+        iconClass: 'text-rose-600',
+        badgeClass: 'bg-white text-rose-700 border border-slate-200',
       };
     default:
       return {
         label: 'Informasi',
         icon: Bell,
-        bgClass: 'bg-slate-100 text-slate-700',
+        iconClass: 'text-slate-500',
         badgeClass: 'bg-slate-50 text-slate-700 border border-slate-200',
       };
   }

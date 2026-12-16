@@ -16,14 +16,14 @@
 
       <div class="flex min-h-full items-center justify-center p-4 text-center">
         <div class="ui-dialog-panel relative w-full max-w-md overflow-hidden rounded-xl bg-white p-6 text-left border border-slate-200">
-          <div class="flex items-start gap-4">
-            <div
+          <div class="flex items-start gap-3.5">
+            <div aria-hidden="true"
               :class="[
-                variant === 'danger' ? 'bg-rose-100 text-rose-600' :
-                variant === 'success' ? 'bg-emerald-100 text-emerald-600' :
-                variant === 'warning' ? 'bg-amber-100 text-amber-600' :
-                'bg-alpharo-100 text-alpharo-600',
-                'flex h-11 w-11 shrink-0 items-center justify-center rounded-full'
+                variant === 'danger' ? 'text-rose-600' :
+                variant === 'success' ? 'text-green-600' :
+                variant === 'warning' ? 'text-amber-600' :
+                'text-alpharo-600',
+                'mt-0.5 shrink-0'
               ]"
             >
               <svg v-if="variant === 'danger'" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -50,20 +50,15 @@
           <div class="mt-6 flex items-center justify-end gap-3">
             <button
               type="button"
-              class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+              class="ui-btn ui-btn-secondary"
               @click="$emit('cancel')"
             >
               {{ cancelText }}
             </button>
             <button
               type="button"
-              :class="[
-                variant === 'danger' ? 'bg-rose-600 hover:bg-rose-700 text-white' :
-                variant === 'success' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' :
-                variant === 'warning' ? 'bg-amber-600 hover:bg-amber-700 text-white' :
-                'bg-alpharo-600 hover:bg-alpharo-700 text-white',
-                'px-4 py-2 text-sm font-semibold rounded-lg shadow-xs transition-colors'
-              ]"
+              class="ui-btn"
+              :class="variant === 'danger' ? 'ui-btn-danger' : 'ui-btn-primary'"
               @click="$emit('confirm')"
             >
               {{ confirmText }}

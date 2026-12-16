@@ -112,4 +112,69 @@ class ProductApiTest extends TestCase
         // Clean up
         Product::where('sku', 'IMP-001')->delete();
     }
+
+    public function test_archived_products_are_hidden_from_active_catalog_and_listed_via_archived_query_until_restored(): void
+    {
+        $activeId = $this->postJson('/api/products', [
+            'sku' => 'ARC-ACTIVE-01',
+            'name' => 'Laptop Operasional Aktif',
+            'category' => 'Elektronik',
+            'unit' => 'UNIT',
+            'stock' => 10,
+            'sell_price' => 8500000,
+        ])->assertCreated()->json('data.id');
+
+        $archivedId = $this->postJson('/api/products', [
+            'sku' => 'ARC-TRASH-02',
+            'name' => 'Monitor Lama Arsip',
+            'category' => 'Elektronik',
+            'unit' => 'UNIT',
+            'stock' => 4,
+            'sell_price' => 1750000,
+        ])->assertCreated()->json('data.id');
+
+        $this->deleteJson("/api/products/{$archivedId}")->assertOk();
+
+        // Active catalog excludes archived product and exposes archived_total in meta.
+        $activeRes = $this->getJson('/api/products?per_page=5000')
+            ->assertOk()
+            ->assertJsonPath('meta.archived_total', 1);
+
+        $activeSkus = collect($activeRes->json('data'))->pluck('sku')->all();
+        $this->assertContains('ARC-ACTIVE-01', $activeSkus);
+        $this->assertNotContains('ARC-TRASH-02', $activeSkus);
+
+        // Archived query lists only archived products and supports search.
+        $this->getJson('/api/products?archived=1&per_page=5000')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $archivedId)
+            ->assertJsonPath('data.0.sku', 'ARC-TRASH-02')
+            ->assertJsonPath('data.0.is_archived', true)
+            ->assertJsonPath('meta.archived_total', 1);
+
+        $this->getJson('/api/products?archived=1&search=Laptop')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        // Non-Warehouse cannot restore archived product.
+        Sanctum::actingAs(User::factory()->create(['role' => 'MARKETING']));
+        $this->postJson("/api/products/{$archivedId}/restore")->assertForbidden();
+
+        // Warehouse restores archived product back to active catalog.
+        Sanctum::actingAs(User::factory()->create(['role' => 'WAREHOUSE']));
+        $this->postJson("/api/products/{$archivedId}/restore")->assertOk();
+
+        $this->getJson('/api/products?archived=1&per_page=5000')
+            ->assertOk()
+            ->assertJsonCount(0, 'data')
+            ->assertJsonPath('meta.archived_total', 0);
+
+        $restoredSkus = collect($this->getJson('/api/products?per_page=5000')->assertOk()->json('data'))
+            ->pluck('sku')
+            ->all();
+        $this->assertContains('ARC-ACTIVE-01', $restoredSkus);
+        $this->assertContains('ARC-TRASH-02', $restoredSkus);
+        $this->assertNotEmpty($activeId);
+    }
 }

@@ -42,10 +42,8 @@ export function initEcho() {
           handleIncomingNotification(event.notification, false);
         }
       });
-
-    console.info('✓ Laravel Echo Reverb listener registered');
-  } catch (err) {
-    console.debug('Laravel Echo running in offline/BroadcastChannel mode:', err);
+  } catch {
+    // Fallback otomatis ke BroadcastChannel tanpa log konsol.
   }
 
   return echoInstance;

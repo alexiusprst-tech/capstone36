@@ -1,7 +1,7 @@
 # API & Route Contract — Sistem Informasi Operasional CV Alpharo Artha Jaya
 
-**Version:** 2.0  
-**Baseline:** 21 November 2026 (s.d. CAPS-26)  
+**Version:** 2.2  
+**Baseline:** 25 November 2026, termasuk CAPS-24.
 **Backend:** Laravel 13.x / PHP 8.3+  
 **Frontend:** Vue 3 + Inertia.js v2 + Tailwind CSS v4  
 **Database:** MariaDB / MySQL (SQLite terisolasi untuk pengujian)  
@@ -73,6 +73,7 @@ Dua peran eksternal: `SUPPLIER`, `CLIENT`.
 | Sales Order — Approval (`> Rp5jt`) | - | - | - | - | Approve | - | - |
 | Sales Order — Terbitkan Invoice | - | - | Issue | - | - | - | - |
 | Invoice Delivery & Revoke (`/invoice/delivery`) | - | - | Read + Send + Revoke | - | - | - | - |
+| Pembayaran Midtrans (`/api/payments/*`) | Read | Read | Read + Create Instruction + Sync | Read | Read | - | Create/Check via `/invoice-access/{token}` |
 | Tautan Invoice Customer (`/invoice-access/{token}`) | - | - | - | - | - | - | Publik bertoken (64-hex) |
 | Invoice Download (PDF/DOCX/Preview) | Read | - | Read | Read | Read | - | Read (milik sendiri) |
 | Supplier Master (`/api/suppliers`) | Read | Read | CRUD | Read | Read | Read (scope) | - |
@@ -208,14 +209,43 @@ Read: `INTERNAL`, Write: `WAREHOUSE`.
 | `POST` | `/api/orders/{order}/stock-check` | `MARKETING` | Hitung ulang alokasi stok Draft (`409` jika bukan Draft) |
 | `POST` | `/api/orders/{order}/submit` | `MARKETING` | Wajib `{ "version": <int> }`. Seluruh item harus terdaftar & teralokasi penuh (`422` jika belum siap). `grand_total <= 5.000.000` → `Siap Invoice`; `grand_total > 5.000.000` → `Menunggu Verifikasi` |
 | `POST` | `/api/orders/{order}/approve` | `DIREKTUR` | Hanya status `Menunggu Verifikasi` & `grand_total > 5.000.000` (`409` jika tidak). `notes` opsional (maks 2.000 karakter). Memeriksa ulang stok (`422` jika stok fisik turun). Hasil: `Siap Invoice` |
+| `POST` | `/api/orders/{order}/revise` | `DIREKTUR` | Hanya status `Menunggu Verifikasi` & `grand_total > 5.000.000` (`409` jika tidak). `notes` **wajib** (1–2.000 karakter, `422` jika kosong). Mengembalikan pesanan ke `Draft` dengan `revisionNotes` untuk diperbaiki dan diajukan ulang oleh Marketing |
 | `POST` | `/api/orders/{order}/invoice` | `FINANCE` | Hanya status `Siap Invoice` + `isApprovedForInvoice()` + belum punya invoice (`409` jika duplikat/belum disetujui). Payload: `invoiceDate` (`Y-m-d`), `dueDate` (`>= invoiceDate`), opsional `paymentType: "Penuh"`, `terminCount: 1` (nilai lain → `422`). Nomor unik `INV-<tahun>-S<id>`, metode `["Virtual Account", "QRIS"]`, status order → `Menunggu Pembayaran`. Bila `INVOICE_USE_DEFAULT_RECIPIENT=true` pada `mailtrap_demo`, server otomatis mencoba pengiriman email pertama dan mengembalikan ringkasan `delivery: { sent, recipient }` tanpa membatalkan invoice bila pengiriman gagal |
 | `GET` | `/api/orders/{order}/invoice/download` | `FINANCE`, `MARKETING`, `DIREKTUR`, `ADMINISTRASI`, `CLIENT` (milik `client_id` sendiri) | Query `format=pdf\|docx` (default `pdf`), `preview=1` (inline disposition). Menggunakan master `Kuitansi-TEMPLATE.docx`. Konversi PDF mencoba `soffice` / Word COM (Windows lokal) lalu fallback ke **Dompdf** (`resources/views/invoice/kuitansi.blade.php`) dengan kop A4, watermark, kotak jajar genjang kuning, dan footer identik dengan Word. Tidak memutasi status pembayaran |
 | `GET` | `/api/orders/{order}/invoice/delivery` | `FINANCE` | Status pengiriman email invoice (`recipient`, `defaultRecipient`, `channel`, `latest: { status, channel, recipient, createdAt }`, `active`, `expiresAt`) |
 | `POST` | `/api/orders/{order}/invoice/delivery` | `FINANCE` | Kirim / kirim ulang email tautan invoice ke email customer terdaftar (atau `default_recipient` uji bila aktif). Mengabaikan override `recipient` dari body request. Menolak `409` bila invoice belum terbit atau pengiriman sedang `pending`, `422` bila email customer belum valid, `503` bila transport gagal (tautan lama yang aktif tetap dipertahankan sampai pengiriman pengganti berhasil) |
 | `DELETE` | `/api/orders/{order}/invoice/delivery` | `FINANCE` | Mencabut (`revoked_at`) seluruh tautan akses invoice aktif untuk pesanan tersebut |
-| `GET` | `/invoice-access/{token}` | Publik bertoken (tanpa sesi `web`) | Halaman HTML invoice terbatas (`CustomerInvoiceController`) dengan token 64-hex (dicocokkan terhadap `token_hash` SHA-256 di `invoice_deliveries`). Memvalidasi status `sent`, belum dicabut, belum kedaluwarsa, kecocokan `customer_id`, `invoice_number`, dan email penerima aktif. Mengembalikan `404` + `Cache-Control: private, no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow` bila tidak valid |
+| `GET` | `/invoice-access/{token}` | Publik bertoken (tanpa sesi `web`) | Halaman HTML invoice terbatas (`CustomerInvoiceController`) dengan token 64-hex (dicocokkan terhadap `token_hash` SHA-256 di `invoice_deliveries`). Menampilkan instruksi VA/QRIS Midtrans, status pembayaran (`Menunggu`, `Kedaluwarsa`, `Gagal`, `Lunas`), serta form pilih VA/QRIS |
+| `POST` | `/invoice-access/{token}/pay` | Publik bertoken (`throttle:20,1`) | Customer memilih metode `Virtual Account` (`bca\|bni\|bri\|permata`) atau `QRIS` untuk menghasilkan/menampilkan ulang instruksi Midtrans Core API |
+| `POST` | `/invoice-access/{token}/check-status` | Publik bertoken (`throttle:20,1`) | Customer memeriksa status seluruh percobaan `pending` aktif pada invoice tersebut langsung ke Midtrans Status API |
+| `GET` | `/api/public/orders/{orderNumber}` | Publik (`throttle:30,1`, exact match `order_number` / `tracking_number`) | Lookup satu pesanan di `/portal`. Mengetahui nomor order dan email/telepon saja hanya mengembalikan data pelacakan operasional minimum (`requiresVerification: true`, `invoice: null`, harga/bukti disembunyikan). Rincian tagihan, opsi bayar, dan konfirmasi penerimaan hanya terbuka bila request membawa tautan/token pengiriman invoice aktif (`X-Customer-Access-Token` / `?token=` / cookie `caps_portal_auth` dari `/invoice-access/{token}`) atau **sesi akun pemilik (`role === CLIENT`) yang masih aktif**. Sesudah logout (`POST /logout` atau `POST /api/auth/logout`), kredensial turunan dari sesi akun lama langsung ditolak baik pada order biasa maupun proyek legacy (`SpjProject`) |
+| `POST` | `/api/public/orders/{orderNumber}/verify-access` | Publik (`throttle:portal-verify-access`) | Memverifikasi kepemilikan Customer menggunakan tautan/token pengiriman invoice aktif (`64-hex` atau URL `/invoice-access/{token}` yang dikirim ke kontak terdaftar) atau sesi akun pemilik (`CLIENT`) yang sedang aktif. Input berupa email atau nomor telepon saja **ditolak `403`**. Token turunan jalur akun (`src = account`) wajib disertai sesi login aktif dan otomatis tidak berlaku begitu pengguna logout |
+| `POST` | `/api/public/orders/{orderNumber}/pay` | Publik terverifikasi pemilik (`throttle:20,1`) | Customer yang terotorisasi membuat/menampilkan ulang instruksi VA/QRIS Midtrans langsung dari dalam `/portal` (`403` bila belum terverifikasi, sudah logout dari jalur akun, atau menggunakan token berkas bukti; `409` bila Finance belum mengirim invoice atau akses dicabut) |
+| `POST` | `/api/public/orders/{orderNumber}/proof` | Publik terverifikasi pemilik (`throttle:portal-submit-proof`) | Customer yang terotorisasi mengunggah bukti pembayaran simulasi (`payment_id`, berkas `proof` JPG/PNG `<= 2 MB`) pada mode demo |
+| `GET` | `/api/public/orders/{orderNumber}/proof-file` | Publik berkredensial berkas / sesi pemilik (`throttle:30,1`) | Mengambil satu gambar bukti pembayaran. URL bertoken anonim (`?v={id}&access_token=capst1...`, `typ = proof_file`) **hanya diterbitkan bila terikat ke `InvoiceDelivery` yang masih aktif**, pesanan, dan `proof_id`/hash berkas terkait. Saat tautan invoice sudah kedaluwarsa pada pesanan `Lunas` (atau diakses lewat jalur akun), pemilik yang masih login (`CLIENT`) tetap dapat melihat bukti melalui sesi terautentikasi (`/proof-file?v={id}` tanpa `access_token`), dan **sesudah logout URL tersebut ditolak `403`**. Pencabutan tautan oleh Finance (`DELETE /invoice/delivery`) tetap menutup akses (`404`) termasuk pada pesanan `Lunas` |
+| `POST` | `/api/public/orders/{orderNumber}/check-status` | Publik terverifikasi Customer (`throttle:20,1`) | Customer yang terotorisasi memverifikasi status pembayaran ke Midtrans dari dalam `/portal` |
+| `POST` | `/api/public/orders/{orderNumber}/confirm-receipt` | Publik terverifikasi Customer (`throttle:portal-confirm-receipt`) | Customer yang terotorisasi mengonfirmasi penerimaan barang 1 kali (`recipient_name`, `recipient_phone`, `receipt_notes`) setelah status pengiriman `Dikirim` atau `Tiba di Lokasi` (`CAPS-32`). Mengubah status pengiriman → `Diterima` dan order → `Selesai`; klik ulang ditolak `409` |
+| `GET` | `/api/warehouse/shipments` | `INTERNAL` | Daftar antrean pesanan lunas siap kirim (`queue`), riwayat pengiriman armada (`shipments`), dan ringkasan `counts` (`CAPS-30`) |
+| `POST` | `/api/warehouse/orders/{order}/ship` | `WAREHOUSE` | Mencatat keberangkatan pengiriman armada internal (`driver_name`, `destination_address`, `notes`); mewajibkan `Lunas + SPJ pra-kirim Siap`, menyegel `spj_ready_bundles`, mengurangi stok fisik 1 kali (`StockLedger` `SHIPMENT`), dan melepas alokasi (`CAPS-30`) |
+| `PATCH` | `/api/warehouse/shipments/{shipment}/status` | `WAREHOUSE` | Mencatat armada pengantar telah **`Tiba di Lokasi`** (`arrived_at`), terpisah dari konfirmasi **`Diterima`** oleh Customer |
+| `GET` | `/api/payments` | `INTERNAL` | Daftar seluruh percobaan & pelunasan pembayaran Midtrans; filter `status` (`paid\|pending\|expired\|failed`, dengan `failed` mencakup `failed` & `cancelled`) & `search`, plus ringkasan `meta.counts` & `meta.totalPaidAmount` |
+| `GET` | `/api/orders/{order}/payments` | `INTERNAL` | Riwayat percobaan & instruksi pembayaran terbaru untuk pesanan tertentu |
+| `POST` | `/api/orders/{order}/payments/instruction` | `FINANCE` | Membuat/menampilkan ulang instruksi Midtrans VA (`bca\|bni\|bri\|permata`) atau QRIS (`force_new` opsional untuk percobaan baru pasca-expired/gagal) |
+| `POST` | `/api/payments/{payment}/sync` | `FINANCE` | Sinkronisasi & verifikasi status transaksi langsung ke Midtrans Core API (`/v2/{order_id}/status`) |
+| `POST` | `/api/payments/{payment}/resend-confirmation` | `FINANCE` | Kirim ulang email konfirmasi pelunasan idempoten jika pengiriman awal pasca-commit gagal (`TC31`); tidak mengirim email ganda bila sudah terkirim |
+| `POST` | `/api/payments/midtrans/notification` | Publik (verifikasi `SHA-512` signature Midtrans) | Webhook notifikasi server-to-server Midtrans: memverifikasi `signature_key`, mencatat seluruh keputusan (`not_found`, `rejected_signature`, `rejected_mismatch`, `applied_*`, `ignored_*`) di `payment_webhook_events`, mencocokkan nominal/mata uang + Get Status, memperbarui status lunas + SPJ atomik, tidak downgrade lunas, dan mengirim email konfirmasi lunas idempoten pasca-commit |
 
 ---
+
+### Menghubungkan Midtrans Sandbox
+
+1. Pilih **Sandbox → Settings → Access Keys → General Credentials → Payment**. Gunakan Server Key dengan izin **Core API → Write** untuk pembuatan instruksi dan pengecekan status. Simpan di `MIDTRANS_SERVER_KEY` pada `backend/.env` dan tetapkan `MIDTRANS_IS_PRODUCTION=false`. Untuk menerima webhook, isi juga `MIDTRANS_SIGNATURE_SECRET_KEY` dari **Signature Secret Key** merchant. Sinkronisasi lokal cukup memakai Server Key. [Dokumentasi kredensial](https://docs.midtrans.com/docs/access-keys)
+2. Dari folder backend jalankan `php artisan migrate` dan `php artisan config:clear`. Periksa rute dengan `php artisan route:list --path=payments`.
+3. Sediakan URL HTTPS staging yang dapat diakses Midtrans. Pada **Settings → Configuration → Payment Notification URL**, simpan `https://<host-staging>/api/payments/midtrans/notification`. Untuk membuka invoice dari luar komputer, isi `APP_URL` dengan origin publik yang sama.
+4. Terbitkan invoice uji di Finance. Customer membuka tautan invoice dan memilih VA atau QRIS. Untuk membuat instruksi lewat API Finance, kirim `{"method":"Virtual Account","bank":"bni"}` atau `{"method":"QRIS"}` ke rute instruksi di atas. Nominal berasal dari invoice tersimpan. Pengulangan untuk kanal aktif memakai instruksi yang sama.
+5. Bayar instruksi melalui simulator Sandbox untuk kanal terkait. Periksa webhook atau jalankan rute sinkronisasi Finance saat pengujian lokal. Backend memeriksa signature webhook, lalu mengambil Get Status dengan Server Key dan mencocokkan referensi, nominal, serta mata uang. Verifikasi bahwa invoice menjadi **Lunas**, saldo nol, dan pengiriman ulang notifikasi tidak menambah pelunasan.
+
+Rujukan resmi: [Charge](https://docs.midtrans.com/reference/charge-transactions-1), [Get Status](https://docs.midtrans.com/reference/get-transaction-status), [pengaturan webhook](https://docs.midtrans.com/docs/https-notification-webhooks).
 
 ### Pengiriman invoice kepada customer (CAPS-26)
 
@@ -251,6 +281,12 @@ Prefix: `/api/suppliers` — Read: `INTERNAL` + `SUPPLIER` (scoped), Write: `FIN
 | `POST` | `/api/purchases` | `FINANCE` | Terbitkan 1 PO dari 1 MR valid (`warehouse_request_id`/`warehouse_request_code`, supplier aktif tunggal, `transaction_date`, `payment_method`, `items[]`). Status awal `DIPESAN`; **tidak** menambah stok fisik |
 | `POST` | `/api/purchases/{id}/receive` | `WAREHOUSE` | Penerimaan per baris: `version`, `idempotency_key` (UUID), `received_date`, `items[]` (`line_index`, `accepted_qty`, `rejected_qty`, `reason` wajib jika ada penolakan). Retry UUID + payload sama → idempoten (`replayed: true`); payload beda → `409`. Hanya `accepted_qty` menambah stok & ledger |
 | `POST` | `/api/purchases/{code}/supplier-progress` | `WAREHOUSE` (`arrival`, `discrepancy`), `FINANCE` (`followup`, `recover`, aksi PO), `SUPPLIER` (`confirm`, `dispatch`, `tracking`, `replacement`, `reject`) | Payload: `action`, `version` (`progress_version`), `progress`. Penolakan QC mengaktifkan `pending_followup=true`; `followup` wajib mencatat `followup_reference` & `followup_notes` oleh Finance sebelum `replacement` diizinkan (`409`) |
+| `POST` | `/api/purchases/{purchase}/supplier-invoice` | `SUPPLIER` (milik sendiri) | Supplier mengirim tagihan invoice PO ke Finance setelah PO dikonfirmasi (`invoice_number`, `invoice_date`, `due_date`, `notes` opsional). Mengubah `payment_status` → `UNPAID` (`409` jika belum dikonfirmasi atau sudah dikirim) |
+| `GET` | `/api/purchases/{purchase}/payments` | `INTERNAL`, `SUPPLIER` (PO sendiri) | Daftar percobaan & instruksi pembayaran Midtrans terbaru untuk PO tertentu |
+| `POST` | `/api/purchases/{purchase}/payments/instruction` | `FINANCE` | Finance membuat/menampilkan ulang instruksi Midtrans VA (`bca\|bni\|bri\|permata`) atau QRIS untuk membayar invoice PO Supplier (`409` jika Supplier belum mengirim invoice atau PO sudah lunas) |
+| `POST` | `/api/purchases/{purchase}/payments/check-status` | `FINANCE` | Finance memeriksa seluruh percobaan `pending` aktif PO langsung ke Midtrans Status API; menandai `payment_status = PAID` atomik bila terverifikasi lunas |
+| `GET` | `/api/purchase-payments` | `INTERNAL`, `SUPPLIER` (scoped) | Daftar seluruh pembayaran PO ke Supplier (`status`, `search`, `meta.counts`, `meta.totalPaidAmount`) |
+| `POST` | `/api/purchase-payments/{purchasePayment}/sync` | `FINANCE` | Sinkronisasi satu percobaan pembayaran PO ke Midtrans Status API |
 
 ---
 
@@ -276,12 +312,13 @@ Read: `INTERNAL`, Write: `ADMINISTRASI`.
 
 | Method | Endpoint | Perilaku Aktif & Catatan Batas |
 | :--- | :--- | :--- |
-| `GET` | `/api/spj/projects`, `/{id}` | Daftar & detail proyek SPJ (belum difilter khusus antrean lunas → target CAPS-24) |
-| `GET` | `/api/spj/projects/{id}/documents`, `/{docKey}` | Checklist & detail 15 jenis dokumen SPJ |
+| `GET` | `/api/spj/projects`, `/api/spj/projects/{id}` | Daftar menampilkan transaksi lunas terverifikasi. Detail per ID dapat dibaca oleh peran internal. |
+| `GET` | `/api/spj/projects/{id}/documents`, `/{docKey}` | Daftar menyertakan fase tiap dokumen serta objek `readiness` tingkat proyek. Detail menampilkan data dan validasi satu dokumen. |
 | `PUT` | `/api/spj/projects/{id}` | Update metadata administratif proyek |
 | `PUT` | `/api/spj/projects/{id}/documents/{docKey}` | Simpan form isian dokumen |
 | `POST` | `/api/spj/projects/{id}/documents/{docKey}/generate`, `/bulk-generate` | Generate dokumen `.docx`/`.pdf` per dokumen |
-| `GET` | `/api/spj/projects/{id}/documents/{docKey}/download` | `format=docx\|pdf\|original` (target CAPS-24: jadikan read-only murni tanpa mutasi) |
+| `GET` | `/api/spj/projects/{id}/documents/{docKey}/download` | Unduh Word/PDF hasil generate atau unggahan asli dengan `format=docx/pdf/original`. Jika belum tersedia, server mengembalikan 404. |
+| `POST` | `/api/spj/projects/{id}/mark-ready` | Administrasi. Mengembalikan `data.ready`, `eligible`, `missing`, `version`, `ready_at`, dan `ready_by`. Bundel belum lengkap menghasilkan 422. Permintaan ulang untuk bundel yang sama mengembalikan versi yang sama. |
 | `POST` | `/api/spj/projects/{id}/documents/{docKey}/upload-external` | Simpan berkas eksternal/susulan terpisah dari hasil generate |
 
 ---
@@ -343,10 +380,6 @@ Jika terdapat barang ditolak saat QC (`rejected_qty > 0`), `pending_followup = t
 
 | Jira | Kemampuan Target | Prasyarat & Jaminan Sebelum Implementasi |
 | :--- | :--- | :--- |
-| **CAPS-28** | Instruksi VA/QRIS | Satu provider sandbox resmi, referensi attempt unik, nominal/expiry dari server |
-| **CAPS-31 / 33** | Verifikasi callback & penanganan belum lunas | Verifikasi signature provider, deduplikasi event, korelasi nominal/status atomik, tidak downgrade status lunas |
-| **CAPS-29** | Konfirmasi pelunasan & email | Idempoten pasca-commit; gagal email tidak rollback pembayaran |
-| **CAPS-24** | Kesiapan SPJ pra-kirim | Antrean khusus pesanan lunas, pemisahan bundel pra-kirim vs susulan (signed BAST/foto terima), download read-only |
 | **CAPS-30** | Dispatch & pengurangan stok fisik | Gerbang server wajib `lunas + SPJ Siap`, mutasi stok & pelepasan alokasi atomik sekali |
 | **CAPS-32** | Tracking & konfirmasi terima customer | Tautan terbatas, konfirmasi idempoten pasca-dispatch |
 
@@ -362,3 +395,13 @@ Setiap penambahan atau perubahan endpoint wajib memenuhi:
 5. Terhubung ke halaman Inertia/Vue dengan loading state, success feedback, dan error state yang jelas.
 6. Memiliki feature test PHPUnit (serta unit/UI test bila relevan) yang lulus penuh.
 7. Dokumen `docs/API.md` ini diperbarui setiap kali kontrak endpoint berubah.
+
+## Bukti simulasi dan pelunasan invoice Customer
+
+Mode `INVOICE_MANUAL_DEMO=true` dalam lingkungan lokal atau pengujian dengan Midtrans Sandbox menerbitkan instruksi QRIS/VA untuk simulasi. Customer mengirim `POST /invoice-access/{token}/proof` sebagai multipart dengan `payment_id` dan berkas `proof` (JPG/PNG maksimal 2 MiB). Tautan invoice pribadi harus aktif. Mengirim bukti mempertahankan sisa tagihan sampai Finance menyetujuinya.
+
+Finance mengambil bukti terbaru melalui `GET /api/orders/{order}/payments` pada `data.proof` dan memeriksa gambar melalui `GET /api/orders/{order}/payments/proofs/{proof}/file`. Finance dapat mengembalikan bukti melalui `POST /api/orders/{order}/payments/proofs/{proof}/reject` dengan `reason`, atau menyetujui pelunasan melalui `POST /api/orders/{order}/payments/manual-settlement` dengan `proofId`, `invoiceNumber` dan `amount` dalam rupiah. Server memeriksa keterkaitan bukti, instruksi, invoice dan nominal sebelum memperbarui status.
+
+Konfirmasi yang sama menyimpan satu pelunasan beserta metode pembayaran, waktu dan petugas. Bukti yang ditolak dapat diganti melalui pengajuan baru. Hanya persetujuan Finance yang membuka tahap SPJ pada alur demo.
+
+Daftar pembayaran Finance mengembalikan `meta.manualDemoEnabled`. Detail pembayaran pesanan dan lookup portal mengembalikan `data.manualDemoEnabled`. Pada invoice lunas, gunakan `invoice.paymentSource` untuk menampilkan sumber historis. Memuat ulang status di portal dalam mode demo membaca catatan lokal.

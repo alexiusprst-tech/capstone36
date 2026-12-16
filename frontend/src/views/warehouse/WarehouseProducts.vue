@@ -2,54 +2,63 @@
   <AppLayout>
     <template #header>
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <!-- Title with Box icon -->
-        <div class="flex items-center gap-2.5">
-          <div class="p-1.5 bg-slate-100 rounded-lg text-slate-800">
-            <Package class="w-6 h-6 stroke-[2.2]" />
-          </div>
-          <div>
-            <h1 class="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight">Data Barang</h1>
-          </div>
-        </div>
+        <h1 class="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight">Data Barang</h1>
 
-        <!-- Top Right Actions matching the design -->
         <div class="flex items-center flex-wrap gap-2.5">
+          <Link href="/warehouse/inventory" class="ui-btn ui-btn-secondary">
+            <span>Stok &amp; Mutasi</span>
+          </Link>
           <!-- Import Excel Button (Secondary Style) -->
           <button
             type="button"
-            class="inline-flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 font-medium rounded-lg text-xs border border-slate-300 shadow-2xs transition-colors cursor-pointer"
+            class="ui-btn ui-btn-secondary"
             @click="openImportModal"
           >
-            <FileSpreadsheet class="w-4 h-4 text-emerald-600" />
+            <FileSpreadsheet class="w-4 h-4 text-green-600" aria-hidden="true" />
             <span>Import Excel</span>
+          </button>
+
+          <!-- Barang Diarsipkan Toggle Button -->
+          <button
+            type="button"
+            :aria-pressed="viewingArchived"
+            :class="['ui-btn', viewingArchived ? 'ui-btn-tonal' : 'ui-btn-secondary']"
+            @click="toggleArchivedView"
+          >
+            <Archive class="w-4 h-4" :class="viewingArchived ? 'text-alpharo-700' : 'text-slate-500'" aria-hidden="true" />
+            <span>Barang Diarsipkan</span>
+            <span
+              class="ml-1 px-1.5 py-0.5 rounded-lg text-xs font-semibold tabular-nums"
+              :class="viewingArchived ? 'bg-white text-alpharo-700' : 'bg-slate-100 text-slate-600'"
+            >{{ archivedTotalCount }}</span>
           </button>
 
           <!-- Kategori Button -->
           <button
             type="button"
-            class="inline-flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 font-medium rounded-lg text-xs border border-slate-300 shadow-2xs transition-colors cursor-pointer"
+            class="ui-btn ui-btn-secondary"
             @click="categoryModalOpen = true"
           >
             <Tags class="w-4 h-4 text-slate-500" />
             <span>Kategori</span>
-            <span class="ml-1 px-1.5 py-0.2 bg-slate-100 text-slate-600 rounded text-[11px] font-semibold">{{ categoriesList.length }}</span>
+            <span class="ml-1 px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded-lg text-xs font-semibold">{{ categoriesList.length }}</span>
           </button>
 
           <!-- Satuan Button -->
           <button
             type="button"
-            class="inline-flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 font-medium rounded-lg text-xs border border-slate-300 shadow-2xs transition-colors cursor-pointer"
+            class="ui-btn ui-btn-secondary"
             @click="unitModalOpen = true"
           >
             <Flag class="w-4 h-4 text-slate-500" />
             <span>Satuan</span>
-            <span class="ml-1 px-1.5 py-0.2 bg-slate-100 text-slate-600 rounded text-[11px] font-semibold">{{ unitsList.length }}</span>
+            <span class="ml-1 px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded-lg text-xs font-semibold">{{ unitsList.length }}</span>
           </button>
 
           <!-- Tambah Button (Primary CTA) -->
           <button
             type="button"
-            class="inline-flex items-center gap-2 px-4 py-2 bg-alpharo-600 hover:bg-alpharo-700 active:bg-alpharo-800 text-white font-semibold rounded-lg text-xs shadow-xs transition-colors cursor-pointer"
+            class="ui-btn ui-btn-primary"
             @click="openAddModal"
           >
             <Plus class="w-4 h-4 stroke-[2.5]" />
@@ -63,30 +72,30 @@
       <button type="button" class="ml-2 underline font-semibold" :disabled="isLoading" @click="initializeCatalog">Muat ulang katalog</button>
     </p>
 
-    <!-- SEARCH & FILTER CARD (Green top line accent matching image) -->
+    <!-- Filter katalog -->
     <div class="ui-panel bg-white rounded-xl border border-slate-200/90 mb-5 shadow-2xs overflow-hidden">
-      <!-- Top green accent border -->
-      <div class="h-px bg-slate-200 w-full"></div>
 
       <div class="p-4 sm:p-5">
         <form class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.8fr)_auto] gap-3.5 items-end" @submit.prevent="handleSearch">
           <!-- Pencarian -->
           <div class="min-w-0">
-            <label for="warehouse-product-1" class="block text-xs font-semibold text-slate-700 mb-1.5">Pencarian</label>
+            <label for="warehouse-search" class="block text-[13px] font-semibold text-slate-700 mb-1.5">Pencarian</label>
             <div class="relative">
               <input
+                id="warehouse-search"
                 v-model="searchQuery"
                 type="text"
                 placeholder="Cari ID / nama / satuan / kategori"
-                class="w-full pl-3 pr-8 py-2 text-xs rounded-lg border border-slate-300 bg-white placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#0284c7] focus:border-transparent transition-all"
+                class="w-full min-h-11 pl-3 pr-12 py-2 text-[13px] rounded-lg border border-slate-300 bg-white placeholder:text-slate-500 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600 focus:border-transparent transition-all"
                 @input="onSearchInput"
                 @keydown.enter.prevent="handleSearch"
               />
               <button
                 v-if="searchQuery"
                 type="button"
-                class="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                class="ui-icon-btn ui-btn-ghost absolute right-0 top-1/2 -translate-y-1/2"
                 title="Hapus pencarian"
+                aria-label="Hapus pencarian"
                 @click="clearSearch"
               >
                 <X class="w-3.5 h-3.5" />
@@ -96,10 +105,10 @@
 
           <!-- Kategori -->
           <div class="min-w-0">
-            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Kategori</label>
-            <select id="warehouse-product-1"
+            <label for="warehouse-category" class="block text-[13px] font-semibold text-slate-700 mb-1.5">Kategori</label>
+            <select id="warehouse-category"
               v-model="selectedCategory"
-              class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#0284c7] text-slate-700 cursor-pointer"
+              class="w-full px-3 py-2 text-[13px] rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-alpharo-600 text-slate-700 cursor-pointer"
               @change="onFilterChange"
             >
               <option value="">Semua Kategori</option>
@@ -111,10 +120,10 @@
 
           <!-- Satuan -->
           <div class="min-w-0">
-            <label for="warehouse-product-2" class="block text-xs font-semibold text-slate-700 mb-1.5">Satuan</label>
+            <label for="warehouse-product-2" class="block text-[13px] font-semibold text-slate-700 mb-1.5">Satuan</label>
             <select id="warehouse-product-2"
               v-model="selectedUnit"
-              class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#0284c7] text-slate-700 cursor-pointer"
+              class="w-full px-3 py-2 text-[13px] rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-alpharo-600 text-slate-700 cursor-pointer"
               @change="onFilterChange"
             >
               <option value="">Semua Satuan</option>
@@ -126,17 +135,17 @@
 
           <!-- Status Barang Filter -->
           <div class="min-w-0">
-            <label for="warehouse-product-3" class="block text-xs font-semibold text-slate-700 mb-1.5">Status</label>
+            <label for="warehouse-product-3" class="block text-[13px] font-semibold text-slate-700 mb-1.5">Status</label>
             <select id="warehouse-product-3"
               v-model="selectedStatus"
-              class="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#0284c7] text-slate-700 cursor-pointer"
+              :disabled="viewingArchived"
+              class="w-full px-2.5 py-2 text-[13px] rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-alpharo-600 text-slate-700 cursor-pointer disabled:bg-slate-50 disabled:text-slate-400"
               @change="onFilterChange"
             >
-              <option value="">Semua</option>
+              <option value="">{{ viewingArchived ? 'Diarsipkan' : 'Semua' }}</option>
               <option value="Tersedia">Tersedia</option>
               <option value="Menipis">Menipis</option>
               <option value="Habis">Habis</option>
-              <option value="Nonaktif">Nonaktif</option>
             </select>
           </div>
 
@@ -145,7 +154,7 @@
             <!-- Cari Button -->
             <button
               type="submit"
-              class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-alpharo-600 hover:bg-alpharo-700 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+              class="ui-btn ui-btn-tonal"
             >
               <Search class="w-3.5 h-3.5 stroke-[2.5]" />
               <span>Cari</span>
@@ -154,21 +163,22 @@
             <!-- Reset Button -->
             <button
               type="button"
-              class="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-medium border border-slate-300 shadow-2xs transition-colors cursor-pointer"
+              class="ui-btn ui-btn-secondary"
               @click="handleReset"
             >
               <RotateCcw class="w-3.5 h-3.5 text-slate-500" />
               <span>Reset</span>
             </button>
 
-            <!-- Export Excel Button -->
+            <!-- Export Excel Button (Active Catalog Only) -->
             <button
               type="button"
-              class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
-              title="Export data hasil filter ke file Excel (.xlsx)"
+              class="ui-btn ui-btn-secondary"
+              title="Export katalog barang aktif ke file Excel (.xlsx) — barang diarsipkan tidak disertakan"
+              :disabled="activeFilteredProducts.length === 0"
               @click="exportToExcel"
             >
-              <FileSpreadsheet class="w-3.5 h-3.5 stroke-[2.5]" />
+              <FileSpreadsheet class="w-3.5 h-3.5 stroke-[2.5] text-green-600" aria-hidden="true" />
               <span>Excel</span>
             </button>
           </div>
@@ -176,14 +186,31 @@
       </div>
     </div>
 
-    <!-- PRODUCTS TABLE CARD (Green top line accent matching image) -->
+    <!-- Katalog barang -->
     <div class="ui-panel bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden mb-5">
-      <!-- Top green accent border -->
-      <div class="h-px bg-slate-200 w-full"></div>
+      <div
+        v-if="viewingArchived"
+        class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs"
+      >
+        <div>
+          <span class="font-semibold text-slate-900">Daftar Barang Diarsipkan</span>
+          <span class="text-slate-600 ml-1.5">
+            Barang diarsipkan disembunyikan dari katalog aktif dan tidak ikut diekspor ke Excel. Klik <strong>Pulihkan</strong> untuk mengaktifkan kembali.
+          </span>
+        </div>
+        <button
+          type="button"
+          class="ui-btn ui-btn-secondary ui-btn-sm shrink-0"
+          @click="setActiveView"
+        >
+          Kembali ke Katalog Aktif
+        </button>
+      </div>
 
+      <h2 class="sr-only">{{ viewingArchived ? 'Daftar barang diarsipkan' : 'Daftar barang' }}</h2>
       <!-- Loading State -->
       <div v-if="isLoading" class="p-12 text-center text-slate-500 flex flex-col items-center justify-center gap-3">
-        <RefreshCw class="w-7 h-7 text-[#0284c7] animate-spin" />
+        <RefreshCw class="w-8 h-8 text-alpharo-600 motion-safe:animate-spin" />
         <span class="text-xs font-medium">Memuat katalog data barang...</span>
       </div>
 
@@ -191,85 +218,15 @@
       <div v-else class="overflow-x-auto">
         <table class="ui-table-wide ui-table w-full text-left text-xs border-collapse">
           <thead>
-            <tr class="bg-slate-50/90 border-b border-slate-200 text-slate-700 font-semibold text-[11px] select-none">
-              <!-- ID -->
-              <th class="py-3 px-4 cursor-pointer hover:bg-slate-100 transition-colors whitespace-nowrap" @click="toggleSort('sku')">
-                <div class="flex items-center gap-1">
-                  <span>ID</span>
-                  <span class="text-[11px] text-slate-400 font-mono">
-                    {{ sortBy === 'sku' ? (sortDir === 'asc' ? '▲' : '▼') : '↕' }}
-                  </span>
-                </div>
-              </th>
-
-              <!-- Nama Barang -->
-              <th class="py-3 px-4 cursor-pointer hover:bg-slate-100 transition-colors" @click="toggleSort('name')">
-                <div class="flex items-center gap-1">
-                  <span>Nama Barang</span>
-                  <span class="text-[11px] text-slate-400 font-mono">
-                    {{ sortBy === 'name' ? (sortDir === 'asc' ? '▲' : '▼') : '↕' }}
-                  </span>
-                </div>
-              </th>
-
-              <!-- Kategori -->
-              <th class="py-3 px-4 cursor-pointer hover:bg-slate-100 transition-colors" @click="toggleSort('category')">
-                <div class="flex items-center gap-1">
-                  <span>Kategori</span>
-                  <span class="text-[11px] text-slate-400 font-mono">
-                    {{ sortBy === 'category' ? (sortDir === 'asc' ? '▲' : '▼') : '↕' }}
-                  </span>
-                </div>
-              </th>
-
-              <!-- Satuan -->
-              <th class="py-3 px-4 cursor-pointer hover:bg-slate-100 transition-colors text-center" @click="toggleSort('unit')">
-                <div class="flex items-center justify-center gap-1">
-                  <span>Satuan</span>
-                  <span class="text-[11px] text-slate-400 font-mono">
-                    {{ sortBy === 'unit' ? (sortDir === 'asc' ? '▲' : '▼') : '↕' }}
-                  </span>
-                </div>
-              </th>
-
-              <!-- Stok -->
-              <th class="py-3 px-4 cursor-pointer hover:bg-slate-100 transition-colors text-right" @click="toggleSort('stock')">
-                <div class="flex items-center justify-end gap-1">
-                  <span>Stok</span>
-                  <span class="text-[11px] text-slate-400 font-mono">
-                    {{ sortBy === 'stock' ? (sortDir === 'asc' ? '▲' : '▼') : '↕' }}
-                  </span>
-                </div>
-              </th>
-
-              <!-- Harga Beli Terakhir -->
-              <th class="py-3 px-4 cursor-pointer hover:bg-slate-100 transition-colors text-right whitespace-nowrap" @click="toggleSort('last_buy_price')">
-                <div class="flex items-center justify-end gap-1">
-                  <span>Harga Beli Terakhir</span>
-                  <span class="text-[11px] text-slate-400 font-mono">
-                    {{ sortBy === 'last_buy_price' ? (sortDir === 'asc' ? '▲' : '▼') : '↕' }}
-                  </span>
-                </div>
-              </th>
-
-              <!-- HPP -->
-              <th class="py-3 px-4 cursor-pointer hover:bg-slate-100 transition-colors text-right whitespace-nowrap" @click="toggleSort('hpp')">
-                <div class="flex items-center justify-end gap-1">
-                  <span>HPP</span>
-                  <span class="text-[11px] text-slate-400 font-mono">
-                    {{ sortBy === 'hpp' ? (sortDir === 'asc' ? '▲' : '▼') : '↕' }}
-                  </span>
-                </div>
-              </th>
-
-              <!-- Harga Jual -->
-              <th class="py-3 px-4 cursor-pointer hover:bg-slate-100 transition-colors text-right whitespace-nowrap" @click="toggleSort('sell_price')">
-                <div class="flex items-center justify-end gap-1">
-                  <span>Harga Jual</span>
-                  <span class="text-[11px] text-slate-400 font-mono">
-                    {{ sortBy === 'sell_price' ? (sortDir === 'asc' ? '▲' : '▼') : '↕' }}
-                  </span>
-                </div>
+            <tr class="bg-slate-50/90 border-b border-slate-200 text-slate-700 font-semibold text-xs select-none">
+              <th v-for="column in productColumns" :key="column.key" scope="col"
+                :aria-sort="column.key === sortBy ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined"
+                class="px-4 whitespace-nowrap" :class="column.align">
+                <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" @click="toggleSort(column.key)">
+                  {{ column.label }}
+                  <component :is="column.key !== sortBy ? ArrowUpDown : sortDir === 'asc' ? ArrowUp : ArrowDown"
+                    class="size-3.5" aria-hidden="true" />
+                </button>
               </th>
 
               <!-- Status -->
@@ -290,7 +247,7 @@
                 <div class="flex flex-col items-center justify-center gap-2">
                   <Package class="w-8 h-8 text-slate-300" />
                   <span class="text-xs font-semibold text-slate-700">Tidak ada data barang yang sesuai dengan pencarian / filter.</span>
-                  <span v-if="searchQuery || selectedCategory || selectedUnit || selectedStatus" class="text-[11px] text-slate-400">
+                  <span v-if="searchQuery || selectedCategory || selectedUnit || selectedStatus" class="text-xs text-slate-500">
                     Coba ubah kata kunci pencarian atau klik tombol Reset.
                   </span>
                 </div>
@@ -303,14 +260,14 @@
               class="hover:bg-slate-50/70 transition-colors group"
             >
               <!-- ID / SKU (blue bold text like image) -->
-              <td class="py-3 px-4 font-mono font-semibold text-[#0284c7] whitespace-nowrap">
+              <td class="py-3 px-4 font-mono font-semibold text-alpharo-600 whitespace-nowrap">
                 {{ p.sku }}
               </td>
 
               <!-- Nama Barang -->
               <td class="py-3 px-4 text-slate-800 font-medium">
                 <div>{{ p.name }}</div>
-                <div v-if="p.description" class="text-[11px] text-slate-400 truncate max-w-xs mt-0.5" :title="p.description">
+                <div v-if="p.description" class="text-xs text-slate-500 truncate max-w-xs mt-0.5" :title="p.description">
                   {{ p.description }}
                 </div>
               </td>
@@ -321,7 +278,7 @@
               </td>
 
               <!-- Satuan -->
-              <td class="py-3 px-4 text-slate-600 text-center font-semibold text-[11px] uppercase whitespace-nowrap">
+              <td class="py-3 px-4 text-slate-600 text-center font-semibold text-[13px] uppercase whitespace-nowrap">
                 {{ p.unit }}
               </td>
 
@@ -347,37 +304,43 @@
 
               <!-- Status Barang Badge -->
               <td class="py-3 px-4 text-center whitespace-nowrap">
-                <span
-                  :class="[
-                    'inline-block px-2 py-0.5 rounded text-[11px] font-semibold',
-                    getStatusBadgeClass(p.status)
-                  ]"
-                >
-                  {{ p.status || 'Tersedia' }}
-                </span>
+                <StatusBadge :status="viewingArchived ? 'Diarsipkan' : (p.status || 'Tersedia')" />
               </td>
 
-              <!-- Aksi (Yellow Edit button + Red Delete button matching image) -->
+              <!-- Aksi per barang -->
               <td class="py-3 px-4 text-center whitespace-nowrap">
-                <div class="inline-flex items-center gap-1.5">
-                  <!-- Edit Button (Yellow/Amber Gradient) -->
+                <div v-if="viewingArchived" class="inline-flex items-center gap-1.5">
                   <button
                     type="button"
-                    class="w-7 h-7 inline-flex items-center justify-center bg-linear-to-b from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 active:from-amber-600 active:to-amber-700 text-white rounded-lg transition-all shadow-2xs border border-amber-500/30 cursor-pointer"
+                    class="ui-btn ui-btn-secondary ui-btn-sm"
+                    :disabled="catalogBusy"
+                    title="Pulihkan ke Katalog Aktif"
+                    :aria-label="`Pulihkan barang ${p.name}`"
+                    @click="restoreProduct(p)"
+                  >
+                    <RotateCcw class="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />
+                    <span>Pulihkan</span>
+                  </button>
+                </div>
+                <div v-else class="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    class="ui-icon-btn ui-btn-ghost"
                     title="Edit Data Barang"
+                    :aria-label="`Edit barang ${p.name}`"
                     @click="openEditModal(p)"
                   >
                     <Edit class="w-3.5 h-3.5 stroke-[2.2]" />
                   </button>
 
-                  <!-- Delete Button (Red Gradient) -->
                   <button
                     type="button"
-                    class="w-7 h-7 inline-flex items-center justify-center bg-linear-to-b from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 active:from-red-700 active:to-red-800 text-white rounded-lg transition-all shadow-2xs border border-red-700/30 cursor-pointer"
+                    class="ui-icon-btn ui-btn-danger-ghost"
                     title="Arsipkan Data Barang"
+                    :aria-label="`Arsipkan barang ${p.name}`"
                     @click="confirmDelete(p)"
                   >
-                    <Trash2 class="w-3.5 h-3.5 stroke-[2.2]" />
+                    <Archive class="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </td>
@@ -406,44 +369,42 @@
           Menampilkan <span class="font-semibold text-slate-800">{{ paginationInfo.from }}</span> -
           <span class="font-semibold text-slate-800">{{ paginationInfo.to }}</span> dari
           <span class="font-semibold text-slate-800">{{ totalItems.toLocaleString('id-ID') }}</span> data
-          <span v-if="searchQuery" class="text-slate-400 ml-1">(difilter dari total data)</span>
+          <span v-if="searchQuery" class="text-slate-500 ml-1">(difilter dari total data)</span>
         </div>
 
         <!-- Pagination Controls -->
         <div class="flex items-center flex-wrap gap-2">
-          <div class="flex items-center gap-1">
+          <div class="flex flex-wrap items-center gap-1">
             <!-- First -->
             <button
               type="button"
-              class="px-2.5 py-1 text-slate-700 hover:bg-slate-100 rounded text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              class="ui-btn ui-btn-secondary ui-btn-sm"
               :disabled="currentPage <= 1"
               @click="goToPage(1)"
             >
-              First
+              Awal
             </button>
 
             <!-- Prev -->
             <button
               type="button"
-              class="px-2.5 py-1 text-slate-700 hover:bg-slate-100 rounded text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              class="ui-btn ui-btn-secondary ui-btn-sm"
               :disabled="currentPage <= 1"
               @click="goToPage(currentPage - 1)"
             >
-              Prev
+              Sebelumnya
             </button>
 
             <!-- Page Numbers -->
-            <template v-for="page in visiblePages" :key="page">
-              <span v-if="page === '...'" class="px-2 py-1 text-slate-400">...</span>
+            <template v-for="(page, index) in visiblePages" :key="page === '...' ? `gap-${index}` : page">
+              <span v-if="page === '...'" class="px-2 py-1 text-slate-500">...</span>
               <button
                 v-else
                 type="button"
-                :class="[
-                  'min-w-7 h-7 px-2 flex items-center justify-center rounded text-xs font-semibold transition-colors cursor-pointer',
-                  currentPage === page
-                    ? 'bg-alpharo-600 text-white shadow-xs'
-                    : 'text-slate-700 hover:bg-slate-100'
-                ]"
+                class="ui-tab"
+                :class="{ 'ui-tab-active': currentPage === page }"
+                :aria-current="currentPage === page ? 'page' : undefined"
+                :aria-label="`Halaman ${page}`"
                 @click="goToPage(page)"
               >
                 {{ page }}
@@ -453,29 +414,30 @@
             <!-- Next -->
             <button
               type="button"
-              class="px-2.5 py-1 text-slate-700 hover:bg-slate-100 rounded text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              class="ui-btn ui-btn-secondary ui-btn-sm"
               :disabled="currentPage >= totalPages"
               @click="goToPage(currentPage + 1)"
             >
-              Next
+              Berikutnya
             </button>
 
             <!-- Last -->
             <button
               type="button"
-              class="px-2.5 py-1 text-slate-700 hover:bg-slate-100 rounded text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              class="ui-btn ui-btn-secondary ui-btn-sm"
               :disabled="currentPage >= totalPages"
               @click="goToPage(totalPages)"
             >
-              Last
+              Akhir
             </button>
           </div>
 
           <!-- Per Page Select (e.g. "10 data") -->
           <div class="flex items-center gap-1.5 ml-2 border-l border-slate-200 pl-3">
             <select
+              aria-label="Jumlah barang per halaman"
               v-model.number="perPage"
-              class="px-2 py-1 text-xs border border-slate-300 rounded bg-white text-slate-700 focus:outline-hidden focus:ring-1 focus:ring-[#0284c7] cursor-pointer"
+              class="px-2 py-1 text-[13px] border border-slate-300 rounded-lg bg-white text-slate-700 focus:outline-hidden focus:ring-1 focus:ring-alpharo-600 cursor-pointer"
               @change="handlePerPageChange"
             >
               <option :value="10">10 data</option>
@@ -502,23 +464,24 @@
     >
       <div class="space-y-6">
         <!-- Step Indicator -->
-        <div class="grid grid-cols-4 gap-2 border-b border-slate-200 pb-4">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 border-b border-slate-200 pb-4">
           <!-- Step 1 -->
           <button
             type="button"
-            class="flex items-center gap-2 text-left p-2 rounded-lg transition-colors cursor-pointer"
-            :class="importStep === 1 ? 'bg-sky-50 text-[#0284c7] font-semibold' : importStep > 1 ? 'text-emerald-700 font-semibold' : 'text-slate-400'"
+            class="flex items-center gap-2 text-left py-1.5 px-1 rounded-md transition-colors cursor-pointer"
+            :aria-current="importStep === 1 ? 'step' : undefined"
+            :class="importStep === 1 ? 'text-alpharo-700 font-semibold' : importStep > 1 ? 'text-slate-900 font-semibold' : 'text-slate-500'"
             @click="importStep = 1"
           >
             <div
               class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold shrink-0"
-              :class="importStep === 1 ? 'bg-[#0284c7] text-white' : importStep > 1 ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'"
+              :class="importStep === 1 ? 'bg-white border-2 border-alpharo-600 text-alpharo-700' : importStep > 1 ? 'bg-green-600 text-white' : 'bg-slate-200 text-slate-600'"
             >
               <Check v-if="importStep > 1" class="w-3.5 h-3.5 stroke-[3]" />
               <span v-else>1</span>
             </div>
             <div class="truncate">
-              <div class="text-[11px] leading-tight">Step 1</div>
+              <div class="text-xs leading-tight">Langkah 1</div>
               <div class="text-xs truncate">Download Template</div>
             </div>
           </button>
@@ -526,19 +489,20 @@
           <!-- Step 2 -->
           <button
             type="button"
-            class="flex items-center gap-2 text-left p-2 rounded-lg transition-colors cursor-pointer"
-            :class="importStep === 2 ? 'bg-sky-50 text-[#0284c7] font-semibold' : importStep > 2 ? 'text-emerald-700 font-semibold' : 'text-slate-400'"
+            class="flex items-center gap-2 text-left py-1.5 px-1 rounded-md transition-colors cursor-pointer"
+            :aria-current="importStep === 2 ? 'step' : undefined"
+            :class="importStep === 2 ? 'text-alpharo-700 font-semibold' : importStep > 2 ? 'text-slate-900 font-semibold' : 'text-slate-500'"
             @click="importStep = 2"
           >
             <div
               class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold shrink-0"
-              :class="importStep === 2 ? 'bg-[#0284c7] text-white' : importStep > 2 ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'"
+              :class="importStep === 2 ? 'bg-white border-2 border-alpharo-600 text-alpharo-700' : importStep > 2 ? 'bg-green-600 text-white' : 'bg-slate-200 text-slate-600'"
             >
               <Check v-if="importStep > 2" class="w-3.5 h-3.5 stroke-[3]" />
               <span v-else>2</span>
             </div>
             <div class="truncate">
-              <div class="text-[11px] leading-tight">Step 2</div>
+              <div class="text-xs leading-tight">Langkah 2</div>
               <div class="text-xs truncate">Upload File Excel</div>
             </div>
           </button>
@@ -546,20 +510,21 @@
           <!-- Step 3 -->
           <button
             type="button"
-            class="flex items-center gap-2 text-left p-2 rounded-lg transition-colors cursor-pointer"
-            :class="importStep === 3 ? 'bg-sky-50 text-[#0284c7] font-semibold' : importStep > 3 ? 'text-emerald-700 font-semibold' : 'text-slate-400'"
+            class="flex items-center gap-2 text-left py-1.5 px-1 rounded-md transition-colors cursor-pointer disabled:opacity-50"
+            :aria-current="importStep === 3 ? 'step' : undefined"
+            :class="importStep === 3 ? 'text-alpharo-700 font-semibold' : importStep > 3 ? 'text-slate-900 font-semibold' : 'text-slate-500'"
             :disabled="parsedExcelData.length === 0"
             @click="parsedExcelData.length > 0 && (importStep = 3)"
           >
             <div
               class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold shrink-0"
-              :class="importStep === 3 ? 'bg-[#0284c7] text-white' : importStep > 3 ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'"
+              :class="importStep === 3 ? 'bg-white border-2 border-alpharo-600 text-alpharo-700' : importStep > 3 ? 'bg-green-600 text-white' : 'bg-slate-200 text-slate-600'"
             >
               <Check v-if="importStep > 3" class="w-3.5 h-3.5 stroke-[3]" />
               <span v-else>3</span>
             </div>
             <div class="truncate">
-              <div class="text-[11px] leading-tight">Step 3</div>
+              <div class="text-xs leading-tight">Langkah 3</div>
               <div class="text-xs truncate">Preview Data</div>
             </div>
           </button>
@@ -567,19 +532,20 @@
           <!-- Step 4 -->
           <button
             type="button"
-            class="flex items-center gap-2 text-left p-2 rounded-lg transition-colors cursor-pointer"
-            :class="importStep === 4 ? 'bg-sky-50 text-[#0284c7] font-semibold' : 'text-slate-400'"
+            class="flex items-center gap-2 text-left py-1.5 px-1 rounded-md transition-colors cursor-pointer disabled:opacity-50"
+            :aria-current="importStep === 4 ? 'step' : undefined"
+            :class="importStep === 4 ? 'text-alpharo-700 font-semibold' : 'text-slate-500'"
             :disabled="parsedExcelData.length === 0"
-            @click="parsedExcelData.length > 0 && (importStep = 4)"
+            @click="runValidationAndProceed"
           >
             <div
               class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold shrink-0"
-              :class="importStep === 4 ? 'bg-[#0284c7] text-white' : 'bg-slate-200 text-slate-600'"
+              :class="importStep === 4 ? 'bg-white border-2 border-alpharo-600 text-alpharo-700' : 'bg-slate-200 text-slate-600'"
             >
               <span>4</span>
             </div>
             <div class="truncate">
-              <div class="text-[11px] leading-tight">Step 4</div>
+              <div class="text-xs leading-tight">Langkah 4</div>
               <div class="text-xs truncate">Validasi & Simpan</div>
             </div>
           </button>
@@ -587,44 +553,39 @@
 
         <!-- =================== STEP 1: DOWNLOAD TEMPLATE =================== -->
         <div v-if="importStep === 1" class="space-y-4">
-          <div class="bg-sky-50/80 border border-sky-200 rounded-xl p-4 text-sky-900 text-xs">
-            <h4 class="font-semibold flex items-center gap-2 text-sm text-[#0369a1] mb-1">
-              <FileDown class="w-4 h-4" />
+          <div class="pb-4 border-b border-slate-200 text-xs">
+            <h3 class="font-semibold flex items-center gap-2 text-sm text-slate-900 mb-1">
+              <FileDown class="w-4 h-4 text-alpharo-600" />
               Format Template Resmi Import Data Barang
-            </h4>
+            </h3>
             <p class="text-slate-600 leading-relaxed">
               Gunakan file template Excel yang telah disesuaikan agar proses parsing dan validasi data barang berjalan otomatis. Anda dapat mendownload template resmi berisi contoh data atau template kosong.
             </p>
           </div>
 
-          <!-- Download Action Card -->
-          <div class="max-w-xl mx-auto">
-            <!-- Template Resmi / Berisi Contoh -->
-            <div class="ui-panel p-5 border border-slate-200 rounded-xl bg-white shadow-2xs hover:border-[#0284c7] transition-all flex flex-col justify-between">
+          <!-- Download Action -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-1">
+            <div class="flex items-start gap-3">
+              <FileSpreadsheet class="w-5 h-5 text-green-600 shrink-0 mt-0.5" aria-hidden="true" />
               <div>
-                <div class="flex items-center justify-between mb-3">
-                  <span class="inline-flex p-2.5 bg-emerald-50 text-emerald-700 rounded-xl">
-                    <FileSpreadsheet class="w-6 h-6" />
-                  </span>
-                  <span class="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full">Template Resmi</span>
+                <div class="flex items-center flex-wrap gap-2">
+                  <h3 class="font-semibold text-slate-900 text-sm">File Template Excel Data Barang</h3>
+                  <span class="text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md">Template Resmi</span>
                 </div>
-                <h5 class="font-semibold text-slate-900 text-base">File Template Excel Data Barang</h5>
-                <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                <p class="text-[13px] text-slate-500 mt-1 leading-relaxed">
                   Download file template resmi yang berisi format susunan kolom data barang yang kompatibel dengan sistem.
                 </p>
               </div>
-
-              <div class="mt-5 pt-4 border-t border-slate-100">
-                <button
-                  type="button"
-                  class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-                  @click="downloadOfficialTemplate"
-                >
-                  <Download class="w-4 h-4 stroke-[2.5]" />
-                  <span>Download Template Excel (.xlsx)</span>
-                </button>
-              </div>
             </div>
+
+            <button
+              type="button"
+              class="ui-btn ui-btn-tonal shrink-0"
+              @click="downloadOfficialTemplate"
+            >
+              <Download class="w-4 h-4 stroke-[2.5]" />
+              <span>Download Template Excel (.xlsx)</span>
+            </button>
           </div>
         </div>
 
@@ -632,100 +593,97 @@
         <div v-if="importStep === 2" class="space-y-4">
           <!-- Drag & Drop Area -->
           <div
-            class="border-2 border-dashed rounded-xl p-8 text-center transition-all cursor-pointer"
-            :class="isDragging ? 'border-[#0284c7] bg-sky-50/50' : 'border-slate-300 hover:border-slate-400 bg-slate-50/50'"
+            class="relative border-2 border-dashed rounded-xl p-8 text-center focus-within:ring-2 focus-within:ring-alpharo-600"
+            :class="isDragging ? 'border-alpharo-600 bg-alpharo-50/40' : 'border-slate-300 hover:border-slate-400 bg-slate-50/40'"
             @dragover.prevent="isDragging = true"
             @dragleave.prevent="isDragging = false"
             @drop.prevent="handleFileDrop"
-            @click="triggerFileInput"
           >
             <input
-              ref="fileInputRef"
+              aria-label="Pilih file Excel data barang"
               type="file"
               accept=".xlsx,.xls,.csv"
-              class="hidden"
+              class="absolute inset-0 size-full cursor-pointer opacity-0"
               @change="handleFileSelect"
             />
 
-            <div class="flex flex-col items-center justify-center gap-3">
-              <div class="w-14 h-14 rounded-full bg-sky-100 text-[#0284c7] flex items-center justify-center">
-                <UploadCloud class="w-7 h-7 stroke-[2]" />
-              </div>
+            <div class="flex flex-col items-center justify-center gap-2.5">
+              <UploadCloud class="w-8 h-8 text-alpharo-600 stroke-[2]" />
               <div>
                 <p class="text-sm font-semibold text-slate-800">Tarik & Lepas File Excel Anda Di Sini</p>
-                <p class="text-xs text-slate-500 mt-1">atau klik untuk memilih file dari komputer (.xlsx, .xls, .csv)</p>
+                <p class="text-[13px] text-slate-500 mt-1">atau klik untuk memilih file dari komputer (.xlsx, .xls, .csv)</p>
               </div>
-              <div class="text-[11px] text-slate-400 font-mono">
+              <div class="text-xs text-slate-500 font-mono">
                 Mendukung file template RKAS & standar data barang (hingga puluhan ribu baris)
               </div>
             </div>
           </div>
 
           <!-- Quick Test Option: Load RKAS directly from server -->
-          <div class="p-4 border border-emerald-200 bg-emerald-50/70 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+          <div class="pt-4 border-t border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
             <div>
-              <span class="font-semibold text-emerald-900 block">Ingin langsung menguji dengan data lengkap?</span>
-              <span class="text-emerald-700">Muat otomatis 2.196 data barang dari file template <code>data_barang_template (2).xlsx</code> tanpa perlu upload manual.</span>
+              <span class="font-semibold text-slate-900 block">Ingin langsung menguji dengan data lengkap?</span>
+              <span class="text-slate-600">Muat otomatis data barang dari katalog RKAS resmi tanpa perlu upload manual.</span>
             </div>
             <button
               type="button"
-              class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-xs shadow-xs cursor-pointer whitespace-nowrap"
+              class="ui-btn ui-btn-secondary shrink-0"
               @click="loadSampleRkasData"
             >
-              Gunakan File RKAS (2.196 Data)
+              Gunakan File RKAS Resmi
             </button>
           </div>
 
           <!-- File Uploaded Info -->
-          <div v-if="uploadedFileName" class="p-3 bg-slate-100 rounded-lg flex items-center justify-between text-xs font-mono">
+          <div v-if="uploadedFileName" class="pt-3 border-t border-slate-200 flex items-center justify-between text-xs font-mono">
             <div class="flex items-center gap-2 text-slate-800 truncate">
-              <FileSpreadsheet class="w-4 h-4 text-emerald-600" />
+              <FileSpreadsheet class="w-4 h-4 text-green-600" />
               <span class="font-semibold truncate">{{ uploadedFileName }}</span>
               <span class="text-slate-500">({{ uploadedFileSize }})</span>
             </div>
-            <span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded font-semibold text-[11px]">Terbaca</span>
+            <span class="px-2.5 py-0.5 bg-white text-green-700 border border-slate-200 rounded-md font-semibold text-xs">Terbaca</span>
           </div>
         </div>
 
         <!-- =================== STEP 3: PREVIEW DATA =================== -->
         <div v-if="importStep === 3" class="space-y-4">
-          <!-- Summary Cards -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div class="p-3 bg-slate-50 border border-slate-200 rounded-lg">
-              <div class="text-[11px] text-slate-500 uppercase font-semibold">Total Baris</div>
+          <!-- Summary Strip -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 border-y border-slate-200 py-3">
+            <div class="py-1.5 sm:py-0 sm:px-3 first:pl-0">
+              <div class="text-xs text-slate-500 uppercase font-semibold">Total Baris</div>
               <div class="text-lg font-semibold font-mono text-slate-900">{{ parsedExcelData.length.toLocaleString('id-ID') }}</div>
             </div>
-            <div class="p-3 bg-emerald-50 border border-emerald-200 rounded-lg">
-              <div class="text-[11px] text-emerald-700 uppercase font-semibold">Kategori Ditemukan</div>
-              <div class="text-lg font-semibold font-mono text-emerald-800">{{ detectedCategoriesCount }}</div>
+            <div class="py-1.5 sm:py-0 sm:px-3">
+              <div class="text-xs text-slate-500 uppercase font-semibold">Kategori Ditemukan</div>
+              <div class="text-lg font-semibold font-mono text-slate-900">{{ detectedCategoriesCount }}</div>
             </div>
-            <div class="p-3 bg-sky-50 border border-sky-200 rounded-lg">
-              <div class="text-[11px] text-sky-700 uppercase font-semibold">Satuan Ditemukan</div>
-              <div class="text-lg font-semibold font-mono text-sky-800">{{ detectedUnitsCount }}</div>
+            <div class="py-1.5 sm:py-0 sm:px-3">
+              <div class="text-xs text-slate-500 uppercase font-semibold">Satuan Ditemukan</div>
+              <div class="text-lg font-semibold font-mono text-slate-900">{{ detectedUnitsCount }}</div>
             </div>
-            <div class="p-3 bg-amber-50 border border-amber-200 rounded-lg">
-              <div class="text-[11px] text-amber-700 uppercase font-semibold">Duplikat ID Terdeteksi</div>
-              <div class="text-lg font-semibold font-mono text-amber-800">{{ detectedDuplicatesCount }}</div>
+            <div class="py-1.5 sm:py-0 sm:px-3 last:pr-0">
+              <div class="text-xs text-slate-500 uppercase font-semibold">Duplikat ID Terdeteksi</div>
+              <div class="text-lg font-semibold font-mono" :class="detectedDuplicatesCount > 0 ? 'text-amber-700' : 'text-slate-900'">{{ detectedDuplicatesCount }}</div>
             </div>
           </div>
 
           <!-- Duplicate Resolution Options -->
-          <div class="ui-panel bg-white border border-slate-200 rounded-xl p-3.5 text-xs flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div class="pb-3.5 border-b border-slate-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <span class="font-semibold text-slate-800 block">Kebijakan Jika ID Barang Sudah Ada:</span>
-              <span class="text-slate-500 text-[11px]">Tentukan tindakan bila SKU di Excel telah terdaftar pada database.</span>
+              <span class="text-slate-500 text-xs">Tentukan tindakan bila SKU di Excel telah terdaftar pada database.</span>
             </div>
-            <div class="flex items-center gap-3">
-              <label for="warehouse-product-4" class="inline-flex items-center gap-1.5 cursor-pointer">
-                <input v-model="duplicateMode" type="radio" value="update" class="text-[#0284c7]" />
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input v-model="duplicateMode" name="warehouse-import-duplicates" type="radio" value="update" class="text-alpharo-600" />
                 <span>Perbarui Data (Update)</span>
               </label>
               <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                <input v-model="duplicateMode" type="radio" value="skip" class="text-[#0284c7]" />
+                <input v-model="duplicateMode" name="warehouse-import-duplicates" type="radio" value="skip" class="text-alpharo-600" />
                 <span>Lewati (Skip)</span>
               </label>
               <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                <input v-model="duplicateMode" type="radio" value="auto_id" class="text-[#0284c7]" />
+                <input v-model="duplicateMode" name="warehouse-import-duplicates" type="radio" value="auto_id" class="text-alpharo-600" />
                 <span>ID Baru Otomatis</span>
               </label>
             </div>
@@ -738,19 +696,20 @@
                 Tampilan Data Excel ({{ filteredPreviewRows.length }} baris ditemukan):
               </span>
               <div class="relative w-56">
-                <Search class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                <Search class="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2" />
                 <input
+                  aria-label="Cari baris pratinjau"
                   v-model="previewSearch"
                   type="text"
                   placeholder="Cari ID, nama, kategori..."
-                  class="w-full pl-8 pr-2.5 py-1 text-xs border border-slate-300 rounded-md bg-white"
+                  class="w-full pl-8 pr-2.5 py-1 text-[13px] border border-slate-300 rounded-md bg-white"
                 />
               </div>
             </div>
 
-            <div class="border border-slate-200 rounded-lg overflow-x-auto max-h-72">
+            <div class="border-y border-slate-200 overflow-x-auto max-h-72">
               <table class="ui-table-wide ui-table w-full text-left text-xs border-collapse">
-                <thead class="bg-slate-50 sticky top-0 border-b border-slate-200 text-slate-700 font-semibold text-[11px]">
+                <thead class="bg-slate-50 sticky top-0 border-b border-slate-200 text-slate-700 font-semibold text-xs">
                   <tr>
                     <th class="py-2 px-3">#</th>
                     <th class="py-2 px-3">ID Barang</th>
@@ -764,14 +723,14 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                   <tr v-for="(row, idx) in filteredPreviewRows.slice(0, 15)" :key="idx" class="hover:bg-slate-50">
-                    <td class="py-2 px-3 text-slate-400 font-mono text-[11px]">{{ idx + 1 }}</td>
-                    <td class="py-2 px-3 font-mono font-semibold text-[#0284c7]">{{ row.sku }}</td>
+                    <td class="py-2 px-3 text-slate-500 font-mono text-[13px]">{{ idx + 1 }}</td>
+                    <td class="py-2 px-3 font-mono font-semibold text-slate-900">{{ row.sku }}</td>
                     <td class="py-2 px-3 font-medium text-slate-800">{{ row.name }}</td>
                     <td class="py-2 px-3 text-slate-600">{{ row.category }}</td>
                     <td class="py-2 px-3 text-slate-600 uppercase">{{ row.unit }}</td>
                     <td class="py-2 px-3 text-right font-mono">{{ row.stock }}</td>
                     <td class="py-2 px-3 text-right font-mono">Rp {{ (row.sell_price || row.price || 0).toLocaleString('id-ID') }}</td>
-                    <td class="py-2 px-3 text-center"><span class="px-1.5 py-0.5 rounded text-[11px] bg-slate-100 text-slate-700">{{ row.status || 'Tersedia' }}</span></td>
+                    <td class="py-2 px-3 text-center"><span class="px-1.5 py-0.5 rounded-md border border-slate-200 bg-white text-xs text-slate-700">{{ row.status || 'Tersedia' }}</span></td>
                   </tr>
                 </tbody>
               </table>
@@ -781,31 +740,31 @@
 
         <!-- =================== STEP 4: VALIDASI & SIMPAN =================== -->
         <div v-if="importStep === 4" class="space-y-4">
-          <!-- Validation Summary Badges -->
-          <div class="grid grid-cols-3 gap-3">
-            <div class="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-900">
-              <div class="flex items-center gap-2 font-semibold text-xs text-emerald-800 mb-1">
-                <CheckCircle2 class="w-4 h-4 text-emerald-600" />
+          <!-- Validation Summary Strip -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 border-y border-slate-200 py-3">
+            <div class="py-1.5 sm:py-0 sm:px-3 first:pl-0">
+              <div class="flex items-center gap-2 font-semibold text-xs text-slate-700 mb-1">
+                <CheckCircle2 class="w-4 h-4 text-green-600" />
                 <span>Data Valid & Siap Impor</span>
               </div>
-              <div class="text-xl font-semibold font-mono text-emerald-700">{{ validationStats.validCount.toLocaleString('id-ID') }} baris</div>
+              <div class="text-xl font-semibold font-mono text-green-700">{{ validationStats.validCount.toLocaleString('id-ID') }} baris</div>
             </div>
 
-            <div class="p-3.5 rounded-xl border border-amber-200 bg-amber-50 text-amber-900">
-              <div class="flex items-center gap-2 font-semibold text-xs text-amber-800 mb-1">
+            <div class="py-1.5 sm:py-0 sm:px-3">
+              <div class="flex items-center gap-2 font-semibold text-xs text-slate-700 mb-1">
                 <AlertTriangle class="w-4 h-4 text-amber-600" />
                 <span>Peringatan / Duplikat SKU</span>
               </div>
               <div class="text-xl font-semibold font-mono text-amber-700">{{ validationStats.duplicateCount.toLocaleString('id-ID') }} baris</div>
-              <div class="text-[11px] text-amber-700 mt-0.5">Aksi: {{ duplicateMode === 'update' ? 'Diperbarui' : duplicateMode === 'skip' ? 'Dilewati' : 'Dibuat SKU baru' }}</div>
+              <div class="text-xs text-slate-500 mt-0.5">Aksi: {{ duplicateMode === 'update' ? 'Diperbarui' : duplicateMode === 'skip' ? 'Dilewati' : 'Dibuat SKU baru' }}</div>
             </div>
 
-            <div class="p-3.5 rounded-xl border border-red-200 bg-red-50 text-red-900">
-              <div class="flex items-center gap-2 font-semibold text-xs text-red-800 mb-1">
-                <AlertCircle class="w-4 h-4 text-red-600" />
+            <div class="py-1.5 sm:py-0 sm:px-3 last:pr-0">
+              <div class="flex items-center gap-2 font-semibold text-xs text-slate-700 mb-1">
+                <AlertCircle class="w-4 h-4 text-rose-600" />
                 <span>Data Tidak Valid (Error)</span>
               </div>
-              <div class="text-xl font-semibold font-mono text-red-700">{{ validationStats.errorCount.toLocaleString('id-ID') }} baris</div>
+              <div class="text-xl font-semibold font-mono text-rose-700">{{ validationStats.errorCount.toLocaleString('id-ID') }} baris</div>
             </div>
           </div>
 
@@ -813,28 +772,31 @@
           <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
             <!-- Search Bar in Validation -->
             <div class="relative w-full sm:w-64">
-              <Search class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+              <Search class="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2" />
               <input
+                aria-label="Cari hasil validasi"
                 v-model="validationSearch"
                 type="text"
                 placeholder="Cari data validasi..."
-                class="w-full pl-8 pr-2.5 py-1 text-xs border border-slate-300 rounded-md bg-white"
+                class="w-full pl-8 pr-2.5 py-1 text-[13px] border border-slate-300 rounded-md bg-white"
               />
             </div>
 
             <div class="flex items-center gap-1.5">
               <button
                 type="button"
-                class="px-2.5 py-1 rounded text-xs font-semibold cursor-pointer"
-                :class="validationFilter === 'all' ? 'bg-alpharo-600 text-white shadow-2xs' : 'text-slate-600 hover:bg-slate-100 border border-slate-200'"
+                class="ui-tab"
+                :aria-pressed="validationFilter === 'all'"
+                :class="{ 'ui-tab-active': validationFilter === 'all' }"
                 @click="validationFilter = 'all'"
               >
                 Semua ({{ validatedRows.length }})
               </button>
               <button
                 type="button"
-                class="px-2.5 py-1 rounded text-xs font-semibold cursor-pointer"
-                :class="validationFilter === 'valid' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-600 hover:bg-slate-100 border border-slate-200'"
+                class="ui-tab"
+                :aria-pressed="validationFilter === 'valid'"
+                :class="{ 'ui-tab-active': validationFilter === 'valid' }"
                 @click="validationFilter = 'valid'"
               >
                 Valid ({{ validationStats.validCount }})
@@ -842,8 +804,9 @@
               <button
                 v-if="validationStats.errorCount > 0"
                 type="button"
-                class="px-2.5 py-1 rounded text-xs font-semibold cursor-pointer"
-                :class="validationFilter === 'error' ? 'bg-red-600 text-white shadow-2xs' : 'text-slate-600 hover:bg-slate-100 border border-slate-200'"
+                class="ui-tab"
+                :aria-pressed="validationFilter === 'error'"
+                :class="{ 'ui-tab-active': validationFilter === 'error' }"
                 @click="validationFilter = 'error'"
               >
                 Error ({{ validationStats.errorCount }})
@@ -852,41 +815,41 @@
           </div>
 
           <!-- Validation Log List -->
-          <div class="border border-slate-200 rounded-xl overflow-hidden text-xs">
+          <div class="border-y border-slate-200 text-xs">
             <div class="max-h-64 overflow-y-auto divide-y divide-slate-100">
               <div
                 v-for="(row, idx) in filteredValidatedRows.slice(0, 50)"
                 :key="idx"
-                class="px-4 py-2 flex items-center justify-between hover:bg-slate-50"
+                class="px-3 py-2 flex items-center justify-between hover:bg-slate-50"
               >
                 <div class="flex items-center gap-3">
                   <span
                     :class="[
                       'w-2 h-2 rounded-full',
-                      row.validationStatus === 'valid' ? 'bg-emerald-500' : row.validationStatus === 'warning' ? 'bg-amber-500' : 'bg-red-500'
+                      row.validationStatus === 'valid' ? 'bg-green-600' : row.validationStatus === 'warning' ? 'bg-amber-500' : 'bg-rose-500'
                     ]"
                   ></span>
-                  <span class="font-mono font-semibold text-[#0284c7] text-[11px]">{{ row.sku }}</span>
+                  <span class="font-mono font-semibold text-slate-900 text-xs">{{ row.sku }}</span>
                   <span class="text-slate-800 font-medium">{{ row.name }}</span>
-                  <span class="text-[11px] text-slate-400">({{ row.category }} • {{ row.unit }})</span>
+                  <span class="text-xs text-slate-500">({{ row.category }} • {{ row.unit }})</span>
                 </div>
 
                 <div class="flex items-center gap-2">
                   <span
                     v-if="row.validationStatus === 'valid'"
-                    class="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-100 text-emerald-800"
+                    class="px-2 py-0.5 rounded-md text-xs font-semibold bg-white text-green-700 border border-slate-200"
                   >
                     Siap Disimpan
                   </span>
                   <span
                     v-else-if="row.validationStatus === 'warning'"
-                    class="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-800"
+                    class="px-2 py-0.5 rounded-md text-xs font-semibold bg-white text-amber-700 border border-slate-200"
                   >
                     {{ row.validationMessage }}
                   </span>
                   <span
                     v-else
-                    class="px-2 py-0.5 rounded text-[11px] font-semibold bg-red-100 text-red-800"
+                    class="px-2 py-0.5 rounded-md text-xs font-semibold bg-white text-rose-700 border border-slate-200"
                   >
                     {{ row.validationMessage }}
                   </span>
@@ -896,13 +859,10 @@
           </div>
 
           <!-- Progress bar when saving -->
-          <div v-if="isSavingImport" class="p-4 bg-sky-50 border border-sky-200 rounded-xl text-center space-y-2">
-            <div class="flex items-center justify-center gap-2 text-xs font-semibold text-[#0284c7]">
-              <RefreshCw class="w-4 h-4 animate-spin" />
+          <div v-if="isSavingImport" role="status" class="pt-3 border-t border-slate-200 text-center">
+            <div class="flex items-center justify-center gap-2 text-xs font-semibold text-alpharo-700">
+              <RefreshCw class="w-4 h-4 motion-safe:animate-spin" />
               <span>Menyimpan {{ validatedRows.length }} data barang ke sistem database...</span>
-            </div>
-            <div class="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
-              <div class="bg-[#0284c7] h-2 rounded-full transition-all duration-300 animate-pulse w-full"></div>
             </div>
           </div>
         </div>
@@ -910,21 +870,21 @@
 
       <!-- Modal Footer -->
       <template #footer>
-        <div class="flex items-center justify-between w-full">
+        <div class="flex flex-wrap items-center justify-between gap-2 w-full">
           <button
             type="button"
-            class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg text-xs font-semibold cursor-pointer"
+            class="ui-btn ui-btn-secondary"
             @click="importModalOpen = false"
           >
             Batal
           </button>
 
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <!-- Back Button -->
             <button
               v-if="importStep > 1"
               type="button"
-              class="px-3.5 py-2 border border-slate-300 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold cursor-pointer"
+              class="ui-btn ui-btn-secondary"
               @click="importStep--"
             >
               Kembali
@@ -934,7 +894,7 @@
             <button
               v-if="importStep === 1"
               type="button"
-              class="px-4 py-2 bg-alpharo-600 hover:bg-alpharo-700 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer"
+              class="ui-btn ui-btn-primary"
               @click="importStep = 2"
             >
               Lanjut ke Upload File
@@ -944,7 +904,7 @@
             <button
               v-if="importStep === 2"
               type="button"
-              class="px-4 py-2 bg-alpharo-600 hover:bg-alpharo-700 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              class="ui-btn ui-btn-primary"
               :disabled="parsedExcelData.length === 0"
               @click="importStep = 3"
             >
@@ -955,7 +915,7 @@
             <button
               v-if="importStep === 3"
               type="button"
-              class="px-4 py-2 bg-alpharo-600 hover:bg-alpharo-700 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer"
+              class="ui-btn ui-btn-primary"
               @click="runValidationAndProceed"
             >
               Lanjut ke Validasi & Simpan
@@ -965,7 +925,7 @@
             <button
               v-if="importStep === 4"
               type="button"
-              class="px-5 py-2 bg-alpharo-600 hover:bg-alpharo-700 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-2 disabled:opacity-50"
+              class="ui-btn ui-btn-primary"
               :disabled="isSavingImport || validationStats.validCount === 0"
               @click="saveImportedData"
             >
@@ -990,17 +950,19 @@
         <!-- Search Category Bar -->
         <div class="flex items-center gap-2">
           <div class="relative flex-1">
-            <Search class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <Search class="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
             <input
+              aria-label="Cari kategori"
               v-model="searchCategoryQuery"
               type="text"
               placeholder="Cari nama kategori..."
-              class="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#0284c7]"
+              class="w-full min-h-11 pl-9 pr-12 py-1.5 text-[13px] rounded-lg border border-slate-300 bg-white placeholder:text-slate-500 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600"
             />
             <button
               v-if="searchCategoryQuery"
               type="button"
-              class="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+              class="ui-icon-btn ui-btn-ghost absolute right-0 top-1/2 -translate-y-1/2"
+              aria-label="Hapus pencarian kategori"
               @click="searchCategoryQuery = ''"
             >
               <X class="w-3.5 h-3.5" />
@@ -1009,19 +971,20 @@
         </div>
 
         <!-- Add Category Form -->
-        <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
-          <h4 class="text-xs font-semibold text-slate-800 uppercase mb-2">Tambah Kategori Baru</h4>
+        <div class="pt-3 border-t border-slate-200">
+          <h3 class="text-xs font-semibold text-slate-800 mb-2">Tambah Kategori Baru</h3>
           <form class="flex items-center gap-2" @submit.prevent="createCategory">
             <input
+              aria-label="Nama kategori baru"
               v-model="newCategoryName"
               type="text"
               required
               placeholder="Nama kategori baru (misal: Bahan Kimia & Lab)"
-              class="flex-1 px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white"
+              class="min-w-0 flex-1 px-3 py-1.5 text-[13px] rounded-lg border border-slate-300 bg-white"
             />
             <button
               type="submit"
-              class="px-3.5 py-1.5 bg-alpharo-600 hover:bg-alpharo-700 text-white font-semibold rounded-lg text-xs cursor-pointer"
+              class="ui-btn ui-btn-primary"
             >
               + Simpan Kategori
             </button>
@@ -1029,14 +992,14 @@
         </div>
 
         <!-- Category List Table -->
-        <div class="border border-slate-200 rounded-xl overflow-hidden">
+        <div class="border-y border-slate-200 overflow-x-auto">
           <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs font-semibold text-slate-700">
             <span>Daftar Kategori:</span>
             <span class="text-slate-500 font-normal">Menampilkan {{ filteredCategoriesWithCounts.length }} dari {{ categoriesList.length }} kategori</span>
           </div>
 
           <table class="ui-table w-full text-left text-xs border-collapse">
-            <thead class="bg-slate-50/70 border-b border-slate-200 text-slate-700 font-semibold text-[11px]">
+            <thead class="bg-slate-50/70 border-b border-slate-200 text-slate-700 font-semibold text-xs">
               <tr>
                 <th class="py-2.5 px-3">#</th>
                 <th class="py-2.5 px-3">Nama Kategori</th>
@@ -1046,30 +1009,31 @@
             </thead>
             <tbody class="divide-y divide-slate-100 max-h-60 overflow-y-auto">
               <tr v-if="filteredCategoriesWithCounts.length === 0">
-                <td colspan="4" class="py-6 text-center text-slate-400"><div class="ui-empty-state">
+                <td colspan="4" class="py-6 text-center text-slate-500"><div class="ui-empty-state">
                   Tidak ada kategori yang cocok dengan "{{ searchCategoryQuery }}".
                 </div></td>
               </tr>
               <tr v-for="(cat, index) in filteredCategoriesWithCounts" :key="cat.name" class="hover:bg-slate-50">
-                <td class="py-2.5 px-3 text-slate-400 font-mono text-[11px]">{{ index + 1 }}</td>
+                <td class="py-2.5 px-3 text-slate-500 font-mono text-[13px]">{{ index + 1 }}</td>
                 <td class="py-2.5 px-3 font-semibold text-slate-800">
                   <input
                     v-if="editingCatName === cat.name"
+                    aria-label="Nama kategori"
                     v-model="editCatInput"
-                    class="px-2 py-0.5 border rounded text-xs w-full"
+                    class="px-2 py-0.5 border rounded-lg text-[13px] w-full"
                     @keyup.enter="saveEditCategory(cat.name)"
                   />
                   <span v-else>{{ cat.name }}</span>
                 </td>
                 <td class="py-2.5 px-3 text-center">
-                  <span class="px-2 py-0.5 bg-slate-100 rounded text-slate-700 font-mono font-semibold">{{ cat.count }}</span>
+                  <span class="px-2 py-0.5 bg-slate-100 rounded-lg text-slate-700 font-mono font-semibold">{{ cat.count }}</span>
                 </td>
                 <td class="py-2.5 px-3 text-right">
                   <div class="inline-flex items-center gap-1.5">
                     <button
                       v-if="editingCatName === cat.name"
                       type="button"
-                      class="px-2 py-0.5 bg-alpharo-600 text-white rounded text-[11px] font-semibold cursor-pointer"
+                      class="ui-btn ui-btn-tonal ui-btn-sm"
                       @click="saveEditCategory(cat.name)"
                     >
                       Simpan
@@ -1077,16 +1041,18 @@
                     <button
                       v-else
                       type="button"
-                      class="p-1 text-slate-600 hover:bg-slate-200 rounded cursor-pointer"
+                      class="ui-icon-btn ui-btn-ghost"
                       title="Edit Nama Kategori"
+                      :aria-label="`Edit kategori ${cat.name}`"
                       @click="startEditCategory(cat.name)"
                     >
                       <Edit class="w-3.5 h-3.5" />
                     </button>
                     <button
                       type="button"
-                      class="p-1 text-red-500 hover:bg-red-50 rounded cursor-pointer"
+                      class="ui-icon-btn ui-btn-danger-ghost"
                       title="Hapus Kategori"
+                      :aria-label="`Hapus kategori ${cat.name}`"
                       @click="deleteCategory(cat.name, cat.count)"
                     >
                       <Trash2 class="w-3.5 h-3.5" />
@@ -1102,7 +1068,7 @@
       <template #footer>
         <button
           type="button"
-          class="px-4 py-2 bg-slate-200 text-slate-700 font-semibold rounded-lg text-xs hover:bg-slate-300 cursor-pointer"
+          class="ui-btn ui-btn-secondary"
           @click="categoryModalOpen = false"
         >
           Tutup
@@ -1123,17 +1089,19 @@
         <!-- Search Unit Bar -->
         <div class="flex items-center gap-2">
           <div class="relative flex-1">
-            <Search class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <Search class="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
             <input
+              aria-label="Cari satuan"
               v-model="searchUnitQuery"
               type="text"
               placeholder="Cari nama satuan..."
-              class="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#0284c7] uppercase"
+              class="w-full min-h-11 pl-9 pr-12 py-1.5 text-[13px] rounded-lg border border-slate-300 bg-white placeholder:text-slate-500 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600 uppercase"
             />
             <button
               v-if="searchUnitQuery"
               type="button"
-              class="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+              class="ui-icon-btn ui-btn-ghost absolute right-0 top-1/2 -translate-y-1/2"
+              aria-label="Hapus pencarian satuan"
               @click="searchUnitQuery = ''"
             >
               <X class="w-3.5 h-3.5" />
@@ -1142,19 +1110,20 @@
         </div>
 
         <!-- Add Unit Form -->
-        <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
-          <h4 class="text-xs font-semibold text-slate-800 uppercase mb-2">Tambah Satuan Baru</h4>
+        <div class="pt-3 border-t border-slate-200">
+          <h3 class="text-xs font-semibold text-slate-800 mb-2">Tambah Satuan Baru</h3>
           <form class="flex items-center gap-2" @submit.prevent="createUnit">
             <input
+              aria-label="Nama satuan baru"
               v-model="newUnitName"
               type="text"
               required
               placeholder="Contoh: LITER, PACK, ROLL, TUBE"
-              class="flex-1 px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white uppercase"
+              class="min-w-0 flex-1 px-3 py-1.5 text-[13px] rounded-lg border border-slate-300 bg-white uppercase"
             />
             <button
               type="submit"
-              class="px-3.5 py-1.5 bg-alpharo-600 hover:bg-alpharo-700 text-white font-semibold rounded-lg text-xs cursor-pointer"
+              class="ui-btn ui-btn-primary"
             >
               + Simpan Satuan
             </button>
@@ -1162,14 +1131,14 @@
         </div>
 
         <!-- Unit List Table -->
-        <div class="border border-slate-200 rounded-xl overflow-hidden">
+        <div class="border-y border-slate-200 overflow-x-auto">
           <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs font-semibold text-slate-700">
             <span>Daftar Satuan:</span>
             <span class="text-slate-500 font-normal">Menampilkan {{ filteredUnitsWithCounts.length }} dari {{ unitsList.length }} satuan</span>
           </div>
 
           <table class="ui-table w-full text-left text-xs border-collapse">
-            <thead class="bg-slate-50/70 border-b border-slate-200 text-slate-700 font-semibold text-[11px]">
+            <thead class="bg-slate-50/70 border-b border-slate-200 text-slate-700 font-semibold text-xs">
               <tr>
                 <th class="py-2.5 px-3">#</th>
                 <th class="py-2.5 px-3">Nama Satuan</th>
@@ -1179,30 +1148,31 @@
             </thead>
             <tbody class="divide-y divide-slate-100 max-h-60 overflow-y-auto">
               <tr v-if="filteredUnitsWithCounts.length === 0">
-                <td colspan="4" class="py-6 text-center text-slate-400"><div class="ui-empty-state">
+                <td colspan="4" class="py-6 text-center text-slate-500"><div class="ui-empty-state">
                   Tidak ada satuan yang cocok dengan "{{ searchUnitQuery }}".
                 </div></td>
               </tr>
               <tr v-for="(u, index) in filteredUnitsWithCounts" :key="u.name" class="hover:bg-slate-50">
-                <td class="py-2.5 px-3 text-slate-400 font-mono text-[11px]">{{ index + 1 }}</td>
+                <td class="py-2.5 px-3 text-slate-500 font-mono text-[13px]">{{ index + 1 }}</td>
                 <td class="py-2.5 px-3 font-semibold text-slate-800 uppercase">
                   <input
                     v-if="editingUnitName === u.name"
+                    aria-label="Nama satuan"
                     v-model="editUnitInput"
-                    class="px-2 py-0.5 border rounded text-xs w-full uppercase"
+                    class="px-2 py-0.5 border rounded-lg text-[13px] w-full uppercase"
                     @keyup.enter="saveEditUnit(u.name)"
                   />
                   <span v-else>{{ u.name }}</span>
                 </td>
                 <td class="py-2.5 px-3 text-center">
-                  <span class="px-2 py-0.5 bg-slate-100 rounded text-slate-700 font-mono font-semibold">{{ u.count }}</span>
+                  <span class="px-2 py-0.5 bg-slate-100 rounded-lg text-slate-700 font-mono font-semibold">{{ u.count }}</span>
                 </td>
                 <td class="py-2.5 px-3 text-right">
                   <div class="inline-flex items-center gap-1.5">
                     <button
                       v-if="editingUnitName === u.name"
                       type="button"
-                      class="px-2 py-0.5 bg-alpharo-600 text-white rounded text-[11px] font-semibold cursor-pointer"
+                      class="ui-btn ui-btn-tonal ui-btn-sm"
                       @click="saveEditUnit(u.name)"
                     >
                       Simpan
@@ -1210,16 +1180,18 @@
                     <button
                       v-else
                       type="button"
-                      class="p-1 text-slate-600 hover:bg-slate-200 rounded cursor-pointer"
+                      class="ui-icon-btn ui-btn-ghost"
                       title="Edit Satuan"
+                      :aria-label="`Edit satuan ${u.name}`"
                       @click="startEditUnit(u.name)"
                     >
                       <Edit class="w-3.5 h-3.5" />
                     </button>
                     <button
                       type="button"
-                      class="p-1 text-red-500 hover:bg-red-50 rounded cursor-pointer"
+                      class="ui-icon-btn ui-btn-danger-ghost"
                       title="Hapus Satuan"
+                      :aria-label="`Hapus satuan ${u.name}`"
                       @click="deleteUnit(u.name, u.count)"
                     >
                       <Trash2 class="w-3.5 h-3.5" />
@@ -1235,7 +1207,7 @@
       <template #footer>
         <button
           type="button"
-          class="px-4 py-2 bg-slate-200 text-slate-700 font-semibold rounded-lg text-xs hover:bg-slate-300 cursor-pointer"
+          class="ui-btn ui-btn-secondary"
           @click="unitModalOpen = false"
         >
           Tutup
@@ -1272,7 +1244,7 @@
               <option value="Menipis">Menipis</option>
               <option value="Habis">Habis</option>
             </select>
-            <p class="mt-1 text-[11px] text-slate-500">Status dihitung dari stok fisik dan batas minimum.</p>
+            <p class="mt-1 text-[13px] text-slate-500">Status dihitung dari stok fisik dan batas minimum.</p>
           </div>
         </div>
 
@@ -1316,7 +1288,7 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-3 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label for="warehouse-product-9" class="block font-semibold text-slate-700 mb-1">Stok Persediaan</label>
             <input id="warehouse-product-9"
@@ -1346,7 +1318,7 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-2 gap-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
             <label for="warehouse-product-12" class="block font-semibold text-slate-700 mb-1">Harga Jual (Rp)</label>
             <input id="warehouse-product-12"
@@ -1380,14 +1352,14 @@
         <div class="flex justify-end gap-2.5 pt-3 border-t border-slate-200">
           <button
             type="button"
-            class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-semibold cursor-pointer"
+            class="ui-btn ui-btn-secondary"
             @click="productModalOpen = false"
           >
             Batal
           </button>
           <button
             type="submit"
-            class="px-5 py-2 bg-alpharo-600 hover:bg-alpharo-700 text-white font-semibold rounded-lg shadow-xs cursor-pointer"
+            class="ui-btn ui-btn-primary"
           >
             Simpan Data Barang
           </button>
@@ -1408,10 +1380,10 @@
         <p class="text-slate-600">
           Arsipkan barang berikut dari katalog aktif? Stok dan riwayatnya tetap tersimpan.
         </p>
-        <div class="p-3 bg-red-50 border border-red-200 rounded-lg">
-          <div class="font-mono font-semibold text-red-900">{{ deletingProduct.sku }}</div>
+        <div class="pt-3 border-t border-slate-200">
+          <div class="font-mono font-semibold text-rose-700">{{ deletingProduct.sku }}</div>
           <div class="font-semibold text-slate-800 text-sm mt-0.5">{{ deletingProduct.name }}</div>
-          <div class="text-[11px] text-slate-500 mt-1">{{ deletingProduct.category }} • Satuan: {{ deletingProduct.unit }}</div>
+          <div class="text-xs text-slate-500 mt-1">{{ deletingProduct.category }} • Satuan: {{ deletingProduct.unit }}</div>
         </div>
       </div>
 
@@ -1419,14 +1391,14 @@
         <div class="flex items-center justify-end gap-2">
           <button
             type="button"
-            class="px-3.5 py-1.5 text-slate-600 hover:bg-slate-100 rounded-lg text-xs cursor-pointer"
+            class="ui-btn ui-btn-secondary"
             @click="deleteModalOpen = false"
           >
             Batal
           </button>
           <button
             type="button"
-            class="px-4 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold cursor-pointer"
+            class="ui-btn ui-btn-danger"
             @click="executeDelete"
           >
             Arsipkan Barang
@@ -1440,11 +1412,13 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue';
 import AppLayout from '../../components/layout/AppLayout.vue';
+import StatusBadge from '../../components/common/StatusBadge.vue';
 import Modal from '../../components/common/Modal.vue';
 import { store } from '../../stores/mockData';
 import { useToast } from '../../services/toast';
 import api from '../../services/api';
-import * as XLSX from 'xlsx';
+import readXlsxFile from 'read-excel-file/browser';
+import writeXlsxFile from 'write-excel-file/browser';
 import {
   Package,
   FileSpreadsheet,
@@ -1464,7 +1438,10 @@ import {
   Check,
   X,
   RefreshCw,
-  ClipboardList,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpDown,
+  Archive,
 } from 'lucide-vue-next';
 
 const toast = useToast();
@@ -1483,6 +1460,9 @@ async function saveCatalog(change) {
   finally { catalogBusy.value = false; }
 }
 const allCatalogProducts = ref([]);
+const archivedCatalogProducts = ref([]);
+const archivedTotalCount = ref(0);
+const viewingArchived = ref(false);
 
 // Filters
 const searchQuery = ref('');
@@ -1491,6 +1471,16 @@ const selectedUnit = ref('');
 const selectedStatus = ref('');
 
 // Sorting
+const productColumns = [
+  { key: 'sku', label: 'ID', align: 'text-left' },
+  { key: 'name', label: 'Nama Barang', align: 'text-left' },
+  { key: 'category', label: 'Kategori', align: 'text-left' },
+  { key: 'unit', label: 'Satuan', align: 'text-center' },
+  { key: 'stock', label: 'Stok', align: 'text-right' },
+  { key: 'last_buy_price', label: 'Harga Beli Terakhir', align: 'text-right' },
+  { key: 'hpp', label: 'HPP', align: 'text-right' },
+  { key: 'sell_price', label: 'Harga Jual', align: 'text-right' },
+];
 const sortBy = ref('sku');
 const sortDir = ref('asc');
 
@@ -1544,7 +1534,6 @@ const editUnitInput = ref('');
 // Import Excel Wizard State
 const importStep = ref(1);
 const isDragging = ref(false);
-const fileInputRef = ref(null);
 const uploadedFileName = ref('');
 const uploadedFileSize = ref('');
 const parsedExcelData = ref([]);
@@ -1556,10 +1545,9 @@ const isSavingImport = ref(false);
 // ========================================================
 // CORE INSTANT REACTIVE SEARCH & FILTER ENGINE
 // ========================================================
-const filteredProducts = computed(() => {
-  let list = allCatalogProducts.value;
+function applyCatalogFilters(sourceList, { includeStatus = true } = {}) {
+  let list = sourceList;
 
-  // 1. Text Search Bar: Multi-keyword search across SKU, Nama Barang, Satuan, Kategori, Deskripsi
   if (searchQuery.value && searchQuery.value.trim()) {
     const words = searchQuery.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
     list = list.filter((p) => {
@@ -1568,22 +1556,18 @@ const filteredProducts = computed(() => {
     });
   }
 
-  // 2. Category Filter
   if (selectedCategory.value) {
     list = list.filter((p) => p.category === selectedCategory.value);
   }
 
-  // 3. Unit Filter
   if (selectedUnit.value) {
     list = list.filter((p) => (p.unit || '').toUpperCase() === selectedUnit.value.toUpperCase());
   }
 
-  // 4. Status Filter
-  if (selectedStatus.value) {
+  if (includeStatus && selectedStatus.value) {
     list = list.filter((p) => (p.status || 'Tersedia') === selectedStatus.value);
   }
 
-  // 5. Sorting
   return [...list].sort((a, b) => {
     let va = a[sortBy.value] ?? '';
     let vb = b[sortBy.value] ?? '';
@@ -1596,6 +1580,19 @@ const filteredProducts = computed(() => {
       ? String(va).localeCompare(String(vb), undefined, { numeric: true })
       : String(vb).localeCompare(String(va), undefined, { numeric: true });
   });
+}
+
+// Strict active-only catalog list used for active view AND Excel export (never includes archived products)
+const activeFilteredProducts = computed(() => {
+  const activeOnly = allCatalogProducts.value.filter((p) => !p.deleted_at && !p.is_archived);
+  return applyCatalogFilters(activeOnly, { includeStatus: true });
+});
+
+const filteredProducts = computed(() => {
+  if (viewingArchived.value) {
+    return applyCatalogFilters(archivedCatalogProducts.value, { includeStatus: false });
+  }
+  return activeFilteredProducts.value;
 });
 
 const totalItems = computed(() => filteredProducts.value.length);
@@ -1676,22 +1673,6 @@ const goToPage = (page) => {
 
 const handlePerPageChange = () => {
   currentPage.value = 1;
-};
-
-const getStatusBadgeClass = (status) => {
-  switch (status) {
-    case 'Tersedia':
-      return 'bg-emerald-100 text-emerald-800';
-    case 'Menipis':
-      return 'bg-amber-100 text-amber-800';
-    case 'Habis':
-    case 'Tidak Tersedia':
-      return 'bg-red-100 text-red-800';
-    case 'Nonaktif':
-      return 'bg-slate-200 text-slate-700';
-    default:
-      return 'bg-emerald-100 text-emerald-800';
-  }
 };
 
 // ========================================================
@@ -1869,8 +1850,59 @@ const executeDelete = async () => {
     await api.delete('/products/' + product.id);
   });
   if (!ok) return;
-  await initializeCatalog(); deleteModalOpen.value = false; deletingProduct.value = null;
+  await initializeCatalog();
+  if (viewingArchived.value) await loadArchivedCatalog();
+  deleteModalOpen.value = false;
+  deletingProduct.value = null;
   toast.success('Barang berhasil diarsipkan di server.');
+};
+
+const loadArchivedCatalog = async () => {
+  if (catalogOffline.value) {
+    archivedCatalogProducts.value = [];
+    return;
+  }
+  isLoading.value = true;
+  try {
+    const { data } = await api.get('/products', { params: { archived: 1, per_page: 5000 } });
+    if (data?.success && Array.isArray(data.data)) {
+      archivedCatalogProducts.value = data.data.map(item => ({
+        ...item,
+        is_archived: true,
+        price: Number(item.sell_price ?? item.price ?? 0),
+        minStock: item.min_stock ?? item.minStock ?? 10,
+      }));
+      archivedTotalCount.value = Number(data.meta?.archived_total ?? archivedCatalogProducts.value.length);
+    }
+  } catch (error) {
+    toast.error(catalogError(error));
+  } finally {
+    isLoading.value = false;
+  }
+};
+
+const toggleArchivedView = async () => {
+  viewingArchived.value = !viewingArchived.value;
+  currentPage.value = 1;
+  if (viewingArchived.value) {
+    selectedStatus.value = '';
+    await loadArchivedCatalog();
+  }
+};
+
+const setActiveView = () => {
+  viewingArchived.value = false;
+  currentPage.value = 1;
+};
+
+const restoreProduct = async (product) => {
+  if (!product?.id) return;
+  const ok = await saveCatalog(async () => {
+    await api.post(`/products/${product.id}/restore`);
+  });
+  if (!ok) return;
+  await Promise.all([initializeCatalog(), loadArchivedCatalog()]);
+  toast.success(`Barang ${product.sku} berhasil dipulihkan ke katalog aktif.`);
 };
 
 // ========================================================
@@ -1898,8 +1930,7 @@ const downloadOfficialTemplate = () => {
     link.click();
     document.body.removeChild(link);
     toast.success('Template data barang resmi berhasil didownload.');
-  } catch (err) {
-    console.error('Error downloading template:', err);
+  } catch {
     downloadBlankTemplate();
   }
 };
@@ -1950,32 +1981,19 @@ const downloadBlankTemplate = () => {
     ],
   ];
 
-  const ws = XLSX.utils.aoa_to_sheet(wsData);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Data Barang');
-
-  ws['!cols'] = [
-    { wch: 14 },
-    { wch: 30 },
-    { wch: 35 },
-    { wch: 45 },
-    { wch: 10 },
-    { wch: 10 },
-    { wch: 18 },
-    { wch: 15 },
-    { wch: 18 },
-    { wch: 20 },
-    { wch: 14 },
-    { wch: 20 },
-  ];
-
-  XLSX.writeFile(wb, 'template_kosong_data_barang.xlsx');
-  toast.success('Template Excel kosong berhasil didownload.');
+  const rows = wsData.map((row, rowIdx) =>
+    row.map((cell) => ({
+      value: cell,
+      fontWeight: rowIdx === 0 ? 'bold' : undefined,
+      type: typeof cell === 'number' ? Number : String,
+    })),
+  );
+  const columns = [14, 30, 35, 45, 10, 10, 18, 15, 18, 20, 14, 20].map((width) => ({ width }));
+  writeXlsxFile(rows, { columns, sheet: 'Data Barang', fileName: 'template_kosong_data_barang.xlsx' })
+    .then(() => toast.success('Template Excel kosong berhasil didownload.'))
+    .catch(() => toast.error('Gagal membuat file template Excel.'));
 };
 
-const triggerFileInput = () => {
-  fileInputRef.value?.click();
-};
 
 const handleFileSelect = (e) => {
   const file = e.target.files?.[0];
@@ -1988,103 +2006,103 @@ const handleFileDrop = (e) => {
   if (file) processExcelFile(file);
 };
 
-const processExcelFile = (file) => {
+const processExcelFile = async (file) => {
   uploadedFileName.value = file.name;
   uploadedFileSize.value = `${(file.size / 1024).toFixed(1)} KB`;
 
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    try {
-      const data = new Uint8Array(e.target.result);
-      const workbook = XLSX.read(data, { type: 'array' });
-      const firstSheetName = workbook.SheetNames[0];
-      const worksheet = workbook.Sheets[firstSheetName];
-      const json = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+  try {
+    let json = [];
+    if (file.name.toLowerCase().endsWith('.csv')) {
+      const text = await file.text();
+      json = text
+        .split(/\r?\n/)
+        .filter((line) => line.trim() !== '')
+        .map((line) => line.split(',').map((cell) => cell.trim().replace(/^"|"$/g, '')));
+    } else {
+      const parsedSheets = await readXlsxFile(file);
+      json = Array.isArray(parsedSheets?.[0]?.data) ? parsedSheets[0].data : parsedSheets;
+    }
 
-      if (json.length <= 1) {
-        toast.error('File Excel kosong atau tidak memiliki baris data.');
-        return;
-      }
+    if (json.length <= 1) {
+      toast.error('File Excel kosong atau tidak memiliki baris data.');
+      return;
+    }
 
-      // Map headers
-      const headers = json[0].map((h) => String(h || '').trim().toLowerCase());
-      const findColIdx = (keywords) => {
-        return headers.findIndex((h) => keywords.some((k) => h.includes(k)));
+    // Map headers
+    const headers = json[0].map((h) => String(h || '').trim().toLowerCase());
+    const findColIdx = (keywords) => {
+      return headers.findIndex((h) => keywords.some((k) => h.includes(k)));
+    };
+
+    const skuIdx = findColIdx(['id barang', 'id', 'sku', 'kode']);
+    const catIdx = findColIdx(['kategori', 'category']);
+    const nameIdx = findColIdx(['nama barang', 'nama', 'material', 'item']);
+    const descIdx = findColIdx(['deskripsi', 'keterangan', 'sumber', 'spesifikasi']);
+    const unitIdx = findColIdx(['satuan', 'unit']);
+    const stockIdx = findColIdx(['stok', 'stock', 'qty']);
+    const buyIdx = findColIdx(['harga beli terakhir', 'harga beli', 'beli terakhir', 'beli']);
+    const hppIdx = findColIdx(['hpp', 'harga pokok']);
+    let sellIdx = findColIdx(['harga jual', 'harga_jual', 'jual']);
+    if (sellIdx === -1) sellIdx = findColIdx(['harga', 'price']);
+    const statusIdx = findColIdx(['status']);
+
+    const parsed = [];
+    for (let r = 1; r < json.length; r++) {
+      const row = json[r];
+      if (!row || row.length === 0) continue;
+
+      const sku = String(skuIdx !== -1 ? row[skuIdx] || '' : `A${String(r).padStart(8, '0')}`).trim();
+      const name = String(nameIdx !== -1 ? row[nameIdx] || '' : '').trim();
+      const category = String(catIdx !== -1 ? row[catIdx] || '' : 'Umum').trim();
+      const unit = String(unitIdx !== -1 ? row[unitIdx] || 'PCS' : 'PCS').trim().toUpperCase();
+      const desc = descIdx !== -1 && row[descIdx] ? String(row[descIdx]).trim() : '';
+
+      const parseNum = (val) => {
+        if (!val) return 0;
+        if (typeof val === 'number') return val;
+        const clean = String(val).replace(/[^0-9.-]/g, '');
+        return parseFloat(clean) || 0;
       };
 
-      const skuIdx = findColIdx(['id barang', 'id', 'sku', 'kode']);
-      const catIdx = findColIdx(['kategori', 'category']);
-      const nameIdx = findColIdx(['nama barang', 'nama', 'material', 'item']);
-      const descIdx = findColIdx(['deskripsi', 'keterangan', 'sumber', 'spesifikasi']);
-      const unitIdx = findColIdx(['satuan', 'unit']);
-      const stockIdx = findColIdx(['stok', 'stock', 'qty']);
-      const buyIdx = findColIdx(['harga beli terakhir', 'harga beli', 'beli terakhir', 'beli']);
-      const hppIdx = findColIdx(['hpp', 'harga pokok']);
-      let sellIdx = findColIdx(['harga jual', 'harga_jual', 'jual']);
-      if (sellIdx === -1) sellIdx = findColIdx(['harga', 'price']);
-      const statusIdx = findColIdx(['status']);
+      const stock = parseInt(parseNum(stockIdx !== -1 ? row[stockIdx] : 0));
+      const lastBuy = parseNum(buyIdx !== -1 ? row[buyIdx] : 0);
+      const hpp = parseNum(hppIdx !== -1 ? row[hppIdx] : 0);
+      const sellPrice = parseNum(sellIdx !== -1 ? row[sellIdx] : 0);
+      const status = statusIdx !== -1 && row[statusIdx] ? String(row[statusIdx]).trim() : (stock > 0 ? 'Tersedia' : 'Habis');
 
-      const parsed = [];
-      for (let r = 1; r < json.length; r++) {
-        const row = json[r];
-        if (!row || row.length === 0) continue;
-
-        const sku = String(skuIdx !== -1 ? row[skuIdx] || '' : `A${String(r).padStart(8, '0')}`).trim();
-        const name = String(nameIdx !== -1 ? row[nameIdx] || '' : '').trim();
-        const category = String(catIdx !== -1 ? row[catIdx] || '' : 'Umum').trim();
-        const unit = String(unitIdx !== -1 ? row[unitIdx] || 'PCS' : 'PCS').trim().toUpperCase();
-        const desc = descIdx !== -1 && row[descIdx] ? String(row[descIdx]).trim() : '';
-
-        const parseNum = (val) => {
-          if (!val) return 0;
-          if (typeof val === 'number') return val;
-          const clean = String(val).replace(/[^0-9.-]/g, '');
-          return parseFloat(clean) || 0;
-        };
-
-        const stock = parseInt(parseNum(stockIdx !== -1 ? row[stockIdx] : 0));
-        const lastBuy = parseNum(buyIdx !== -1 ? row[buyIdx] : 0);
-        const hpp = parseNum(hppIdx !== -1 ? row[hppIdx] : 0);
-        const sellPrice = parseNum(sellIdx !== -1 ? row[sellIdx] : 0);
-        const status = statusIdx !== -1 && row[statusIdx] ? String(row[statusIdx]).trim() : (stock > 0 ? 'Tersedia' : 'Habis');
-
-        if (name) {
-          parsed.push({
-            sku,
-            name,
-            category,
-            unit,
-            description: desc,
-            stock,
-            min_stock: 10,
-            last_buy_price: lastBuy,
-            hpp,
-            sell_price: sellPrice,
-            status,
-          });
-        }
+      if (name) {
+        parsed.push({
+          sku,
+          name,
+          category,
+          unit,
+          description: desc,
+          stock,
+          min_stock: 10,
+          last_buy_price: lastBuy,
+          hpp,
+          sell_price: sellPrice,
+          status,
+        });
       }
-
-      parsedExcelData.value = parsed;
-      toast.success(`Berhasil membaca ${parsed.length} data barang dari Excel.`);
-      importStep.value = 3;
-    } catch (err) {
-      console.error('Error parsing Excel:', err);
-      toast.error('Gagal membaca file Excel. Pastikan format file sesuai.');
     }
-  };
-  reader.readAsArrayBuffer(file);
+
+    parsedExcelData.value = parsed;
+    toast.success(`Berhasil membaca ${parsed.length} data barang dari Excel.`);
+    importStep.value = 3;
+  } catch {
+    toast.error('Gagal membaca file Excel. Pastikan format file sesuai.');
+  }
 };
 
 const loadSampleRkasData = async () => {
   try {
-    const res = await fetch('/data/products_seed.json');
-    if (res.ok) {
-      const json = await res.json();
+    const { data: json } = await api.get('/products/rkas-seed');
+    if (Array.isArray(json?.products)) {
       parsedExcelData.value = json.products;
       uploadedFileName.value = 'data_barang_template (2).xlsx';
       uploadedFileSize.value = '186.9 KB';
-      toast.success(`Berhasil memuat 2.196 data RKAS resmi.`);
+      toast.success(`Berhasil memuat ${json.products.length.toLocaleString('id-ID')} data RKAS resmi.`);
       importStep.value = 3;
     }
   } catch (err) {
@@ -2186,7 +2204,7 @@ const validationStats = computed(() => {
 const filteredValidatedRows = computed(() => {
   let list = validatedRows.value;
   if (validationFilter.value === 'valid') {
-    list = list.filter((r) => r.validationStatus === 'valid');
+    list = list.filter((r) => r.validationStatus !== 'error');
   } else if (validationFilter.value === 'error') {
     list = list.filter((r) => r.validationStatus === 'error');
   }
@@ -2219,47 +2237,52 @@ const saveImportedData = async () => {
   toast.success(message || 'Impor berhasil disimpan di server.');
 };
 
-// Export to Excel
-const exportToExcel = () => {
-  const exportItems = filteredProducts.value.length > 0 ? filteredProducts.value : allCatalogProducts.value;
+// Export to Excel (Strictly Active Catalog Only — Archived Items Excluded)
+const exportToExcel = async () => {
+  const exportItems = activeFilteredProducts.value.filter((p) => !p.deleted_at && !p.is_archived);
   if (exportItems.length === 0) {
-    toast.error('Tidak ada data barang untuk diexport.');
+    toast.error('Tidak ada data barang aktif untuk diexport.');
     return;
   }
 
-  const dataToExport = exportItems.map((p) => ({
-    'ID Barang': p.sku,
-    'Kategori': p.category,
-    'Nama Barang': p.name,
-    'Deskripsi': p.description || '',
-    'Satuan': p.unit,
-    'Stok': p.stock || 0,
-    'Harga Beli Terakhir': p.last_buy_price || 0,
-    'HPP': p.hpp || 0,
-    'Harga Jual': p.sell_price || p.price || 0,
-    'Status': p.status || 'Tersedia',
-  }));
+  const headerRow = [
+    'ID Barang',
+    'Kategori',
+    'Nama Barang',
+    'Deskripsi',
+    'Satuan',
+    'Stok',
+    'Harga Beli Terakhir',
+    'HPP',
+    'Harga Jual',
+    'Status',
+  ].map((value) => ({ value, fontWeight: 'bold', type: String }));
 
-  const ws = XLSX.utils.json_to_sheet(dataToExport);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Data Barang');
+  const dataRows = exportItems.map((p) => [
+    { value: String(p.sku || ''), type: String },
+    { value: String(p.category || ''), type: String },
+    { value: String(p.name || ''), type: String },
+    { value: String(p.description || ''), type: String },
+    { value: String(p.unit || ''), type: String },
+    { value: Number(p.stock || 0), type: Number },
+    { value: Number(p.last_buy_price || 0), type: Number },
+    { value: Number(p.hpp || 0), type: Number },
+    { value: Number(p.sell_price || p.price || 0), type: Number },
+    { value: String(p.status || 'Tersedia'), type: String },
+  ]);
 
-  ws['!cols'] = [
-    { wch: 14 },
-    { wch: 30 },
-    { wch: 40 },
-    { wch: 35 },
-    { wch: 10 },
-    { wch: 10 },
-    { wch: 18 },
-    { wch: 15 },
-    { wch: 18 },
-    { wch: 12 },
-  ];
-
+  const columns = [14, 30, 40, 35, 10, 10, 18, 15, 18, 12].map((width) => ({ width }));
   const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  XLSX.writeFile(wb, `Data_Barang_Export_${dateStr}.xlsx`);
-  toast.success(`Export ${exportItems.length} data barang ke Excel berhasil.`);
+  try {
+    await writeXlsxFile([headerRow, ...dataRows], {
+      columns,
+      sheet: 'Data Barang',
+      fileName: `Data_Barang_Export_${dateStr}.xlsx`,
+    });
+    toast.success(`Export ${exportItems.length} data barang ke Excel berhasil.`);
+  } catch {
+    toast.error('Gagal mengexport data barang ke Excel.');
+  }
 };
 
 // Initialize Catalog Data (Real-time synchronization with store.products)
@@ -2268,17 +2291,14 @@ const initializeCatalog = async () => {
   try {
     const { data } = await api.get('/products?per_page=5000');
     if (!data.success || !Array.isArray(data.data)) throw new Error('Respons katalog tidak valid.');
-    store.products = data.data.map(item => ({ ...item, price: Number(item.sell_price ?? item.price ?? 0), minStock: item.min_stock ?? item.minStock ?? 10 }));
+    store.products = data.data
+      .filter(item => !item.deleted_at && !item.is_archived)
+      .map(item => ({ ...item, price: Number(item.sell_price ?? item.price ?? 0), minStock: item.min_stock ?? item.minStock ?? 10 }));
+    archivedTotalCount.value = Number(data.meta?.archived_total ?? 0);
     catalogOffline.value = false;
   } catch (error) {
     catalogOffline.value = true;
-    try {
-      const response = await fetch('/data/products_seed.json');
-      if (response.ok) {
-        const seed = await response.json();
-        store.products = (seed.products || []).map(item => ({ ...item, price: Number(item.sell_price ?? item.price ?? 0), minStock: item.min_stock ?? item.minStock ?? 10 }));
-      }
-    } catch { /* Retain the last visible snapshot, explicitly marked read-only. */ }
+    /* Retain the last visible snapshot, explicitly marked read-only; never fetch public static seed. */
   } finally {
     allCatalogProducts.value = [...store.products];
     categoriesList.value = [...new Set(store.products.map(item => item.category).filter(Boolean))].sort();

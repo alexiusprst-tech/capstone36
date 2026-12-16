@@ -25,6 +25,15 @@ export const spjService = {
     return res.data;
   },
 
+  // Unduh berkas SPJ gabungan sesuai urutan (Word / PDF)
+  async downloadBundle(projectId, format = 'pdf') {
+    return api.post(
+      `/spj/projects/${encodeURIComponent(projectId)}/bundle`,
+      { format },
+      { responseType: 'blob' }
+    );
+  },
+
   // Ambil detail form 1 dokumen
   async getDocument(projectId, docKey) {
     const res = await api.get(`/spj/projects/${projectId}/documents/${docKey}`);
@@ -74,10 +83,12 @@ export const spjService = {
     return res.data;
   },
 
-  // URL unduhan file
-  getDownloadUrl(projectId, docKey) {
-    const base = import.meta.env.VITE_API_BASE_URL || '/api';
-    return `${base}/spj/projects/${projectId}/documents/${docKey}/download`;
+  async getDocumentationPhoto(projectId, fileName) {
+    const res = await api.get(
+      `/spj/projects/${encodeURIComponent(projectId)}/documents/bukti_foto/photos/${encodeURIComponent(fileName)}`,
+      { responseType: 'blob' }
+    );
+    return res.data;
   },
 };
 

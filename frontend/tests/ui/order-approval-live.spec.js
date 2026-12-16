@@ -46,7 +46,10 @@ test('Marketing submission, Director approval and Finance invoice stay consisten
     const marketing = await openRole('MARKETING', '/marketing/orders');
     const row = marketing.getByRole('row').filter({ hasText: number });
     await expect(row).toContainText('Draft');
-    await row.getByRole('link', { name: 'Edit Order' }).click();
+    await expect(row.getByRole('link', { name: 'Edit Order' })).toHaveCount(0);
+    await expect(row.getByRole('button', { name: /Hapus/i })).toHaveCount(0);
+    await row.getByRole('button', { name: `Lihat rincian order ${number}`, exact: true }).click();
+    await marketing.getByRole('dialog').getByRole('link', { name: 'Edit Order', exact: true }).click();
     const editURL = marketing.url();
     const projectName = marketing.locator('form').first().locator('input[required]').first();
     await expect(projectName).toHaveValue('Pesanan Persetujuan');

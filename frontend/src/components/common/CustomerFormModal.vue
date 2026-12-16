@@ -21,26 +21,27 @@
         </div>
         <button
           type="button"
-          class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+          class="ui-icon-btn ui-btn-ghost"
           title="Tutup"
+          aria-label="Tutup dialog tambah customer"
           @click="$emit('close')"
         >
           <X class="w-5 h-5" />
         </button>
       </div>
 
-      <!-- MODAL BODY: 3-COLUMN CARDS GRID (SESUAI GAMBAR) -->
-      <form class="p-6 space-y-6" @submit.prevent="handleSubmit">
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-5 items-start">
+      <!-- MODAL BODY: 3-COLUMN FLAT DIVIDED GRID (NO CARDS IN MODAL) -->
+      <form class="p-6 space-y-5" @submit.prevent="handleSubmit">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-0 md:divide-x md:divide-slate-200 items-start">
           
           <!-- KOLOM 1: IDENTITAS CUSTOMER -->
-          <div class="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden border-t-[3px] border-t-alpharo-600">
-            <div class="px-4 py-3 border-b border-slate-100 flex items-center gap-2 bg-slate-50/50">
-              <User class="w-4 h-4 text-slate-700" />
+          <div class="md:pr-5 space-y-3.5">
+            <div class="pb-2.5 border-b border-slate-100 flex items-center gap-2">
+              <User class="w-4 h-4 text-slate-600" />
               <h3 class="font-semibold text-slate-800 text-xs sm:text-sm">Identitas Customer</h3>
             </div>
             
-            <div class="p-4 space-y-3.5">
+            <div class="space-y-3.5">
               <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1" for="quick-customer-name">
                   Nama Customer <span class="text-rose-500">*</span>
@@ -113,18 +114,19 @@
           </div>
 
           <!-- KOLOM 2: WILAYAH -->
-          <div class="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden border-t-[3px] border-t-alpharo-600">
-            <div class="px-4 py-3 border-b border-slate-100 flex items-center gap-2 bg-slate-50/50">
-              <MapPin class="w-4 h-4 text-slate-700" />
+          <div class="md:px-5 space-y-3.5 pt-4 md:pt-0 border-t md:border-t-0 border-slate-200">
+            <div class="pb-2.5 border-b border-slate-100 flex items-center gap-2">
+              <MapPin class="w-4 h-4 text-slate-600" />
               <h3 class="font-semibold text-slate-800 text-xs sm:text-sm">Wilayah</h3>
             </div>
 
-            <div class="p-4 space-y-3.5">
+            <div class="space-y-3.5">
               <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">
+                <label for="quick-customer-province" class="block text-xs font-semibold text-slate-700 mb-1">
                   Provinsi <span class="text-rose-500">*</span>
                 </label>
                 <input
+                  id="quick-customer-province"
                   :value="form.province || 'DKI JAKARTA'"
                   type="text"
                   readonly
@@ -203,23 +205,23 @@
           </div>
 
           <!-- KOLOM 3: KONTAK -->
-          <div class="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden border-t-[3px] border-t-emerald-600">
-            <div class="px-4 py-3 border-b border-slate-100 flex items-center gap-2 bg-slate-50/50">
-              <Phone class="w-4 h-4 text-slate-700" />
+          <div class="md:pl-5 space-y-3.5 pt-4 md:pt-0 border-t md:border-t-0 border-slate-200">
+            <div class="pb-2.5 border-b border-slate-100 flex items-center gap-2">
+              <Phone class="w-4 h-4 text-slate-600" />
               <h3 class="font-semibold text-slate-800 text-xs sm:text-sm">Kontak</h3>
             </div>
 
-            <div class="p-4 space-y-3.5">
+            <div class="space-y-3.5">
               <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1" for="quick-customer-contactPerson">
-                  Contact Person <span class="text-rose-500">*</span>
+                  PIC / Kontak <span class="text-rose-500">*</span>
                 </label>
                 <input id="quick-customer-contactPerson"
                   v-model="form.contactPerson"
                   type="text"
                   required
                   placeholder="Contoh: Bpk. Supri / Bu Nis Kepsek"
-                  class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 text-slate-800"
+                  class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-alpharo-500/30 focus:border-alpharo-600 text-slate-800"
                 />
               </div>
 
@@ -232,7 +234,7 @@
                   type="text"
                   required
                   placeholder="Contoh: 081316673264"
-                  class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 text-slate-800 font-mono"
+                  class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-alpharo-500/30 focus:border-alpharo-600 text-slate-800 font-mono"
                 />
               </div>
 
@@ -242,7 +244,7 @@
                   v-model="form.orgPhone"
                   type="text"
                   placeholder="Contoh: 021-8091234"
-                  class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 text-slate-800 font-mono"
+                  class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-alpharo-500/30 focus:border-alpharo-600 text-slate-800 font-mono"
                 />
               </div>
 
@@ -252,7 +254,7 @@
                   v-model="form.fax"
                   type="text"
                   placeholder="Contoh: 021-8091235"
-                  class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 text-slate-800 font-mono"
+                  class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-alpharo-500/30 focus:border-alpharo-600 text-slate-800 font-mono"
                 />
               </div>
 
@@ -262,7 +264,7 @@
                   v-model="form.website"
                   type="text"
                   placeholder="https://sman9jkt.sch.id"
-                  class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 text-slate-800"
+                  class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-alpharo-500/30 focus:border-alpharo-600 text-slate-800"
                 />
               </div>
 
@@ -272,18 +274,18 @@
                   v-model="form.email"
                   type="email"
                   placeholder="info@sman9jkt.sch.id"
-                  class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 text-slate-800"
+                  class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-alpharo-500/30 focus:border-alpharo-600 text-slate-800"
                 />
               </div>
             </div>
           </div>
         </div>
 
-        <!-- ACTION BUTTONS: BATAL & SIMPAN (SESUAI GAMBAR) -->
+        <!-- ACTION BUTTONS: BATAL & SIMPAN -->
         <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
           <button
             type="button"
-            class="px-5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg shadow-2xs transition-colors"
+            class="ui-btn ui-btn-secondary"
             @click="$emit('close')"
           >
             Batal
@@ -291,7 +293,7 @@
           
           <button
             type="submit" :disabled="saving"
-            class="px-5 py-2 text-xs font-semibold text-white bg-alpharo-600 hover:bg-alpharo-700 rounded-lg shadow-xs transition-all flex items-center gap-1.5"
+            class="ui-btn ui-btn-primary"
           >
             <CheckSquare class="w-4 h-4" />
             <span>Simpan</span>

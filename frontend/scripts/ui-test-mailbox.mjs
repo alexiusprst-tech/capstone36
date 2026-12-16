@@ -12,7 +12,7 @@ export async function startTestMailbox(scratch) {
     logger: false,
     onRcptTo(address, _session, done) {
       const recipient = address.address;
-      if (!/^caps26-(desktop|mobile)@example\.test$/.test(recipient)) return done(new Error('Outside test inbox'));
+      if (!/^(caps26|manual-demo)-(desktop|mobile)@example\.test$/.test(recipient)) return done(new Error('Outside test inbox'));
       const count = (counts.get(recipient) || 0) + 1;
       counts.set(recipient, count);
       // Simulate a rejection between the first delivery and a successful retry.

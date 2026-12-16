@@ -17,47 +17,56 @@ class SupplierUserSeeder extends Seeder
             [
                 'email' => 'supplier@alpharo.co.id',
                 'name' => 'PT Synnex Metrodata Indonesia (Akun Demo Supplier)',
-                'password' => Hash::make('password'),
+                'supplier_id' => 1,
+                'password' => Hash::make('password123'),
             ],
             [
-                'email' => 'sales@synnexmetrodata.com',
+                'email' => 'supplier1@alpharo.co.id',
                 'name' => 'Hendra Gunawan (PT Synnex Metrodata Indonesia)',
-                'password' => Hash::make('password'),
+                'supplier_id' => 1,
+                'password' => Hash::make('password123'),
             ],
             [
-                'email' => 'marketing@sumbermakmur.co.id',
+                'email' => 'supplier2@alpharo.co.id',
                 'name' => 'Budi Setiawan (CV Sumber Makmur Komputer)',
-                'password' => Hash::make('password'),
+                'supplier_id' => 2,
+                'password' => Hash::make('password123'),
             ],
             [
-                'email' => 'info@indokomputer.com',
+                'email' => 'supplier3@alpharo.co.id',
                 'name' => 'Siti Nurhaliza (PT Indo Komputer Perkasa)',
-                'password' => Hash::make('password'),
+                'supplier_id' => 3,
+                'password' => Hash::make('password123'),
             ],
             [
-                'email' => 'order@mandiriperkasa.id',
+                'email' => 'supplier4@alpharo.co.id',
                 'name' => 'Ahmad Fauzi (CV Mandiri Perkasa Prima)',
-                'password' => Hash::make('password'),
+                'supplier_id' => 4,
+                'password' => Hash::make('password123'),
             ],
             [
-                'email' => 'sales@ciptakaryaniaga.com',
+                'email' => 'supplier5@alpharo.co.id',
                 'name' => 'Dewi Sartika (PT Cipta Karya Niaga)',
-                'password' => Hash::make('password'),
+                'supplier_id' => 5,
+                'password' => Hash::make('password123'),
             ],
             [
-                'email' => 'procurement@globalsarana.co.id',
+                'email' => 'supplier6@alpharo.co.id',
                 'name' => 'Rian Hidayat (PT Global Sarana Solusindo)',
-                'password' => Hash::make('password'),
+                'supplier_id' => 6,
+                'password' => Hash::make('password123'),
             ],
             [
-                'email' => 'sales@grahafuniture.com',
+                'email' => 'supplier7@alpharo.co.id',
                 'name' => 'Eko Prasetyo (CV Graha Pratama Furniture)',
-                'password' => Hash::make('password'),
+                'supplier_id' => 7,
+                'password' => Hash::make('password123'),
             ],
             [
-                'email' => 'contact@mitrasejahtera.co.id',
+                'email' => 'supplier8@alpharo.co.id',
                 'name' => 'Ir. Bambang Tri (PT Mitra Sejahtera Teknik)',
-                'password' => Hash::make('password'),
+                'supplier_id' => 8,
+                'password' => Hash::make('password123'),
             ],
         ];
 
@@ -68,6 +77,7 @@ class SupplierUserSeeder extends Seeder
                     'name' => $acc['name'],
                     'password' => $acc['password'],
                     'role' => 'SUPPLIER',
+                    'supplier_id' => $acc['supplier_id'],
                 ]
             );
         }
@@ -75,4 +85,3 @@ class SupplierUserSeeder extends Seeder
         $this->command->info('Supplier user accounts successfully seeded with password: password');
     }
 }
-

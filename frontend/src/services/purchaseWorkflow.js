@@ -12,6 +12,12 @@ async function saveMutation(request) {
   return result;
 }
 
+export const purchaseProofLabels = Object.freeze({
+  pending: 'Menunggu pemeriksaan Supplier',
+  rejected: 'Bukti perlu diperbaiki',
+  approved: 'Bukti disetujui',
+});
+
 export const purchaseWorkflow = {
   async list() { return (await api.get('/purchases')).data.data; },
   async create(payload) { return saveMutation(api.post('/purchases', payload)); },
@@ -34,8 +40,100 @@ export const purchaseWorkflow = {
       progress: { followup_reference: reference, followup_notes: notes },
     }));
   },
-  async receive(purchase, payload) {
-    return saveMutation(api.post(`/purchases/${encodeURIComponent(purchase.purchase_code)}/receive`, payload));
+  async receive(purchase, payload, proofPhotos = []) {
+    const url = `/purchases/${encodeURIComponent(purchase.purchase_code)}/receive`;
+    const files = Array.isArray(proofPhotos) ? proofPhotos.filter(Boolean) : (proofPhotos ? [proofPhotos] : []);
+    if (files.length > 0) {
+      const formData = new FormData();
+      formData.append('version', String(payload.version ?? 0));
+      formData.append('idempotency_key', String(payload.idempotency_key || ''));
+      if (payload.received_date) formData.append('received_date', String(payload.received_date));
+      if (payload.notes) formData.append('notes', String(payload.notes));
+      formData.append('items', JSON.stringify(payload.items || []));
+      files.slice(0, 3).forEach((file) => {
+        formData.append('proof_photos[]', file);
+      });
+      return saveMutation(api.post(url, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      }));
+    }
+    return saveMutation(api.post(url, payload));
+  },
+  async getReceiptPhoto(purchaseId, receiptId, index = 0) {
+    const { data } = await api.get(
+      `/purchases/${encodeURIComponent(purchaseId)}/receipts/${encodeURIComponent(receiptId)}/photo`,
+      { responseType: 'blob', params: { index } },
+    );
+    return data;
+  },
+  async sendSupplierInvoice(purchaseId, payload) {
+    return saveMutation(api.post(`/purchases/${encodeURIComponent(purchaseId)}/supplier-invoice`, payload));
+  },
+  async listPayments(params = {}) {
+    const { data } = await api.get('/purchase-payments', { params });
+    return data;
+  },
+  async paymentsForPurchase(purchaseId) {
+    const { data } = await api.get(`/purchases/${encodeURIComponent(purchaseId)}/payments`);
+    return data.data;
+  },
+  async createPaymentInstruction(purchaseId, { method, bank = 'bca', forceNew = false }) {
+    const { data } = await api.post(`/purchases/${encodeURIComponent(purchaseId)}/payments/instruction`, {
+      method,
+      bank: method === 'Virtual Account' ? bank : undefined,
+      force_new: forceNew,
+    });
+    invalidate();
+    liveChannel?.postMessage({ type: 'changed' });
+    return data;
+  },
+  async submitPaymentProof(purchaseId, paymentId, file) {
+    const formData = new FormData();
+    formData.append('payment_id', String(paymentId));
+    formData.append('proof', file);
+    const { data } = await api.post(`/purchases/${encodeURIComponent(purchaseId)}/payments/proof`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    invalidate();
+    liveChannel?.postMessage({ type: 'changed' });
+    return data;
+  },
+  async getPaymentProofFile(purchaseId, proofId) {
+    const { data } = await api.get(
+      `/purchases/${encodeURIComponent(purchaseId)}/payments/proofs/${encodeURIComponent(proofId)}/file`,
+      { responseType: 'blob' },
+    );
+    return data;
+  },
+  async approvePaymentProof(purchaseId, proofId, { invoiceNumber, amount }) {
+    const { data } = await api.post(
+      `/purchases/${encodeURIComponent(purchaseId)}/payments/proofs/${encodeURIComponent(proofId)}/approve`,
+      { invoiceNumber, amount: Math.round(Number(amount || 0)) },
+    );
+    invalidate();
+    liveChannel?.postMessage({ type: 'changed' });
+    return data;
+  },
+  async rejectPaymentProof(purchaseId, proofId, reason) {
+    const { data } = await api.post(
+      `/purchases/${encodeURIComponent(purchaseId)}/payments/proofs/${encodeURIComponent(proofId)}/reject`,
+      { reason },
+    );
+    invalidate();
+    liveChannel?.postMessage({ type: 'changed' });
+    return data;
+  },
+  async syncPayment(paymentId) {
+    const { data } = await api.post(`/purchase-payments/${encodeURIComponent(paymentId)}/sync`);
+    invalidate();
+    liveChannel?.postMessage({ type: 'changed' });
+    return data;
+  },
+  async checkPurchasePaymentStatus(purchaseId) {
+    const { data } = await api.post(`/purchases/${encodeURIComponent(purchaseId)}/payments/check-status`);
+    invalidate();
+    liveChannel?.postMessage({ type: 'changed' });
+    return data;
   },
 };
 

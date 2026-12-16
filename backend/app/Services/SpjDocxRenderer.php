@@ -9,19 +9,25 @@ use RuntimeException;
 use ZipArchive;
 
 /**
- * Renders SPJ Word (.docx) documents by strictly preserving the master template's
- * paragraphs, sentences, fonts, table styling, borders, margins, and layout structure.
- * Only dynamic input data is substituted into the template placeholders.
+ * Renders SPJ Word (.docx) documents cleanly from the 15 reference-aligned master
+ * templates using explicit {{TOKEN}} substitution, multi-page school letterhead updates,
+ * item-row cloning, and proportional photo embedding.
  */
 class SpjDocxRenderer
 {
     private const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
+    private static array $cachedLetterheads = [];
+
     public function letterhead(string $master): ?array
     {
+        if (array_key_exists($master, self::$cachedLetterheads)) {
+            return self::$cachedLetterheads[$master];
+        }
+
         $zip = new ZipArchive;
         if ($zip->open($master) !== true) {
-            return null;
+            return self::$cachedLetterheads[$master] = null;
         }
         try {
             $header = $zip->locateName('word/header1.xml') !== false;
@@ -31,9 +37,10 @@ class SpjDocxRenderer
             $xpath = new DOMXPath($dom);
             $image = $xpath->query('//*[local-name()="blip" or local-name()="imagedata"]')->item(0);
             if (! $image) {
-                return null;
+                return self::$cachedLetterheads[$master] = null;
             }
-            $id = $image->getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed') ?: $image->getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+            $id = $image->getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed')
+                ?: $image->getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
             $rels = new DOMDocument;
             $rels->loadXML($zip->getFromName('word/_rels/'.$part.'.rels'), LIBXML_NONET);
             foreach ($rels->documentElement->childNodes as $relation) {
@@ -41,15 +48,50 @@ class SpjDocxRenderer
                     $bytes = $zip->getFromName('word/'.$relation->getAttribute('Target'));
                     $info = $bytes ? @getimagesizefromstring($bytes) : false;
                     if ($info && in_array($info['mime'], ['image/jpeg', 'image/png'], true)) {
-                        return ['background' => $header && $info[1] > $info[0], 'url' => 'data:'.$info['mime'].';base64,'.base64_encode($bytes)];
+                        $isBackground = $header && $info[1] > $info[0];
+                        $url = $this->encodeLetterheadDataUri($bytes, $info, $isBackground);
+
+                        return self::$cachedLetterheads[$master] = ['background' => $isBackground, 'url' => $url];
                     }
                 }
             }
 
-            return null;
+            return self::$cachedLetterheads[$master] = null;
         } finally {
             $zip->close();
         }
+    }
+
+    private function encodeLetterheadDataUri(string $bytes, array $info, bool $isBackground): string
+    {
+        if (! $isBackground || ! function_exists('imagecreatefromstring')) {
+            return 'data:'.$info['mime'].';base64,'.base64_encode($bytes);
+        }
+
+        $src = @imagecreatefromstring($bytes);
+        if ($src === false) {
+            return 'data:'.$info['mime'].';base64,'.base64_encode($bytes);
+        }
+
+        $srcW = imagesx($src);
+        $srcH = imagesy($src);
+        $scale = min(1.0, 1044 / max(1, max($srcW, $srcH)));
+        $dstW = max(1, (int) round($srcW * $scale));
+        $dstH = max(1, (int) round($srcH * $scale));
+
+        $dst = imagecreatetruecolor($dstW, $dstH);
+        $white = imagecolorallocate($dst, 255, 255, 255);
+        imagefilledrectangle($dst, 0, 0, $dstW, $dstH, $white);
+        imagealphablending($dst, true);
+        imagecopyresampled($dst, $src, 0, 0, 0, 0, $dstW, $dstH, $srcW, $srcH);
+
+        ob_start();
+        imagejpeg($dst, null, 92);
+        $encoded = (string) ob_get_clean();
+
+        return $encoded !== ''
+            ? 'data:image/jpeg;base64,'.base64_encode($encoded)
+            : 'data:'.$info['mime'].';base64,'.base64_encode($bytes);
     }
 
     public function institutionalLogo(array $header, string $master): string
@@ -59,6 +101,19 @@ class SpjDocxRenderer
         }
 
         return $this->letterhead(config('spj.letterhead_template'))['url'] ?? '';
+    }
+
+    public function coverEmblem(array $header): string
+    {
+        if (! empty($header['logo'])) {
+            return $header['logo'];
+        }
+        $colorLogo = resource_path('views/spj/jaya-raya-color.jpg');
+        if (is_file($colorLogo)) {
+            return 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($colorLogo));
+        }
+
+        return $this->institutionalLogo($header, config('spj.letterhead_template'));
     }
 
     public function render(string $master, string $target, array $content): void
@@ -83,26 +138,30 @@ class SpjDocxRenderer
             $xpath->registerNamespace('a', 'http://schemas.openxmlformats.org/drawingml/2006/main');
             $xpath->registerNamespace('pic', 'http://schemas.openxmlformats.org/drawingml/2006/picture');
 
-            // 1. School Kop Update if school_header is true
-            if (! empty($content['school_header']) && ! empty($content['institutional_header'])) {
-                $this->updateSchoolLetterhead($dom, $xpath, $zip, $content['institutional_header'], $master);
+            $key = (string) ($content['key'] ?? '');
+
+            // 1. Update school letterhead(s) or cover emblem
+            if ($key === 'cover_project') {
+                $this->updateCoverEmblem($zip, $content['institutional_header'] ?? []);
+            } elseif (! empty($content['school_header']) && ! empty($content['institutional_header'])) {
+                $this->updateSchoolLetterheads($dom, $xpath, $zip, $content['institutional_header'], $master);
             }
 
-            // 2. Perform in-place textual and placeholder substitutions
-            $this->replaceTextPlaceholders($dom, $xpath, $content);
-            $this->replaceSignaturesAndIdentities($dom, $xpath, $content);
-
-            // 3. Process items table (cloning template rows and updating totals)
-            if (! empty($content['items']) && ! in_array($content['key'] ?? '', ['kuitansi', 'bukti_foto'], true)) {
-                $this->processItemsTable($dom, $xpath, $content);
+            // 2. Clone item rows before global placeholder replacement
+            if (! empty($content['items']) && ! in_array($key, ['cover_project', 'bast_company', 'kuitansi', 'bukti_foto'], true)) {
+                $this->populateItemTables($dom, $xpath, $content);
             }
 
-            // 4. Bukti Foto / Photo embeddings
-            if (($content['key'] ?? '') === 'bukti_foto') {
+            // 3. Replace all {{TOKEN}} placeholders across paragraphs and shapes
+            $tokens = $this->buildPlaceholderMap($content);
+            $this->replacePlaceholders($dom, $xpath, $tokens);
+
+            // 4. Embed documentation photos on Lampiran Dokumentasi
+            if ($key === 'bukti_foto') {
                 $this->processPhotoAttachments($dom, $xpath, $zip, $content);
             }
 
-            // 5. Append admin custom notes if present and not yet embedded
+            // 5. Append genuine custom admin notes if present
             $this->appendAdminNotes($dom, $xpath, $content);
 
             if (! $zip->addFromString('word/document.xml', $dom->saveXML())) {
@@ -113,410 +172,374 @@ class SpjDocxRenderer
         }
     }
 
-    private function updateSchoolLetterhead(DOMDocument $dom, DOMXPath $xpath, ZipArchive $zip, array $header, string $master): void
+    private function updateCoverEmblem(ZipArchive $zip, array $header): void
     {
-        // Generate reference header elements using institutionalHeader
+        if (empty($header['logo']) || ! str_contains($header['logo'], ',')) {
+            return;
+        }
+        $parts = explode(',', $header['logo'], 2);
+        $bytes = base64_decode($parts[1], true);
+        $info = $bytes ? @getimagesizefromstring($bytes) : false;
+        if (! $bytes || ! $info || ! in_array($info['mime'], ['image/png', 'image/jpeg'], true)) {
+            return;
+        }
+        $ext = $info['mime'] === 'image/png' ? 'png' : 'jpg';
+        $mediaName = 'custom-cover-logo.'.$ext;
+        $zip->addFromString('word/media/'.$mediaName, $bytes);
+
+        $rels = new DOMDocument;
+        if ($rels->loadXML((string) $zip->getFromName('word/_rels/document.xml.rels'), LIBXML_NONET)) {
+            foreach ($rels->documentElement->childNodes as $rel) {
+                if ($rel instanceof DOMElement && $rel->getAttribute('Id') === 'rIdCoverLogo') {
+                    $rel->setAttribute('Target', 'media/'.$mediaName);
+                }
+            }
+            $zip->addFromString('word/_rels/document.xml.rels', $rels->saveXML());
+        }
+    }
+
+    private function updateSchoolLetterheads(DOMDocument $dom, DOMXPath $xpath, ZipArchive $zip, array $header, string $master): void
+    {
         $kopXml = $this->institutionalHeader($zip, $header, $master);
         $frag = new DOMDocument;
-        $frag->loadXML('<w:body xmlns:w="'.self::W.'">'.$kopXml.'</w:body>', LIBXML_NONET);
-
-        $newTable = null;
-        $newPostal = null;
+        if (! $frag->loadXML('<w:body xmlns:w="'.self::W.'">'.$kopXml.'</w:body>', LIBXML_NONET)) {
+            return;
+        }
+        $protoTable = null;
+        $protoPostal = null;
         foreach ($frag->documentElement->childNodes as $node) {
-            if ($node->localName === 'tbl' && ! $newTable) {
-                $newTable = $dom->importNode($node, true);
-            } elseif ($node->localName === 'p' && ! $newPostal) {
-                $newPostal = $dom->importNode($node, true);
+            if ($node->localName === 'tbl' && ! $protoTable) {
+                $protoTable = $node;
+            } elseif ($node->localName === 'p' && ! $protoPostal) {
+                $protoPostal = $node;
             }
         }
-
-        $body = $xpath->query('//w:body')->item(0);
-        if (! $body || ! $newTable || ! $newPostal) {
+        $body = $xpath->query('/w:document/w:body')->item(0);
+        if (! $body || ! $protoTable || ! $protoPostal) {
             return;
         }
 
-        $existingTable0 = $xpath->query('//w:tbl[1]', $body)->item(0);
-        $existingPostal = $xpath->query('//w:tbl[1]/following-sibling::w:p[1]', $body)->item(0);
-
-        if ($existingTable0) {
-            $body->insertBefore($newTable, $existingTable0);
-            $body->insertBefore($newPostal, $existingTable0);
-            $body->removeChild($existingTable0);
-            if ($existingPostal) {
-                $body->removeChild($existingPostal);
+        // Replace every school kop table (Page 1 and Page 2 on multi-page Perencanaan / Klarifikasi-Nego)
+        $kopTables = iterator_to_array($xpath->query('w:tbl[w:tblGrid/w:gridCol[1][@w:w="1300"] and w:tblGrid/w:gridCol[2][@w:w="8340"]]', $body));
+        if (empty($kopTables)) {
+            $firstTbl = $xpath->query('w:tbl[1]', $body)->item(0);
+            if ($firstTbl) {
+                $kopTables = [$firstTbl];
             }
-        } else {
-            $body->insertBefore($newPostal, $body->firstChild);
-            $body->insertBefore($newTable, $newPostal);
         }
 
-        // Check if there is a second kop table (like in Klarifikasi-Nego section 2)
-        $secondKop = $xpath->query('//w:tbl[w:tr/w:tc[2]//w:p[contains(.,"DINAS PENDIDIKAN") or contains(.,"PEMERINTAH")]]', $body);
-        foreach ($secondKop as $idx => $tbl) {
-            if ($idx > 0) {
-                $cell2 = $xpath->query('w:tr[1]/w:tc[2]', $tbl)->item(0);
-                if ($cell2) {
-                    $paragraphs = iterator_to_array($xpath->query('w:p', $cell2));
-                    $fields = [
-                        0 => ['text' => $header['government'] ?: 'PEMERINTAH PROVINSI DAERAH KHUSUS IBUKOTA JAKARTA', 'size' => 24, 'bold' => true],
-                        1 => ['text' => $header['department'] ?: 'DINAS PENDIDIKAN', 'size' => 22, 'bold' => true],
-                        2 => ['text' => mb_strtoupper($header['name'] ?? ''), 'size' => 40, 'bold' => true],
-                        3 => ['text' => $header['address'] ?? '', 'size' => 22, 'bold' => false],
-                        4 => ['text' => $header['contacts'] ?? '', 'size' => 22, 'bold' => false],
-                        5 => ['text' => $header['online'] ?? '', 'size' => 22, 'bold' => false],
-                    ];
-                    foreach ($fields as $fIdx => $f) {
-                        if (isset($paragraphs[$fIdx])) {
-                            $this->fillHeaderParagraph($dom, $xpath, $paragraphs[$fIdx], $f['text'], $f['size']);
-                        }
-                    }
+        foreach ($kopTables as $existingTbl) {
+            $newTbl = $dom->importNode($protoTable, true);
+            $newPostal = $dom->importNode($protoPostal, true);
+            $nextP = $xpath->query('following-sibling::w:p[1]', $existingTbl)->item(0);
+            $body->insertBefore($newTbl, $existingTbl);
+            $body->insertBefore($newPostal, $existingTbl);
+            $body->removeChild($existingTbl);
+            if ($nextP && str_starts_with(trim($nextP->textContent), 'Kode Pos')) {
+                $body->removeChild($nextP);
+            }
+        }
+    }
+
+    private function populateItemTables(DOMDocument $dom, DOMXPath $xpath, array $content): void
+    {
+        $items = $content['items'] ?? [];
+        $contentHelper = app(SpjDocumentContent::class);
+        $rate = $content['vat_rate_text'] ?? $contentHelper->decimal((float) ($content['vat_rate'] ?? SalesTax::VAT_PERCENT));
+
+        foreach ($xpath->query('//w:tbl') as $tbl) {
+            // Update "PPN" header cell to "PPN 11%" (or recorded invoice VAT rate)
+            foreach ($xpath->query('.//w:tc', $tbl) as $cell) {
+                if (strcasecmp(trim($cell->textContent), 'PPN') === 0) {
+                    $this->setCellText($cell, "PPN {$rate}%", $xpath, $dom);
                 }
             }
+
+            $templateRow = null;
+            foreach ($xpath->query('w:tr', $tbl) as $row) {
+                if (str_contains($row->textContent, '{{ITEM_NAME}}')) {
+                    $templateRow = $row;
+                    break;
+                }
+            }
+            if (! $templateRow) {
+                continue;
+            }
+
+            foreach ($items as $item) {
+                $clone = $templateRow->cloneNode(true);
+                $qtyText = $item['quantity_text'] ?? $contentHelper->decimal((float) ($item['quantity'] ?? 0));
+                $unit = trim((string) ($item['unit'] ?? 'Unit'));
+                $specs = trim((string) ($item['specs'] ?? ''));
+                $name = trim((string) ($item['name'] ?? ''));
+                $nameWithSpecs = ($specs !== '' && ($content['key'] ?? '') !== 'spk') ? "{$name}\n{$specs}" : $name;
+
+                $rowTokens = [
+                    '{{ITEM_NAME}}' => $nameWithSpecs,
+                    '{{ITEM_QTY}}' => $qtyText,
+                    '{{ITEM_UNIT}}' => $unit,
+                    '{{ITEM_QTY_UNIT}}' => trim("{$qtyText} {$unit}"),
+                    '{{ITEM_SPECS}}' => $specs !== '' ? $specs : '',
+                    '{{ITEM_OFFER}}' => $contentHelper->money((float) ($item['offer'] ?? $item['price'] ?? 0)),
+                    '{{ITEM_PRICE}}' => $contentHelper->money((float) ($item['price'] ?? 0)),
+                    '{{ITEM_NETTO}}' => $contentHelper->money((float) ($item['display_total'] ?? $item['total'] ?? 0)),
+                    '{{ITEM_PPN}}' => $contentHelper->money((float) ($item['vat'] ?? 0)),
+                    '{{ITEM_BRUTO}}' => $contentHelper->money((float) ($item['gross'] ?? 0)),
+                ];
+
+                $firstCell = $xpath->query('w:tc[1]', $clone)->item(0);
+                if ($firstCell && trim($firstCell->textContent) === '1') {
+                    $this->setCellText($firstCell, (string) ($item['no'] ?? 1), $xpath, $dom);
+                }
+
+                foreach ($xpath->query('.//w:p', $clone) as $p) {
+                    $this->replaceInParagraph($p, $rowTokens, $xpath, $dom);
+                }
+
+                $templateRow->parentNode->insertBefore($clone, $templateRow);
+            }
+
+            $templateRow->parentNode->removeChild($templateRow);
         }
     }
 
-    private function indonesianDateParts(string $dateStr): array
+    private function buildPlaceholderMap(array $content): array
     {
-        $months = [
-            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
-            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
-            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
-        ];
-        $days = [
-            'Sunday' => 'Minggu', 'Monday' => 'Senin', 'Tuesday' => 'Selasa',
-            'Wednesday' => 'Rabu', 'Thursday' => 'Kamis', 'Friday' => 'Jumat', 'Saturday' => 'Sabtu',
-        ];
-        $d = null;
-        if (preg_match('/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/u', trim($dateStr), $m)) {
-            $monthIdx = array_search(ucfirst(strtolower($m[2])), array_map('ucfirst', $months));
-            if ($monthIdx) {
-                $d = \DateTime::createFromFormat('Y-m-d', sprintf('%04d-%02d-%02d', $m[3], $monthIdx, $m[1]));
-            }
-        } elseif (preg_match('/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/', trim($dateStr), $m)) {
-            $d = \DateTime::createFromFormat('d/m/Y', trim($dateStr));
-        } else {
-            $ts = strtotime($dateStr);
-            if ($ts) {
-                $d = (new \DateTime)->setTimestamp($ts);
-            }
+        $helper = app(SpjDocumentContent::class);
+        $dateStr = (string) ($content['date'] ?? now(config('app.business_timezone', 'Asia/Jakarta'))->format('d/m/Y'));
+        $dateParts = $helper->indonesianDateParts($dateStr);
+        $city = trim((string) (($content['city'] ?? '') ?: 'Jakarta'));
+        $printedDate = (string) (($content['printed_date'] ?? '') ?: $dateParts['full']);
+        $cityDate = (string) (($content['city_date'] ?? '') ?: "{$city}, {$printedDate}");
+
+        $schoolRaw = (string) ($content['customer_name'] ?? ($content['institutional_header']['name'] ?? ''));
+        $schoolDisplay = (string) (($content['school_display_name'] ?? '') ?: SpjLetterhead::expandSchoolName($schoolRaw));
+        $schoolOfficial = (string) (($content['school_official_name'] ?? '') ?: SpjLetterhead::expandSchoolName(($content['institutional_header']['name'] ?? '') ?: $schoolDisplay));
+        $schoolUpper = mb_strtoupper($schoolOfficial ?: $schoolDisplay);
+
+        $head = $content['institutional_header'] ?? [];
+        $govLine = trim((string) (($head['government'] ?? '') ?: 'PEMERINTAH PROVINSI DAERAH KHUSUS IBUKOTA JAKARTA'));
+        $deptLine = trim((string) (($head['department'] ?? '') ?: 'DINAS PENDIDIKAN'));
+        $schoolAddress = trim((string) (($content['school_address'] ?? '') ?: ($head['address'] ?? ($content['address'] ?? ''))));
+        $schoolContacts = trim(implode(' ', array_filter([
+            $head['contacts'] ?? '',
+            $head['online'] ?? '',
+            ! empty($head['postal_code']) ? 'Kode Pos : '.$head['postal_code'] : '',
+        ])));
+        $schoolPhone = trim((string) ($content['school_phone'] ?? ''));
+        if ($schoolPhone === '' && ! empty($head['contacts'])) {
+            $schoolPhone = trim((string) preg_replace('/^Telepon:\s*/i', '', explode('|', $head['contacts'])[0]));
         }
-        if (! $d) {
-            $d = new \DateTime;
-        }
-        $dayName = $days[$d->format('l')] ?? 'Senin';
-        $day = $d->format('d');
-        $monthName = $months[(int) $d->format('n')] ?? 'Januari';
-        $year = $d->format('Y');
 
-        return [
-            'day_name' => $dayName,
-            'day' => $day,
-            'month_name' => $monthName,
-            'year' => $year,
-            'full' => "$day $monthName $year",
-        ];
-    }
+        $cityChars = preg_split('//u', mb_strtoupper(preg_replace('/\s+.*$/u', '', $city)), -1, PREG_SPLIT_NO_EMPTY);
+        $spacedCity = $cityChars ? implode(' ', $cityChars) : mb_strtoupper($city);
 
-    private function replaceTextPlaceholders(DOMDocument $dom, DOMXPath $xpath, array $content): void
-    {
-        $dateStr = $content['date'] ?? date('d/m/Y');
-        $dateParts = $this->indonesianDateParts($dateStr);
-        $city = $content['city'] ?: 'Jakarta';
-        $fullCityDate = $city.', '.$dateParts['full'];
-        $docNumber = $content['number'] ?? '';
-        $schoolRaw = $content['customer_name'] ?? ($content['institutional_header']['name'] ?? ($content['letterhead'] ?? ''));
-        $schoolName = SpjLetterhead::expandSchoolName($schoolRaw);
-        $schoolUpper = mb_strtoupper($schoolName);
-        $customerAddress = $content['institutional_header']['address'] ?? ($content['address'] ?? ($content['metadata']['customer_address'] ?? ''));
-        $activity = $content['activity'] ?? ($content['project_name'] ?? '');
-        $fiscalYear = $content['fiscal_year'] ?? date('Y');
-        $fundingSource = $content['funding_source'] ?? 'BOS';
-        $accountCode = $content['account_code'] ?? '-';
-        $budgetCeiling = isset($content['budget_ceiling']) && $content['budget_ceiling'] > 0 ? 'Rp '.number_format($content['budget_ceiling'], 0, ',', '.') : '';
-        $terbilang = $content['terbilang'] ?? '';
-        $picName = $content['pic_name'] ?? '';
-        $picNip = $content['pic_nip'] ?? '';
+        $activity = trim((string) ($content['activity'] ?? ($content['project_name'] ?? '')));
+        $subActivity = trim((string) (($content['sub_activity'] ?? '') ?: $activity));
+        $activityWithSub = trim((string) (($content['activity_with_sub'] ?? '') ?: ($subActivity !== '' && mb_strtolower($subActivity) !== mb_strtolower($activity) ? "{$activity} ({$subActivity})" : $activity)));
+        $category = trim((string) (($content['category'] ?? '') ?: 'Belanja Bahan-Bahan Lainnya'));
+        $accountCode = trim((string) (($content['account_code'] ?? '') ?: $category));
+        $fiscalYear = (string) (($content['fiscal_year'] ?? '') ?: now(config('app.business_timezone', 'Asia/Jakarta'))->format('Y'));
+        $funding = trim((string) (($content['funding_source'] ?? '') ?: 'BOP'));
+        $expandedFunding = trim((string) (($content['expanded_funding_source'] ?? '') ?: ($funding === 'BOP' ? 'Bantuan Operasional Pendidikan (BOP)' : $funding)));
+        $company = trim((string) (($content['company_name'] ?? '') ?: 'CV. ALPHARO ARTHA JAYA'));
 
-        if (! empty($content['signatures'])) {
+        $directorName = trim((string) (($content['director_name'] ?? '') ?: ($content['signatures'][0]['name'] ?? 'Franklin Janwar')));
+        $directorTitle = trim((string) (($content['director_title'] ?? '') ?: ($content['signatures'][0]['title'] ?? 'Direktur')));
+        $picName = trim((string) ($content['pic_name'] ?? ''));
+        $picNip = trim((string) ($content['pic_nip'] ?? ''));
+        $picTitle = trim((string) (($content['pic_title'] ?? '') ?: 'Kepala Sekolah'));
+        if ($picName === '' && ! empty($content['signatures'])) {
             foreach ($content['signatures'] as $sig) {
                 if (($sig['label'] ?? '') !== 'Penyedia' && ! empty($sig['name'])) {
-                    if (! $picName) {
-                        $picName = $sig['name'];
-                    }
-                    if (! $picNip && ! empty($sig['identity'])) {
-                        $picNip = $sig['identity'];
-                    }
+                    $picName = $sig['name'];
+                    $picNip = $picNip ?: (string) ($sig['identity'] ?? '');
                 }
             }
         }
 
-        $examNumber = $content['exam_number'] ?? $docNumber;
-        $orderNumber = $content['order_number'] ?? $docNumber;
-        $grossMoney = isset($content['gross']) ? 'Rp '.number_format($content['gross'], 0, ',', '.') : '';
+        $subtotal = (float) ($content['subtotal'] ?? 0);
+        $vat = (float) ($content['vat'] ?? 0);
+        $gross = (float) ($content['gross'] ?? 0);
+        $paidAmount = (float) ($content['paid_amount'] ?? $gross);
+        $vatRateText = (string) (($content['vat_rate_text'] ?? '') ?: $helper->decimal((float) ($content['vat_rate'] ?? SalesTax::VAT_PERCENT)));
+        $terbilang = trim((string) (($content['terbilang'] ?? '') ?: $helper->words(($content['key'] ?? '') === 'kuitansi' ? $paidAmount : $gross)));
+        $budgetCeiling = (float) ($content['budget_ceiling'] ?? 0);
+        $paguFormatted = trim((string) (($content['pagu_formatted'] ?? '') ?: ($budgetCeiling > 0 ? 'Rp. '.number_format($budgetCeiling, 0, ',', '.').',-' : $helper->money($gross).',-')));
 
-        $replacements = [
-            // Exact dotted strings & numbers
-            'Nomor : ....................................................' => 'Nomor : '.$docNumber,
-            ': ................................' => ': '.$docNumber,
-            'Nomor SPK : ................................' => 'Nomor SPK : '.$docNumber,
-            'No. ....................................................' => 'No. '.$docNumber,
-            'No. ................................' => 'No. '.$docNumber,
-            'Nomor : …………………….' => 'Nomor : '.$docNumber,
-            'No. : …………………….' => 'No. : '.$docNumber,
-            'No : …………………….' => 'No : '.$docNumber,
-            'Nomor Surat Pemeriksaan : ' => 'Nomor Surat Pemeriksaan : '.$examNumber,
-            'Nomor Surat Pemesanan : ....................................................' => 'Nomor Surat Pemesanan : '.$orderNumber,
+        $spelledLegalDate = (string) (($content['spelled_legal_date'] ?? '') ?: "Pada hari ini {$dateParts['day_name']} Tanggal ".$helper->wordsWithoutCurrency($dateParts['day_int'])." Bulan {$dateParts['month_name']} Tahun ".$helper->wordsWithoutCurrency((int) $dateParts['year']));
 
-            // Date & City
-            'Jakarta, .... ................ ....' => $fullCityDate,
-            '.... ................ ....' => $dateParts['full'],
-            '………………, ……………… 20……' => $fullCityDate,
-            'Jakarta, ……………… 20……' => $fullCityDate,
-            '……………… 20……' => $dateParts['full'],
-            'Pada hari ini, ................ tanggal .... bulan ................ tahun ........' => "Pada hari ini, {$dateParts['day_name']} tanggal {$dateParts['day']} bulan {$dateParts['month_name']} tahun {$dateParts['year']}",
+        $negoDateRaw = (string) ($content['nego_date'] ?? '');
+        $negoParts = $negoDateRaw !== '' ? $helper->indonesianDateParts($negoDateRaw) : $dateParts;
+        $negoDateLong = (string) (($content['nego_date_long'] ?? '') ?: $negoParts['full']);
+        $negoDayName = (string) (($content['nego_day_name'] ?? '') ?: $negoParts['day_name']);
+        $negoCityDate = (string) (($content['nego_city_date'] ?? '') ?: "{$city}, {$negoDateLong}");
+        $tempatNego = trim((string) ($content['tempat_negosiasi'] ?? ''));
+        if ($tempatNego === '') {
+            $tempatNego = trim($schoolDisplay.($schoolAddress !== '' ? "\n".$schoolAddress : ''));
+        }
 
-            // Institution / School Name
-            'Nama Satuan Pendidikan : ....................................................' => 'Nama Satuan Pendidikan : '.$schoolName,
-            'Nama Satuan Pendidikan : ………………………………' => 'Nama Satuan Pendidikan : '.$schoolName,
-            'Nama Satuan Pendidikan' => 'Nama Satuan Pendidikan : '.$schoolName,
-            'Alamat Satuan Pendidikan : ................................................................................................' => 'Alamat Satuan Pendidikan : '.$customerAddress,
-            'Alamat Satuan Pendidikan : ………………………………………………………………' => 'Alamat Satuan Pendidikan : '.$customerAddress,
-            'SEKOLAH MENENGAH ...................' => $schoolName,
-            'SEKOLAH MENENGAH ...............' => $schoolName,
-            'SEKOLAH MENENGAH ………….' => $schoolName,
-            'SEKOLAH MENENGAH ................' => $schoolName,
-            'SEKOLAH MENENGAH .....................' => $schoolName,
-            'Dalam hal ini bertindak untuk dan atas nama .................................................... sebagai PIHAK PERTAMA' => "Dalam hal ini bertindak untuk dan atas nama {$schoolName} sebagai PIHAK PERTAMA",
-            'yang diserahkan oleh CV ALPHARO ARTHA JAYA kepada ...................................................., sebagaimana daftar barang/jasa terlampir.' => "yang diserahkan oleh CV ALPHARO ARTHA JAYA kepada {$schoolName}, sebagaimana daftar barang/jasa terlampir.",
-            'Sudah Terima dari : ....................................................' => "Sudah Terima dari : {$picName} ({$schoolName})",
-            "Sudah Terima dari\n:\n...................................................." => "Sudah Terima dari : {$picName} ({$schoolName})",
-            'Menunjuk Surat Permintaan Penawaran Harga dari ………………,' => "Menunjuk Surat Permintaan Penawaran Harga dari {$schoolName},",
-            'Menunjuk Surat Permintaan Penawaran Harga dari ………………' => "Menunjuk Surat Permintaan Penawaran Harga dari {$schoolName}",
-            'Kepada .................................................... ....................................................' => "Kepada {$schoolName} ({$picName})",
-            'Kepada Yth. ....................................................' => "Kepada Yth. {$schoolName} ({$picName})",
-            'Kepada Yth ....................................................' => "Kepada Yth. {$schoolName} ({$picName})",
+        $penawaranDateRaw = (string) ($content['penawaran_date'] ?? '');
+        $penawaranDateLong = (string) (($content['penawaran_date_long'] ?? '') ?: ($penawaranDateRaw !== '' ? $helper->indonesianDateParts($penawaranDateRaw)['full'] : $printedDate));
+        $spphDateLong = (string) (($content['spph_date_long'] ?? '') ?: $printedDate);
+        $orderDateLong = (string) (($content['order_date_long'] ?? '') ?: $printedDate);
+        $startDateLong = (string) (($content['start_date_long'] ?? '') ?: $printedDate);
+        $endDateLong = (string) (($content['end_date_long'] ?? '') ?: $printedDate);
+        $waktuSerahTerima = trim((string) ($content['waktu_pelaksanaan'] ?? '')) ?: $endDateLong;
+        $lokasiRaw = trim((string) ($content['lokasi_pekerjaan'] ?? ''));
+        $lokasiSerahTerima = $lokasiRaw !== '' ? $lokasiRaw : $schoolDisplay;
+        $lokasiDokumentasi = ($lokasiRaw !== '' && ! str_contains(mb_strtolower($lokasiRaw), mb_strtolower($schoolDisplay)))
+            ? "{$schoolDisplay} — {$lokasiRaw}"
+            : ($lokasiRaw !== '' ? $lokasiRaw : $schoolDisplay);
 
-            // Activity / Pekerjaan
-            'Sehubungan dengan kegiatan pengadaan ....................................................' => "Sehubungan dengan kegiatan pengadaan {$activity}",
-            'kegiatan pengadaan ....................................................' => "kegiatan pengadaan {$activity}",
-            'Paket Pekerjaan : ....................................................' => "Paket Pekerjaan : {$activity}",
-            'Nama pekerjaan : ....................................................' => "Nama pekerjaan : {$activity}",
-            'Nama Kegiatan : ....................................................' => "Nama Kegiatan : {$activity}",
-            'Nama Pekerjaan : ………………' => "Nama Pekerjaan : {$activity}",
-            'PIHAK PERTAMA menyerahkan pekerjaan .................................................... kepada PIHAK KEDUA' => "PIHAK PERTAMA menyerahkan pekerjaan {$activity} kepada PIHAK KEDUA",
-            'penawaran harga untuk ………………………………. Harga penawaran' => "penawaran harga untuk {$activity}. Harga penawaran",
-            'penawaran harga untuk ……………………………….' => "penawaran harga untuk {$activity}.",
+        $driverName = trim((string) ($content['driver_name'] ?? ''));
+        $pengirimSuratJalan = ($driverName ?: '........................')."\nDriver";
+        $penerimaSuratJalan = $picName !== '' ? $picName : '..................................';
 
-            // Terbilang & Amounts
-            'Terbilang : ....................................................' => 'Terbilang : '.$terbilang,
-            'Terbilang : ……………………………' => 'Terbilang : '.$terbilang,
-            '# .................................................... #' => '# '.$terbilang.' #',
-            'Rp. ……………… (………………………………)' => $grossMoney.' ('.$terbilang.')',
-            'Rp. ………..' => 'Rp '.number_format($content['paid_amount'] ?: ($content['net'] ?? 0), 0, ',', '.'),
+        $organisasiCover = $schoolOfficial !== '' && mb_strtolower($schoolOfficial) !== mb_strtolower($schoolDisplay) && $schoolDisplay !== ''
+            ? "{$schoolOfficial} ({$schoolDisplay})"
+            : ($schoolOfficial ?: $schoolDisplay);
 
-            // Signers & NIP
-            '(………………………..)' => '('.$picName.')',
-            '(……………….)' => '('.$picName.')',
-            '(…………………………….)' => '('.$picName.')',
-            '(………………)' => '('.$picName.')',
-            'NIP. ................' => 'NIP. '.$picNip,
-            'NIP : …….' => 'NIP. '.$picNip,
-            'NIP. …….' => 'NIP. '.$picNip,
-            'NIP: ……..' => 'NIP. '.$picNip,
-            'NIP. ...........' => 'NIP. '.$picNip,
-            'Kepala Sekolah....................................................' => "Kepala Sekolah\n{$picName}",
-            "Kepala Sekolah\n...................................................." => "Kepala Sekolah\n{$picName}",
+        $narasiSpph = (string) (($content['narasi_spph'] ?? '') ?: "Sehubungan dengan adanya kegiatan {$activity} dengan Kode Rekening {$accountCode} di dalam dana {$funding} Tahun Anggaran {$fiscalYear}. Bersama ini kami {$schoolDisplay} mengajukan kebutuhan barang yang diperlukan sebagai berikut :");
+        $narasiPenawaran = (string) (($content['narasi_penawaran'] ?? '') ?: "Menunjuk Surat Permintaan Penawaran Harga tanggal {$spphDateLong}, perihal permintaan penawaran harga {$schoolDisplay} untuk kegiatan {$subActivity} {$funding} Tahun Anggaran {$fiscalYear}, bersama ini kami mengajukan penawaran dengan total harga sebesar:");
+        $narasiPesanan = (string) (($content['narasi_pesanan'] ?? '') ?: "Sehubungan dengan kegiatan {$activity}, dengan ini kami mengajukan permintaan pembelian langsung kepada saudara untuk dapat dikirimkan tepat pada waktunya, dengan spesifikasi sebagai berikut :");
+        $narasiBastCompany = (string) (($content['narasi_bast_company'] ?? '') ?: 'Barang/jasa tersebut telah diterima dalam keadaan baik, lengkap, dan sesuai dengan spesifikasi serta ketentuan dalam Surat Pesanan. Demikian Berita Acara Serah Terima Barang/Jasa (BAST) ini dibuat dengan sebenarnya dan tanpa paksaan dari pihak manapun untuk digunakan sebagaimana mestinya.');
+        $instruksiPenyedia = (string) (($content['instruksi_penyedia'] ?? '') ?: 'Penagihan hanya dapat dilakukan setelah penyelesaian pekerjaan yang diperintahkan dalam SPK ini dan dibuktikan dengan Surat Hasil Pemeriksaan dan Berita Acara Serah Terima.');
+
+        $kuitansiDesc = trim((string) (($content['kuitansi_payment_description'] ?? '') ?: "Pembelian Barang/Jasa {$activityWithSub}, yang dibiayai dari {$expandedFunding} Tahun Anggaran {$fiscalYear}"));
+        $sudahTerimaDari = $picName !== '' ? mb_strtoupper($schoolDisplay)." ({$picName})" : mb_strtoupper($schoolDisplay);
+
+        return [
+            '{{NOMOR_DOKUMEN}}' => (string) ($content['number'] ?? ''),
+            '{{TANGGAL_PANJANG}}' => $printedDate,
+            '{{KOTA_TANGGAL}}' => $cityDate,
+            '{{KALIMAT_HARI_TANGGAL}}' => $spelledLegalDate,
+            '{{ORGANISASI_SKPD}}' => $organisasiCover,
+            '{{NAMA_SATUAN_PENDIDIKAN}}' => $schoolDisplay ?: $schoolOfficial,
+            '{{NAMA_SEKOLAH_UPPER}}' => $schoolUpper,
+            '{{ALAMAT_SATUAN_PENDIDIKAN}}' => $schoolAddress !== '' ? $schoolAddress : '-',
+            '{{ALAMAT_SEKOLAH}}' => $schoolAddress,
+            '{{KONTAK_SEKOLAH}}' => $schoolContacts,
+            '{{TELEPON_SEKOLAH}}' => $schoolPhone !== '' ? $schoolPhone : '-',
+            '{{PEMERINTAH_PROVINSI}}' => $govLine,
+            '{{DINAS_INSTANSI}}' => $deptLine,
+            '{{KOTA_SPASI}}' => $spacedCity,
+            '{{NAMA_KEGIATAN}}' => $activity,
+            '{{RINCIAN_KEGIATAN}}' => $subActivity,
+            '{{PAKET_PEKERJAAN}}' => $subActivity ?: $activity,
+            '{{KEGIATAN_DENGAN_SUB}}' => $activityWithSub,
+            '{{SUB_KEGIATAN_UPPER}}' => mb_strtoupper($subActivity ?: $activity),
+            '{{KATEGORI_BARANG_JASA}}' => $category,
+            '{{KODE_REKENING}}' => $accountCode,
+            '{{TAHUN_ANGGARAN}}' => $fiscalYear,
+            '{{SUMBER_DANA}}' => $funding,
+            '{{SUMBER_DANA_LENGKAP}}' => $expandedFunding,
+            '{{PAGU_ANGGARAN}}' => $paguFormatted,
+            '{{NAMA_PELAKSANA}}' => $company,
+            '{{WAKTU_SERAH_TERIMA}}' => $waktuSerahTerima,
+            '{{LOKASI_SERAH_TERIMA}}' => $lokasiSerahTerima,
+            '{{LOKASI_DOKUMENTASI}}' => $lokasiDokumentasi.($picName !== '' ? " ({$picName})" : ''),
+            '{{NAMA_KEPALA_SEKOLAH}}' => $picName !== '' ? $picName : '..................................',
+            '{{NIP_KEPALA_SEKOLAH}}' => $picNip !== '' ? "NIP. {$picNip}" : 'NIP. ..........................',
+            '{{JABATAN_PIC}}' => $picTitle,
+            '{{NAMA_DIREKTUR}}' => $directorName,
+            '{{JABATAN_DIREKTUR}}' => $directorTitle,
+            '{{PPN_RATE}}' => $vatRateText,
+            '{{TOTAL_NETTO}}' => $helper->money($subtotal),
+            '{{TOTAL_PPN}}' => $helper->money($vat),
+            '{{TOTAL_BRUTO}}' => $helper->money($gross),
+            '{{GROSS_DASH}}' => 'Rp. '.number_format($gross, 0, ',', '.').',-',
+            '{{NOMINAL_KUITANSI}}' => 'Rp. '.number_format($paidAmount, 0, ',', '.').',-',
+            '{{TERBILANG}}' => $terbilang,
+            '{{SUDAH_TERIMA_DARI}}' => $sudahTerimaDari,
+            '{{UNTUK_PEMBAYARAN}}' => $kuitansiDesc,
+            '{{NARASI_SPPH}}' => $narasiSpph,
+            '{{NARASI_PENAWARAN}}' => $narasiPenawaran,
+            '{{NARASI_PESANAN}}' => $narasiPesanan,
+            '{{NARASI_BAST_COMPANY}}' => $narasiBastCompany,
+            '{{INSTRUKSI_PENYEDIA}}' => $instruksiPenyedia,
+            '{{NOMOR_PENAWARAN}}' => (string) (($content['penawaran_number'] ?? '') ?: ($content['number'] ?? '')),
+            '{{TANGGAL_PENAWARAN}}' => $penawaranDateLong,
+            '{{HARI_NEGO}}' => $negoDayName,
+            '{{TANGGAL_NEGO}}' => $negoDateLong,
+            '{{KOTA_TANGGAL_NEGO}}' => $negoCityDate,
+            '{{JAM_NEGO}}' => (string) (($content['jam_negosiasi'] ?? '') ?: 'Pukul 09.00 WIB - selesai'),
+            '{{TEMPAT_NEGO}}' => $tempatNego,
+            '{{HASIL_NEGO}}' => (string) (($content['nego_result'] ?? '') ?: 'Sepakat'),
+            '{{NOMOR_PESANAN}}' => (string) (($content['order_number'] ?? '') ?: ($content['number'] ?? '')),
+            '{{TANGGAL_PESANAN}}' => $orderDateLong,
+            '{{TANGGAL_MULAI}}' => $startDateLong,
+            '{{TANGGAL_SELESAI}}' => $endDateLong,
+            '{{PENERIMA_SURAT_JALAN}}' => $penerimaSuratJalan,
+            '{{PENGIRIM_SURAT_JALAN}}' => $pengirimSuratJalan,
         ];
+    }
 
-        // Specific document title & field adjustments
-        if (($content['key'] ?? '') === 'perencanaan') {
-            $replacements['HARGA PERKIRAAN SENDIRI (HPS)'] = "DOKUMEN PERENCANAAN PENGADAAN\nNomor : {$docNumber}\nTanggal : {$dateStr}";
-            $replacements['HARGA PERKIRAAN SENDIRI'] = "PERENCANAAN PENGADAAN\nNomor : {$docNumber}\nTanggal : {$dateStr}";
-            if (! empty($content['waktu_pelaksanaan'])) {
-                $replacements['Sumber Dana'] = 'Waktu Pelaksanaan : '.$content['waktu_pelaksanaan']."\nSumber Dana";
-            }
-        } elseif (($content['key'] ?? '') === 'hps') {
-            $replacements['HARGA PERKIRAAN SENDIRI (HPS)'] = "HARGA PERKIRAAN SENDIRI (HPS)\nNomor : {$docNumber}\nTanggal : {$dateStr}";
-        } elseif (($content['key'] ?? '') === 'cover_project') {
-            $replacements['SURAT PERMINTAAN PENAWARAN HARGA'] = 'LAPORAN SURAT PERTANGGUNGJAWABAN PENGADAAN';
-            $replacements['PERMINTAAN PENAWARAN HARGA'] = 'LAPORAN SURAT PERTANGGUNGJAWABAN PENGADAAN';
-            $replacements['Permintaan Penawaran Harga Barang'] = 'LAPORAN SURAT PERTANGGUNGJAWABAN PENGADAAN';
-            $replacements['Permintaan Penawaran Harga'] = 'LAPORAN SURAT PERTANGGUNGJAWABAN PENGADAAN';
-            $replacements[$fullCityDate] = $fullCityDate.' ('.$dateStr.')';
-        } elseif (($content['key'] ?? '') === 'spph') {
-            $replacements['Permintaan Penawaran Harga Barang'] = "SURAT PERMINTAAN PENAWARAN HARGA\nTanggal : {$dateStr}";
-            $replacements['Permintaan Penawaran Harga'] = "SURAT PERMINTAAN PENAWARAN HARGA\nTanggal : {$dateStr}";
-            $replacements[$fullCityDate] = $fullCityDate.' ('.$dateStr.')';
-        } elseif (($content['key'] ?? '') === 'bukti_foto') {
-            $replacements['LAMPIRAN DOKUMENTASI PEKERJAAN'] = "LAMPIRAN DOKUMENTASI PEKERJAAN\nNomor : {$docNumber}\nTanggal : {$dateStr}\n{$schoolName} - {$picName}";
-        } elseif (($content['key'] ?? '') === 'penawaran') {
-            $replacements['Surat Penawaran Harga'] = "SURAT PENAWARAN HARGA\nTanggal : {$dateStr}";
-            $replacements['Surat Penawaran'] = "SURAT PENAWARAN HARGA\nTanggal : {$dateStr}";
-            $replacements[$fullCityDate] = $fullCityDate.' ('.$dateStr.')';
-            $tbl0 = $xpath->query('//w:tbl')->item(0);
-            if ($tbl0) {
-                $r0c2 = $xpath->query('w:tr[1]/w:tc[3]', $tbl0)->item(0);
-                if ($r0c2) {
-                    $this->setCellText($r0c2, $docNumber, $xpath, $dom);
-                }
-            }
-            $allP = iterator_to_array($xpath->query('//w:p'));
-            foreach ($allP as $idx => $pItem) {
-                $t = trim($pItem->textContent);
-                if ($t === '…………………….') {
-                    $this->setParagraphText($pItem, $schoolName, $xpath, $dom);
-                } elseif (preg_match('/^…{10,}\.$/u', $t)) {
-                    $this->setParagraphText($pItem, $picName ? "Up. {$picName} (Kepala Sekolah)" : $customerAddress, $xpath, $dom);
-                }
-            }
-        } elseif (($content['key'] ?? '') === 'klarifikasi_nego') {
-            $replacements['DOKUMEN HASIL NEGOSIASI'] = "BERITA ACARA KLARIFIKASI DAN NEGOSIASI\nTanggal : {$dateStr}";
-            $replacements[': ................................'] = ': '.$docNumber;
-            $replacements['surat saudara nomor : ………………………………'] = "surat saudara nomor : {$docNumber}";
-            $replacements[$fullCityDate] = $fullCityDate.' ('.$dateStr.')';
-        } elseif (($content['key'] ?? '') === 'permintaan_penawaran') {
-            $replacements['SURAT PESANAN'] = "SURAT PESANAN\nTanggal : {$dateStr}";
-            $replacements[$fullCityDate] = $fullCityDate.' ('.$dateStr.')';
-        } elseif (($content['key'] ?? '') === 'spk') {
-            $replacements['SURAT PERINTAH KERJA (SPK)'] = "SURAT PERINTAH KERJA (SPK)\nTanggal : {$dateStr}";
-            $replacements[$fullCityDate] = $fullCityDate.' ('.$dateStr.')';
-        } elseif (($content['key'] ?? '') === 'hasil_pemeriksaan') {
-            $replacements['SURAT HASIL PEMERIKSAAN'] = "BERITA ACARA HASIL PEMERIKSAAN\nTanggal : {$dateStr}";
-            $replacements['BERITA ACARA HASIL PEMERIKSAAN'] = "BERITA ACARA HASIL PEMERIKSAAN\nTanggal : {$dateStr}";
-            $replacements[$fullCityDate] = $fullCityDate.' ('.$dateStr.')';
-        } elseif (($content['key'] ?? '') === 'bast_sekolah') {
-            $replacements['BERITA ACARA SERAH TERIMA BARANG/JASA'] = "BERITA ACARA SERAH TERIMA SEKOLAH\nTanggal : {$dateStr}";
-            $replacements['BERITA ACARA SERAH TERIMA'] = "BERITA ACARA SERAH TERIMA SEKOLAH\nTanggal : {$dateStr}";
-            $replacements[$fullCityDate] = $fullCityDate.' ('.$dateStr.')';
-        } elseif (($content['key'] ?? '') === 'bast_company') {
-            $replacements['BERITA ACARA SERAH TERIMA BARANG/JASA'] = "BERITA ACARA SERAH TERIMA PERUSAHAAN\nTanggal : {$dateStr}";
-            $replacements['BERITA ACARA SERAH TERIMA'] = "BERITA ACARA SERAH TERIMA PERUSAHAAN\nTanggal : {$dateStr}";
-            $replacements[$fullCityDate] = $fullCityDate.' ('.$dateStr.')';
-            $itemLines = [];
-            foreach (($content['items'] ?? []) as $iIdx => $it) {
-                $num = $iIdx + 1;
-                $iName = $it['name'] ?? '';
-                $iQty = $it['quantity'] ?? '';
-                $iUnit = $it['unit'] ?? 'Unit';
-                $itemLines[] = "{$num}. {$iName} : {$iQty} {$iUnit}";
-            }
-            if (! empty($itemLines)) {
-                $replacements['1. .................................................... : ....................'] = implode("\n", $itemLines);
-            }
-            $replacements['TIM PENERIMA'] = "TIM PENERIMA\nKepala Sekolah : {$picName}";
-        } elseif (($content['key'] ?? '') === 'faktur') {
-            $replacements['FAKTUR'] = "FAKTUR\nTanggal : {$dateStr}";
-            $replacements['Kepada Yth'] = "Kepada Yth.\n{$schoolName} ({$picName})";
-            $replacements[$fullCityDate] = $fullCityDate.' ('.$dateStr.')';
-        } elseif (($content['key'] ?? '') === 'kuitansi') {
-            $replacements['KUITANSI'] = "KUITANSI PEMBAYARAN\nTanggal : {$dateStr}";
-            $replacements[$fullCityDate] = $fullCityDate.' ('.$dateStr.')';
-        } elseif (($content['key'] ?? '') === 'surat_jalan') {
-            $replacements['SURAT JALAN'] = "SURAT JALAN\nTanggal : {$dateStr}";
-            $replacements['Penerima Barang/Jasa'] = "Penerima Barang/Jasa\n{$schoolName} - {$picName}";
-            $replacements[$fullCityDate] = $fullCityDate.' ('.$dateStr.')';
-        }
+    private function replacePlaceholders(DOMDocument $dom, DOMXPath $xpath, array $tokens): void
+    {
+        foreach ($xpath->query('//w:p') as $p) {
+            if (preg_match('/^PPH\s*:/iu', trim($p->textContent))) {
+                $p->parentNode?->removeChild($p);
 
-        $paragraphs = $xpath->query('//w:p');
-        foreach ($paragraphs as $p) {
-            $this->replaceInP($p, $replacements, $xpath, $dom);
+                continue;
+            }
+            $this->replaceInParagraph($p, $tokens, $xpath, $dom);
         }
     }
 
-    private function replaceInP(DOMElement $p, array $replacements, DOMXPath $xpath, DOMDocument $dom): void
+    private function replaceInParagraph(DOMElement $p, array $tokens, DOMXPath $xpath, DOMDocument $dom): void
     {
         $tNodes = iterator_to_array($xpath->query('.//w:t', $p));
         if (empty($tNodes)) {
             return;
         }
 
-        foreach ($tNodes as $t) {
-            $val = $t->nodeValue;
-            $newVal = $val;
-            foreach ($replacements as $search => $replace) {
-                if ($search !== '' && str_contains($newVal, $search)) {
-                    $newVal = str_replace($search, $replace, $newVal);
-                }
+        // Replace run-by-run first so mixed-style paragraphs (like SPK bold Total Pembayaran) preserve per-run bold/italic formatting!
+        $anyRunChanged = false;
+        foreach ($tNodes as $tNode) {
+            $orig = $tNode->textContent;
+            if (! str_contains($orig, '{{')) {
+                continue;
             }
-            if ($newVal !== $val) {
-                $t->nodeValue = '';
-                $t->appendChild($dom->createTextNode($newVal));
-            }
-        }
-
-        $combined = '';
-        foreach ($tNodes as $t) {
-            $combined .= $t->textContent;
-        }
-        $updatedCombined = $combined;
-        foreach ($replacements as $search => $replace) {
-            if ($search !== '' && str_contains($updatedCombined, $search)) {
-                $updatedCombined = str_replace($search, $replace, $updatedCombined);
-            }
-        }
-        if ($updatedCombined !== $combined) {
-            $tNodes[0]->nodeValue = '';
-            $tNodes[0]->appendChild($dom->createTextNode($updatedCombined));
-            for ($i = 1; $i < count($tNodes); $i++) {
-                $tNodes[$i]->nodeValue = '';
-            }
-        }
-    }
-
-    private function replaceSignaturesAndIdentities(DOMDocument $dom, DOMXPath $xpath, array $content): void
-    {
-        $schoolRaw = $content['customer_name'] ?? ($content['institutional_header']['name'] ?? '');
-        $schoolName = SpjLetterhead::expandSchoolName($schoolRaw);
-        $schoolUpper = mb_strtoupper($schoolName);
-        $customerAddress = $content['institutional_header']['address'] ?? ($content['address'] ?? ($content['metadata']['customer_address'] ?? ''));
-        $picName = $content['pic_name'] ?? '';
-        $picNip = $content['pic_nip'] ?? '';
-
-        // 1. In table rows: Nama vs Nama Satuan Pendidikan
-        foreach ($xpath->query('//w:tr') as $tr) {
-            $cells = iterator_to_array($xpath->query('w:tc', $tr));
-            $colCount = count($cells);
-            if ($colCount >= 3) {
-                $label = '';
-                foreach ($cells as $cIdx => $cell) {
-                    $t = trim($cell->textContent);
-                    if (preg_match('/^(Nama|Nama\s+Satuan\s+Pendidikan|Alamat\s+Satuan\s+Pendidikan|Sudah\s+Terima\s+dari)$/i', $t)) {
-                        $label = $t;
-                        break;
-                    }
-                }
-                $targetCell = $cells[$colCount - 1];
-                $cellText = trim($targetCell->textContent);
-
-                if (preg_match('/^Nama$/i', $label) && (preg_match('/^\.{5,}$/u', $cellText) || empty($cellText))) {
-                    $this->setCellText($targetCell, $picName, $xpath, $dom);
-                } elseif (preg_match('/Nama\s+Satuan\s+Pendidikan/i', $label) && (preg_match('/^\.{5,}$/u', $cellText) || empty($cellText))) {
-                    $this->setCellText($targetCell, $schoolName, $xpath, $dom);
-                } elseif (preg_match('/Alamat\s+Satuan\s+Pendidikan/i', $label) && (preg_match('/^\.{5,}$/u', $cellText) || empty($cellText))) {
-                    $this->setCellText($targetCell, $customerAddress, $xpath, $dom);
-                } elseif (preg_match('/Sudah\s+Terima\s+dari/i', $label)) {
-                    $this->setCellText($targetCell, "{$picName} ({$schoolName})", $xpath, $dom);
-                }
-            }
-        }
-
-        // 2. Under Kepala Sekolah / Pelaksana paragraphs:
-        foreach ($xpath->query('//w:p') as $p) {
-            $pText = trim($p->textContent);
-            if (preg_match('/Kepala\s+Sekolah/i', $pText) || preg_match('/Pelaksana/i', $pText)) {
-                $sibling = $p->nextSibling;
-                while ($sibling) {
-                    if ($sibling instanceof DOMElement && $sibling->localName === 'p') {
-                        $sText = trim($sibling->textContent);
-                        if ($sText !== '') {
-                            if (preg_match('/^\.{5,}$/u', $sText) || preg_match('/^\([…\.\s]+\)$/u', $sText)) {
-                                $this->setParagraphText($sibling, "({$picName})", $xpath, $dom);
+            $replaced = strtr($orig, $tokens);
+            if ($replaced !== $orig) {
+                $anyRunChanged = true;
+                if (str_contains($replaced, "\n")) {
+                    $run = $tNode->parentNode;
+                    if ($run instanceof DOMElement && $run->localName === 'r') {
+                        $rPr = $xpath->query('w:rPr', $run)->item(0)?->cloneNode(true);
+                        $lines = explode("\n", $replaced);
+                        foreach ($lines as $idx => $ln) {
+                            if ($idx > 0) {
+                                $brRun = $dom->createElementNS(self::W, 'w:r');
+                                $brRun->appendChild($dom->createElementNS(self::W, 'w:br'));
+                                $p->insertBefore($brRun, $run);
                             }
-                            break;
+                            $newRun = $dom->createElementNS(self::W, 'w:r');
+                            if ($rPr) {
+                                $newRun->appendChild($rPr->cloneNode(true));
+                            }
+                            $newT = $dom->createElementNS(self::W, 'w:t');
+                            $newT->setAttribute('xml:space', 'preserve');
+                            $newT->appendChild($dom->createTextNode($ln));
+                            $newRun->appendChild($newT);
+                            $p->insertBefore($newRun, $run);
                         }
+                        $p->removeChild($run);
                     }
-                    $sibling = $sibling->nextSibling;
+                } else {
+                    $tNode->nodeValue = '';
+                    $tNode->appendChild($dom->createTextNode($replaced));
                 }
+            }
+        }
+
+        // Fallback if a custom uploaded Word template split a {{TOKEN}} across multiple runs
+        if (! $anyRunChanged && str_contains($p->textContent, '{{')) {
+            $combined = $p->textContent;
+            $updated = strtr($combined, $tokens);
+            if ($updated !== $combined) {
+                $this->setParagraphText($p, $updated, $xpath, $dom);
             }
         }
     }
@@ -529,134 +552,22 @@ class SpjDocxRenderer
                 $p->removeChild($child);
             }
         }
-        $r = $dom->createElementNS(self::W, 'w:r');
-        if ($rPr) {
-            $r->appendChild($rPr);
-        }
-        $t = $dom->createElementNS(self::W, 'w:t');
-        $t->setAttribute('xml:space', 'preserve');
-        $t->appendChild($dom->createTextNode($text));
-        $r->appendChild($t);
-        $p->appendChild($r);
-    }
-
-    private function processItemsTable(DOMDocument $dom, DOMXPath $xpath, array $content): void
-    {
-        $tables = $xpath->query('//w:tbl');
-        $itemsTable = null;
-
-        foreach ($tables as $tbl) {
-            $tblText = '';
-            foreach ($xpath->query('.//w:t', $tbl) as $t) {
-                $tblText .= $t->textContent.' ';
+        foreach (explode("\n", $text) as $idx => $line) {
+            if ($idx > 0) {
+                $brRun = $dom->createElementNS(self::W, 'w:r');
+                $brRun->appendChild($dom->createElementNS(self::W, 'w:br'));
+                $p->appendChild($brRun);
             }
-            if (preg_match('/(Komponen|Nama\s+Barang|Uraian\s+Barang|Nama\s+Produk|RINCIAN\s+PEKERJAAN)/i', $tblText)) {
-                $itemsTable = $tbl;
-                break;
+            $r = $dom->createElementNS(self::W, 'w:r');
+            if ($rPr) {
+                $r->appendChild($rPr->cloneNode(true));
             }
+            $t = $dom->createElementNS(self::W, 'w:t');
+            $t->setAttribute('xml:space', 'preserve');
+            $t->appendChild($dom->createTextNode($line));
+            $r->appendChild($t);
+            $p->appendChild($r);
         }
-
-        if (! $itemsTable) {
-            return;
-        }
-
-        $rows = iterator_to_array($xpath->query('w:tr', $itemsTable));
-        $rowCount = count($rows);
-        if ($rowCount < 2) {
-            return;
-        }
-
-        $templateRow = null;
-        $templateRowIdx = -1;
-        $totalRow = null;
-
-        foreach ($rows as $rIdx => $r) {
-            $rText = '';
-            foreach ($xpath->query('.//w:t', $r) as $t) {
-                $rText .= $t->textContent.' ';
-            }
-            $firstCell = $xpath->query('w:tc[1]', $r)->item(0);
-            $firstCellText = $firstCell ? trim($firstCell->textContent) : '';
-            if ($templateRow === null && ($firstCellText === '1' || preg_match('/^\s*1\s*$/', $firstCellText))) {
-                $templateRow = $r;
-                $templateRowIdx = $rIdx;
-            }
-            if (preg_match('/(JUMLAH|TOTAL|Jumlah Total)/i', $rText) && $templateRowIdx !== -1 && $rIdx > $templateRowIdx) {
-                $totalRow = $r;
-            }
-        }
-
-        if (! $templateRow) {
-            $templateRow = $rows[1] ?? null;
-            $templateRowIdx = 1;
-        }
-
-        if (! $templateRow) {
-            return;
-        }
-
-        $items = $content['items'] ?? [];
-        $key = $content['key'] ?? '';
-
-        foreach ($items as $item) {
-            $newRow = $templateRow->cloneNode(true);
-            $cells = $xpath->query('w:tc', $newRow);
-            $cellCount = $cells->length;
-
-            $cellValues = $this->buildItemCellValues($key, $item, $cellCount);
-            foreach ($cellValues as $cIdx => $cVal) {
-                $cell = $cells->item($cIdx);
-                if ($cell !== null) {
-                    $this->setCellText($cell, (string) $cVal, $xpath, $dom);
-                }
-            }
-
-            $itemsTable->insertBefore($newRow, $templateRow);
-        }
-
-        $itemsTable->removeChild($templateRow);
-
-        if ($totalRow) {
-            $this->updateTotalsRow($totalRow, $content, $xpath, $dom);
-        }
-    }
-
-    private function buildItemCellValues(string $key, array $item, int $colCount): array
-    {
-        $no = (string) ($item['no'] ?? '');
-        $name = $item['name'] ?? '';
-        $specs = $item['specs'] ?? '';
-        $nameWithSpecs = $specs !== '' ? $name."\n".$specs : $name;
-        $qty = rtrim(rtrim(number_format((float) ($item['quantity'] ?? 0), 2, ',', '.'), '0'), ',');
-        $unit = $item['unit'] ?? 'Unit';
-        $price = (float) ($item['price'] ?? 0);
-        $total = (float) ($item['total'] ?? 0);
-        $offer = (float) ($item['offer'] ?? $price);
-        $vat = round($total * 0.11);
-        $gross = $total + $vat;
-
-        $priceMoney = 'Rp '.number_format($price, 0, ',', '.');
-        $totalMoney = 'Rp '.number_format($total, 0, ',', '.');
-        $offerMoney = 'Rp '.number_format($offer, 0, ',', '.');
-        $vatMoney = 'Rp '.number_format($vat, 0, ',', '.');
-        $grossMoney = 'Rp '.number_format($gross, 0, ',', '.');
-
-        return match ($key) {
-            'permintaan_penawaran', 'hps', 'perencanaan', 'penawaran', 'faktur' => [$no, $nameWithSpecs, $qty, $unit, $priceMoney, $totalMoney, $vatMoney, $grossMoney],
-            'spph' => [$no, $nameWithSpecs, $qty, $unit],
-            'klarifikasi_nego' => [$no, $nameWithSpecs, $qty.' '.$unit, $offerMoney, $priceMoney, 'Disetujui'],
-            'spk' => [$no, $name, $qty, $unit, $specs ?: '-', $priceMoney, $totalMoney],
-            'hasil_pemeriksaan' => [$no, $name, $qty.' '.$unit, 'Sesuai', 'Baik', 'v'],
-            'bast_sekolah' => [$no, $nameWithSpecs, $qty, $unit, $qty, $unit, 'Baik'],
-            'surat_jalan' => $colCount === 5 ? [$no, $nameWithSpecs, $qty, $unit, 'v'] : [$no, $nameWithSpecs, $qty.' '.$unit, 'v'],
-            default => match ($colCount) {
-                8 => [$no, $nameWithSpecs, $qty, $unit, $priceMoney, $totalMoney, $vatMoney, $grossMoney],
-                7 => [$no, $name, $qty, $unit, $specs ?: '-', $priceMoney, $totalMoney],
-                6 => [$no, $nameWithSpecs, $qty.' '.$unit, $offerMoney, $priceMoney, 'Sesuai'],
-                4 => [$no, $nameWithSpecs, $qty, $unit],
-                default => [$no, $nameWithSpecs, $qty],
-            },
-        };
     }
 
     private function setCellText(DOMElement $cell, string $text, DOMXPath $xpath, DOMDocument $dom): void
@@ -666,169 +577,69 @@ class SpjDocxRenderer
             $p = $dom->createElementNS(self::W, 'w:p');
             $cell->appendChild($p);
         }
-        $rPr = $xpath->query('.//w:rPr', $cell)->item(0)?->cloneNode(true);
-
-        foreach (iterator_to_array($p->childNodes) as $child) {
-            if ($child->localName !== 'pPr') {
-                $p->removeChild($child);
-            }
-        }
-
-        $lines = explode("\n", $text);
-        foreach ($lines as $idx => $line) {
-            if ($idx > 0) {
-                $brRun = $dom->createElementNS(self::W, 'w:r');
-                $brRun->appendChild($dom->createElementNS(self::W, 'w:br'));
-                $p->appendChild($brRun);
-            }
-            $run = $dom->createElementNS(self::W, 'w:r');
-            if ($rPr) {
-                $run->appendChild($rPr->cloneNode(true));
-            }
-            $t = $dom->createElementNS(self::W, 'w:t');
-            $t->setAttribute('xml:space', 'preserve');
-            $t->appendChild($dom->createTextNode($line));
-            $run->appendChild($t);
-            $p->appendChild($run);
-        }
-    }
-
-    private function updateTotalsRow(DOMElement $totalRow, array $content, DOMXPath $xpath, DOMDocument $dom): void
-    {
-        $key = $content['key'] ?? '';
-        $subtotal = $content['subtotal'] ?? 0;
-        $vat = $content['vat'] ?? 0;
-        $gross = $content['gross'] ?? 0;
-        $withholding = $content['withholding'] ?? 0;
-        $net = $content['net'] ?? ($gross - $withholding);
-        $subtotalMoney = 'Rp '.number_format($subtotal, 0, ',', '.');
-        $vatMoney = 'Rp '.number_format($vat, 0, ',', '.');
-        $grossMoney = 'Rp '.number_format($gross, 0, ',', '.');
-        $netMoney = 'Rp '.number_format($net, 0, ',', '.');
-
-        $cells = iterator_to_array($xpath->query('w:tc', $totalRow));
-        $cellCount = count($cells);
-
-        if ($key === 'faktur' && $cellCount >= 3) {
-            $this->setCellText($cells[$cellCount - 3], $subtotalMoney, $xpath, $dom);
-            $this->setCellText($cells[$cellCount - 2], $vatMoney, $xpath, $dom);
-            $this->setCellText($cells[$cellCount - 1], $withholding > 0 ? "{$grossMoney}\nNilai Setelah PPH: {$netMoney}" : $grossMoney, $xpath, $dom);
-
-            return;
-        }
-
-        if ($key === 'klarifikasi_nego') {
-            $vatRate = isset($content['vat_rate']) ? rtrim(rtrim(number_format((float) $content['vat_rate'], 2, ',', '.'), '0'), ',') : '0';
-            if (isset($cells[0])) {
-                $this->setCellText($cells[0], "TOTAL (PPN {$vatRate}%)", $xpath, $dom);
-            }
-            if (isset($cells[1])) {
-                $this->setCellText($cells[1], $grossMoney, $xpath, $dom);
-            }
-
-            return;
-        }
-
-        if ($cellCount === 4 && isset($cells[0]) && preg_match('/JUMLAH|TOTAL/i', $cells[0]->textContent)) {
-            $this->setCellText($cells[1], $subtotalMoney, $xpath, $dom);
-            $this->setCellText($cells[2], $key === 'perencanaan' ? '' : $vatMoney, $xpath, $dom);
-            $this->setCellText($cells[3], $key === 'perencanaan' ? $subtotalMoney : $grossMoney, $xpath, $dom);
-
-            return;
-        }
-
-        foreach ($cells as $idx => $cell) {
-            $cText = '';
-            foreach ($xpath->query('.//w:t', $cell) as $t) {
-                $cText .= $t->textContent;
-            }
-            if (preg_match('/(Rp|\.\.\.|JUMLAH|TOTAL)/i', $cText)) {
-                if (! preg_match('/(JUMLAH|TOTAL)/i', $cText)) {
-                    if ($idx === $cellCount - 3) {
-                        $this->setCellText($cell, $subtotalMoney, $xpath, $dom);
-                    } elseif ($idx === $cellCount - 2) {
-                        $this->setCellText($cell, $vatMoney, $xpath, $dom);
-                    } elseif ($idx === $cellCount - 1) {
-                        $this->setCellText($cell, $grossMoney, $xpath, $dom);
-                    }
-                }
-            }
-        }
+        $this->setParagraphText($p, $text, $xpath, $dom);
     }
 
     private function appendAdminNotes(DOMDocument $dom, DOMXPath $xpath, array $content): void
     {
-        $notes = $content['keterangan'] ?? '';
-        if ($notes === '') {
+        $notes = trim((string) ($content['custom_notes'] ?? $content['keterangan'] ?? ''));
+        if ($notes === '' || $notes === '-') {
+            return;
+        }
+        $body = $xpath->query('/w:document/w:body')->item(0);
+        if (! $body || str_contains($body->textContent, $notes)) {
             return;
         }
 
-        $bodyText = $xpath->query('//w:body')->item(0)?->textContent ?? '';
-        if (str_contains($bodyText, $notes)) {
+        $font = ! empty($content['school_header']) ? 'Times New Roman' : 'Calibri';
+        $frag = new DOMDocument;
+        $xml = $this->paragraph('Catatan: '.$notes, false, 'left', 21, 80, 240, $font);
+        if (! $frag->loadXML('<w:body xmlns:w="'.self::W.'">'.$xml.'</w:body>', LIBXML_NONET)) {
             return;
         }
-
-        $body = $xpath->query('//w:body')->item(0);
-        if (! $body) {
-            return;
-        }
-
-        $p = $dom->createElementNS(self::W, 'w:p');
-        $r = $dom->createElementNS(self::W, 'w:r');
-        $rPr = $dom->createElementNS(self::W, 'w:rPr');
-        $fonts = $dom->createElementNS(self::W, 'w:rFonts');
-        $fonts->setAttributeNS(self::W, 'w:ascii', 'Arial');
-        $rPr->appendChild($fonts);
-        $sz = $dom->createElementNS(self::W, 'w:sz');
-        $sz->setAttributeNS(self::W, 'w:val', '22');
-        $rPr->appendChild($sz);
-        $r->appendChild($rPr);
-        $t = $dom->createElementNS(self::W, 'w:t');
-        $t->setAttribute('xml:space', 'preserve');
-        $t->appendChild($dom->createTextNode('Catatan: '.$notes));
-        $r->appendChild($t);
-        $p->appendChild($r);
-
-        $tables = $xpath->query('//w:tbl', $body);
-        $lastTable = $tables->length > 0 ? $tables->item($tables->length - 1) : null;
-        if ($lastTable && $lastTable->parentNode) {
-            $lastTable->parentNode->insertBefore($p, $lastTable);
+        $imported = $dom->importNode($frag->documentElement->firstChild, true);
+        $sectPr = $xpath->query('w:sectPr', $body)->item(0);
+        if ($sectPr) {
+            $body->insertBefore($imported, $sectPr);
         } else {
-            $body->appendChild($p);
+            $body->appendChild($imported);
         }
     }
 
     private function processPhotoAttachments(DOMDocument $dom, DOMXPath $xpath, ZipArchive $zip, array $content): void
     {
-        $body = $xpath->query('//w:body')->item(0);
+        $body = $xpath->query('/w:document/w:body')->item(0);
         if (! $body) {
             return;
         }
-
+        $sectPr = $xpath->query('w:sectPr', $body)->item(0);
         $imageIndex = 0;
         foreach ($content['blocks'] as $block) {
+            $xml = '';
             if (($block['type'] ?? '') === 'image') {
-                if (! empty($block['caption'])) {
-                    $this->append($dom, $body, $this->paragraph($block['caption'], true));
-                }
-                $this->append($dom, $body, $this->image($zip, $block, ++$imageIndex));
+                $xml .= $this->image($zip, $block, ++$imageIndex, 5400000, 3600000);
             } elseif (($block['type'] ?? '') === 'paragraph' && ! empty($block['text'])) {
-                $this->append($dom, $body, $this->paragraph($block['text'], false));
+                $xml .= $this->paragraph($block['text'], false, 'left', 21, 80, 240, 'Calibri');
+            }
+            if ($xml !== '') {
+                $this->insertBeforeNode($dom, $body, $sectPr, $xml);
             }
         }
     }
 
-    private function append(DOMDocument $dom, DOMElement $parent, string $xml): void
+    private function insertBeforeNode(DOMDocument $dom, DOMElement $parent, ?\DOMNode $ref, string $xml): void
     {
-        if ($xml === '') {
-            return;
-        }
         $fragment = new DOMDocument;
         if (! $fragment->loadXML('<w:body xmlns:w="'.self::W.'">'.$xml.'</w:body>', LIBXML_NONET)) {
             throw new RuntimeException('Data dokumen tidak dapat dirender.');
         }
         foreach ($fragment->documentElement->childNodes as $node) {
-            $parent->appendChild($dom->importNode($node, true));
+            $imported = $dom->importNode($node, true);
+            if ($ref) {
+                $parent->insertBefore($imported, $ref);
+            } else {
+                $parent->appendChild($imported);
+            }
         }
     }
 
@@ -865,7 +676,7 @@ class SpjDocxRenderer
         if ($logo !== '') {
             $bytes = base64_decode(explode(',', $logo, 2)[1], true);
             $info = getimagesizefromstring($bytes);
-            $this->append($dom, $left, $this->image($zip, ['mime' => $info['mime'], 'width' => $info[0], 'height' => $info[1], 'data' => base64_encode($bytes)], 0, 720000, 720000, empty($header['logo'])));
+            $this->insertBeforeNode($dom, $left, null, $this->image($zip, ['mime' => $info['mime'], 'width' => $info[0], 'height' => $info[1], 'data' => base64_encode($bytes)], 0, 720000, 720000, empty($header['logo'])));
         } else {
             $left->appendChild($dom->createElementNS(self::W, 'w:p'));
         }
@@ -895,7 +706,9 @@ class SpjDocxRenderer
             $properties = $dom->createElementNS(self::W, 'w:trPr');
             $row->insertBefore($properties, $row->firstChild);
         }
-        $properties->appendChild($dom->createElementNS(self::W, 'w:cantSplit'));
+        if (! $xpath->query('w:cantSplit', $properties)->length) {
+            $properties->appendChild($dom->createElementNS(self::W, 'w:cantSplit'));
+        }
 
         return $dom->saveXML($table).$dom->saveXML($postal);
     }
@@ -923,14 +736,14 @@ class SpjDocxRenderer
         $paragraph->appendChild($run);
     }
 
-    private function paragraph(string $text, bool $bold = false, string $align = 'left', int $size = 22, int $after = 120, int $line = 260, bool $keepNext = false): string
+    private function paragraph(string $text, bool $bold = false, string $align = 'left', int $size = 22, int $after = 100, int $line = 250, string $font = 'Times New Roman'): string
     {
         $runs = [];
         foreach (preg_split('/\R/u', $text) as $textLine) {
-            $runs[] = '<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:color w:val="000000"/><w:sz w:val="'.$size.'"/>'.($bold ? '<w:b/>' : '').'</w:rPr><w:t xml:space="preserve">'.$this->escape($textLine).'</w:t></w:r>';
+            $runs[] = '<w:r><w:rPr><w:rFonts w:ascii="'.$font.'" w:hAnsi="'.$font.'"/><w:color w:val="000000"/><w:sz w:val="'.$size.'"/>'.($bold ? '<w:b/>' : '').'</w:rPr><w:t xml:space="preserve">'.$this->escape($textLine).'</w:t></w:r>';
         }
 
-        return '<w:p><w:pPr><w:jc w:val="'.$align.'"/><w:spacing w:after="'.$after.'" w:line="'.$line.'" w:lineRule="auto"/>'.($bold || $keepNext ? '<w:keepNext/>' : '').'</w:pPr>'.implode('<w:r><w:br/></w:r>', $runs).'</w:p>';
+        return '<w:p><w:pPr><w:jc w:val="'.$align.'"/><w:spacing w:after="'.$after.'" w:line="'.$line.'" w:lineRule="auto"/></w:pPr>'.implode('<w:r><w:br/></w:r>', $runs).'</w:p>';
     }
 
     private function escape(string $text): string
@@ -940,32 +753,54 @@ class SpjDocxRenderer
         return htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8');
     }
 
-    private function image(ZipArchive $zip, array $block, int $index, int $maxWidth = 6000000, int $maxHeight = 4600000, bool $templateFrame = false): string
+    private function image(ZipArchive $zip, array $block, int $index, int $maxWidth = 6000000, int $maxHeight = 4200000, bool $templateFrame = false): string
     {
         $extension = $block['mime'] === 'image/png' ? 'png' : 'jpg';
-        $id = $index.substr(hash('sha256', $block['data']), 0, 12);
+        $id = $index === 0 ? '0' : $index.substr(hash('sha256', $block['data']), 0, 12);
+        $relId = 'rIdSpjPhoto'.$id;
         $name = 'spj-photo-'.$id.'.'.$extension;
         $zip->addFromString('word/media/'.$name, base64_decode($block['data'], true));
+
         $rels = new DOMDocument;
         $rels->loadXML($zip->getFromName('word/_rels/document.xml.rels'), LIBXML_NONET);
-        $relationship = $rels->createElementNS('http://schemas.openxmlformats.org/package/2006/relationships', 'Relationship');
-        $relationship->setAttribute('Id', 'rIdSpjPhoto'.$id);
-        $relationship->setAttribute('Type', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image');
-        $relationship->setAttribute('Target', 'media/'.$name);
-        $rels->documentElement->appendChild($relationship);
+        $exists = false;
+        foreach ($rels->documentElement->childNodes as $node) {
+            if ($node instanceof DOMElement && $node->getAttribute('Id') === $relId) {
+                $node->setAttribute('Target', 'media/'.$name);
+                $exists = true;
+            }
+        }
+        if (! $exists) {
+            $relationship = $rels->createElementNS('http://schemas.openxmlformats.org/package/2006/relationships', 'Relationship');
+            $relationship->setAttribute('Id', $relId);
+            $relationship->setAttribute('Type', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image');
+            $relationship->setAttribute('Target', 'media/'.$name);
+            $rels->documentElement->appendChild($relationship);
+        }
         $zip->addFromString('word/_rels/document.xml.rels', $rels->saveXML());
+
         $types = new DOMDocument;
         $types->loadXML($zip->getFromName('[Content_Types].xml'), LIBXML_NONET);
-        $type = $types->createElementNS('http://schemas.openxmlformats.org/package/2006/content-types', 'Override');
-        $type->setAttribute('PartName', '/word/media/'.$name);
-        $type->setAttribute('ContentType', $block['mime']);
-        $types->documentElement->appendChild($type);
-        $zip->addFromString('[Content_Types].xml', $types->saveXML());
-        $scale = min($maxWidth / $block['width'], $maxHeight / $block['height']);
+        $partName = '/word/media/'.$name;
+        $hasOverride = false;
+        foreach ($types->documentElement->childNodes as $node) {
+            if ($node instanceof DOMElement && $node->getAttribute('PartName') === $partName) {
+                $hasOverride = true;
+            }
+        }
+        if (! $hasOverride) {
+            $type = $types->createElementNS('http://schemas.openxmlformats.org/package/2006/content-types', 'Override');
+            $type->setAttribute('PartName', $partName);
+            $type->setAttribute('ContentType', $block['mime']);
+            $types->documentElement->appendChild($type);
+            $zip->addFromString('[Content_Types].xml', $types->saveXML());
+        }
+
+        $scale = min($maxWidth / max(1, $block['width']), $maxHeight / max(1, $block['height']));
         $width = $templateFrame ? $maxWidth : (int) ($block['width'] * $scale);
         $height = $templateFrame ? $maxHeight : (int) ($block['height'] * $scale);
-        $drawingId = (string) hexdec(substr($id, 0, 7));
+        $drawingId = (string) max(1, hexdec(substr(md5($relId), 0, 6)));
 
-        return '<w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="'.$width.'" cy="'.$height.'"/><wp:docPr id="'.$drawingId.'" name="Dokumentasi pekerjaan"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="'.$drawingId.'" name="Dokumentasi"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rIdSpjPhoto'.$id.'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'.$width.'" cy="'.$height.'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+        return '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="'.$width.'" cy="'.$height.'"/><wp:docPr id="'.$drawingId.'" name="Dokumentasi pekerjaan"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="'.$drawingId.'" name="Dokumentasi"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="'.$relId.'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'.$width.'" cy="'.$height.'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
     }
 }

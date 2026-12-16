@@ -11,6 +11,7 @@ use App\Models\WarehouseRequest;
 use App\Services\InventoryTransaction;
 use App\Services\SalesOrderInventory;
 use App\Services\StockLedger;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,21 +24,22 @@ class ProductController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $search = $request->query('search');
-        $category = $request->query('category');
-        $unit = $request->query('unit');
-        $status = $request->query('status');
-        $sortBy = $request->query('sort_by', 'sku');
-        $sortDir = strtolower($request->query('sort_dir', 'asc')) === 'desc' ? 'desc' : 'asc';
+        $search = trim((string) $request->query('search', ''));
+        $category = trim((string) $request->query('category', ''));
+        $unit = trim((string) $request->query('unit', ''));
+        $status = trim((string) $request->query('status', ''));
+        $archived = filter_var($request->query('archived', false), FILTER_VALIDATE_BOOL);
+        $sortBy = (string) $request->query('sort_by', 'sku');
+        $sortDir = strtolower((string) $request->query('sort_dir', 'asc')) === 'desc' ? 'desc' : 'asc';
         $perPage = (int) $request->query('per_page', 10);
 
         // Allowed sort columns to prevent SQL injection
-        $allowedSorts = ['id', 'sku', 'name', 'category', 'unit', 'stock', 'last_buy_price', 'hpp', 'sell_price', 'status', 'created_at'];
+        $allowedSorts = ['id', 'sku', 'name', 'category', 'unit', 'stock', 'last_buy_price', 'hpp', 'sell_price', 'status', 'created_at', 'deleted_at'];
         if (! in_array($sortBy, $allowedSorts, true)) {
             $sortBy = 'sku';
         }
 
-        $query = Product::query();
+        $query = $archived ? Product::onlyTrashed() : Product::query();
 
         if ($search) {
             $query->where(function ($q) use ($search) {
@@ -69,7 +71,7 @@ class ProductController extends Controller
             $paginated = [
                 'current_page' => 1,
                 'data' => $products,
-                'from' => 1,
+                'from' => $totalItems > 0 ? 1 : 0,
                 'last_page' => 1,
                 'per_page' => $totalItems,
                 'to' => $totalItems,
@@ -87,7 +89,9 @@ class ProductController extends Controller
         $to = is_array($paginated) ? $paginated['to'] : ($paginated->lastItem() ?? 0);
         $allocated = DB::table('sales_order_allocations')->whereIn('product_id', collect($items)->pluck('id'))
             ->groupBy('product_id')->selectRaw('product_id, SUM(qty) as allocated')->pluck('allocated', 'product_id');
+        $archivedTotal = (int) Product::onlyTrashed()->count();
         foreach ($items as $product) {
+            $product->setAttribute('is_archived', $product->trashed());
             $product->setAttribute('allocated_stock', (int) ($allocated[$product->id] ?? 0));
             $product->setAttribute('available_stock', max(0, $product->stock - ($allocated[$product->id] ?? 0)));
         }
@@ -103,6 +107,7 @@ class ProductController extends Controller
                 'from' => $from,
                 'to' => $to,
                 'total_stock' => (int) $totalStock,
+                'archived_total' => $archivedTotal,
             ],
         ]);
     }
@@ -131,16 +136,18 @@ class ProductController extends Controller
         foreach (['last_buy_price', 'hpp', 'sell_price'] as $price) {
             $validated[$price] = $validated[$price] ?? 0;
         }
+        $actor = $request->user();
+        $actorName = $actor?->name ?? 'Pengguna';
         $validated['status'] = Product::stockStatus($validated['stock'], $validated['min_stock']);
-        $validated['created_by'] = auth()->user()->name ?? 'Pengguna';
-        $validated['updated_by'] = auth()->user()->name ?? 'Pengguna';
+        $validated['created_by'] = $actorName;
+        $validated['updated_by'] = $actorName;
 
-        $product = InventoryTransaction::run(function () use ($validated) {
+        $product = InventoryTransaction::run(function () use ($validated, $actor) {
             abort_if(Product::withTrashed()->where('sku', $validated['sku'])->exists(), 409, 'SKU sudah digunakan. Muat ulang katalog sebelum menambah barang.');
             ProductCategory::firstOrCreate(['name' => $validated['category']]);
             ProductUnit::firstOrCreate(['name' => $validated['unit']]);
             $product = Product::create($validated);
-            StockLedger::record($product, 0, $product->stock, auth()->user(), 'OPENING', 'product', (string) $product->id, 'Saldo awal barang.');
+            StockLedger::record($product, 0, $product->stock, $actor, 'OPENING', 'product', (string) $product->id, 'Saldo awal barang.');
             app(SalesOrderInventory::class)->reallocateDrafts();
 
             return $product;
@@ -188,7 +195,8 @@ class ProductController extends Controller
             'adjustment_reason' => 'nullable|string|max:1000',
         ]);
 
-        $validated['updated_by'] = auth()->user()->name ?? 'Pengguna';
+        $actor = $request->user();
+        $validated['updated_by'] = $actor?->name ?? 'Pengguna';
         foreach (['last_buy_price', 'hpp', 'sell_price'] as $price) {
             if (array_key_exists($price, $validated) && $validated[$price] === null) {
                 $validated[$price] = 0;
@@ -197,7 +205,7 @@ class ProductController extends Controller
         $reason = $validated['adjustment_reason'] ?? 'Perubahan stok melalui pengelolaan barang.';
         unset($validated['adjustment_reason']);
 
-        InventoryTransaction::run(function () use ($product, $validated, $reason) {
+        InventoryTransaction::run(function () use ($product, $validated, $reason, $actor) {
             $locked = Product::whereKey($product->id)->lockForUpdate()->firstOrFail();
             $allocated = (int) DB::table('sales_order_allocations')->where('product_id', $locked->id)->sum('qty');
             abort_if(($validated['stock'] ?? $locked->stock) < $allocated, 409, 'Stok fisik tidak boleh kurang dari alokasi aktif.');
@@ -209,7 +217,7 @@ class ProductController extends Controller
             $validated['status'] = Product::stockStatus($validated['stock'] ?? $locked->stock, $validated['min_stock'] ?? $locked->min_stock);
             $locked->update($validated);
             if ($before !== $locked->stock) {
-                StockLedger::record($locked, $before, $locked->stock, auth()->user(), 'ADJUSTMENT', 'product', (string) $locked->id, $reason);
+                StockLedger::record($locked, $before, $locked->stock, $actor, 'ADJUSTMENT', 'product', (string) $locked->id, $reason);
                 app(SalesOrderInventory::class)->reallocateDrafts();
             }
         });
@@ -279,12 +287,11 @@ class ProductController extends Controller
             ];
         });
 
-        // Add any categories present in products but not yet in categories table
+        // Include categories referenced by products without mutating the database on GET.
         foreach ($counts as $catName => $count) {
             if (! $categories->contains('name', $catName)) {
-                $created = ProductCategory::create(['name' => $catName]);
                 $result->push([
-                    'id' => $created->id,
+                    'id' => null,
                     'name' => $catName,
                     'code' => null,
                     'description' => null,
@@ -389,11 +396,11 @@ class ProductController extends Controller
             ];
         });
 
+        // Include units referenced by products without mutating the database on GET.
         foreach ($counts as $unitName => $count) {
             if (! $units->contains('name', $unitName)) {
-                $created = ProductUnit::create(['name' => $unitName]);
                 $result->push([
-                    'id' => $created->id,
+                    'id' => null,
                     'name' => $unitName,
                     'description' => null,
                     'count' => $count,
@@ -500,15 +507,16 @@ class ProductController extends Controller
         ]);
 
         $items = $request->input('items', []);
-        $duplicateMode = $request->input('duplicate_mode', 'update');
-        $user = auth()->user()->name ?? 'Import Excel';
+        $duplicateMode = (string) $request->input('duplicate_mode', 'update');
+        $actor = $request->user();
+        $user = $actor?->name ?? 'Import Excel';
 
         $imported = 0;
         $updated = 0;
         $skipped = 0;
         $now = now();
 
-        InventoryTransaction::run(function () use ($items, $duplicateMode, $user, $now, &$imported, &$updated, &$skipped) {
+        InventoryTransaction::run(function () use ($items, $duplicateMode, $actor, $user, $now, &$imported, &$updated, &$skipped) {
             // A deadlock retry must not carry counts from a rolled-back attempt.
             $imported = $updated = $skipped = 0;
             // Collect unique categories and units
@@ -516,12 +524,12 @@ class ProductController extends Controller
             $units = [];
 
             foreach ($items as $item) {
-                $cat = trim($item['category'] ?? '');
-                $unit = trim($item['unit'] ?? '');
-                if ($cat) {
+                $cat = trim((string) ($item['category'] ?? ''));
+                $unit = trim((string) ($item['unit'] ?? ''));
+                if ($cat !== '') {
                     $categories[$cat] = true;
                 }
-                if ($unit) {
+                if ($unit !== '') {
                     $units[$unit] = true;
                 }
             }
@@ -535,19 +543,21 @@ class ProductController extends Controller
             }
 
             // Existing SKUs
+            /** @var Collection<int, Product> $lockedProducts */
             $lockedProducts = Product::withTrashed()->orderBy('id')->lockForUpdate()->get();
             $existingSkus = $lockedProducts->pluck('id', 'sku')->all();
             // MySQL's SKU unique index is case insensitive. Resolve the saved SKU before guards/upsert.
             $canonicalSkus = $lockedProducts->mapWithKeys(fn ($product) => [mb_strtolower($product->sku) => $product->sku])->all();
             $allocations = DB::table('sales_order_allocations')->groupBy('product_id')->selectRaw('product_id, SUM(qty) as qty')->pluck('qty', 'product_id');
+            $openProcurementSkus = $this->openProcurementSkus();
 
             $upsertRows = [];
 
             foreach ($items as $idx => $item) {
-                $sku = trim($item['sku'] ?? $item['id'] ?? '');
-                $name = trim($item['name'] ?? '');
-                $category = trim($item['category'] ?? 'Umum');
-                $unit = trim($item['unit'] ?? 'PCS');
+                $sku = trim((string) ($item['sku'] ?? $item['id'] ?? ''));
+                $name = trim((string) ($item['name'] ?? ''));
+                $category = trim((string) ($item['category'] ?? 'Umum'));
+                $unit = trim((string) ($item['unit'] ?? 'PCS'));
                 $stock = (int) ($item['stock'] ?? 0);
                 $minStock = (int) ($item['min_stock'] ?? 10);
                 $lastBuy = (float) ($item['last_buy_price'] ?? 0);
@@ -556,7 +566,7 @@ class ProductController extends Controller
                 $description = $item['description'] ?? null;
                 $status = Product::stockStatus($stock, $minStock);
 
-                if (! $sku) {
+                if ($sku === '') {
                     $sequence = count($existingSkus) + $idx + 1;
                     do {
                         $sku = 'BRG-'.str_pad((string) $sequence++, 6, '0', STR_PAD_LEFT);
@@ -567,10 +577,11 @@ class ProductController extends Controller
 
                 $isExisting = isset($existingSkus[$sku]);
                 if ($isExisting && $duplicateMode === 'update') {
+                    /** @var ?Product $existing */
                     $existing = $lockedProducts->firstWhere('sku', $sku);
-                    abort_if($existing?->trashed(), 409, 'SKU '.$sku.' telah diarsipkan. Pulihkan barang sebelum mengimpor ulang.');
+                    abort_if($existing !== null && $existing->trashed(), 409, 'SKU '.$sku.' telah diarsipkan. Pulihkan barang sebelum mengimpor ulang.');
                     abort_if($stock < ($allocations[$existingSkus[$sku]] ?? 0), 409, 'Stok impor tidak boleh kurang dari alokasi aktif untuk '.$sku.'.');
-                    abort_if($existing && $existing->unit !== $unit && (($allocations[$existing->id] ?? 0) > 0 || $this->hasOpenProcurement($sku)), 409, 'Satuan barang tidak dapat diubah selama ada alokasi atau pengadaan aktif.');
+                    abort_if($existing !== null && $existing->unit !== $unit && (($allocations[$existing->id] ?? 0) > 0 || isset($openProcurementSkus[$sku])), 409, 'Satuan barang tidak dapat diubah selama ada alokasi atau pengadaan aktif.');
                 }
 
                 if ($isExisting && $duplicateMode === 'skip') {
@@ -622,7 +633,7 @@ class ProductController extends Controller
                 foreach (Product::whereIn('sku', array_keys($upsertRows))->get() as $product) {
                     $old = $oldBySku->get($product->sku);
                     if (! $old || $old->stock !== $product->stock) {
-                        StockLedger::record($product, $old?->stock ?? 0, $product->stock, auth()->user(), $old ? 'ADJUSTMENT' : 'OPENING', 'import', null, 'Impor katalog barang.');
+                        StockLedger::record($product, $old?->stock ?? 0, $product->stock, $actor, $old ? 'ADJUSTMENT' : 'OPENING', 'import', null, 'Impor katalog barang.');
                     }
                 }
                 app(SalesOrderInventory::class)->reallocateDrafts();
@@ -641,20 +652,33 @@ class ProductController extends Controller
         ]);
     }
 
-    private function hasOpenProcurement(string $sku): bool
+    /**
+     * @return array<string, true>
+     */
+    private function openProcurementSkus(): array
     {
+        $skus = [];
         foreach (PurchaseTransaction::whereNotIn('status', ['DITERIMA_GUDANG', 'DIBATALKAN'])->get(['items']) as $purchase) {
-            if (collect($purchase->items)->contains(fn ($item) => ($item['sku'] ?? null) === $sku)) {
-                return true;
+            foreach ((array) $purchase->items as $item) {
+                if (! empty($item['sku'])) {
+                    $skus[(string) $item['sku']] = true;
+                }
             }
         }
         foreach (WarehouseRequest::whereNotIn('status', ['SELESAI', 'DIBATALKAN'])->get(['items']) as $request) {
-            if (collect($request->items)->contains(fn ($item) => ($item['sku'] ?? null) === $sku)) {
-                return true;
+            foreach ((array) $request->items as $item) {
+                if (! empty($item['sku'])) {
+                    $skus[(string) $item['sku']] = true;
+                }
             }
         }
 
-        return false;
+        return $skus;
+    }
+
+    private function hasOpenProcurement(string $sku): bool
+    {
+        return isset($this->openProcurementSkus()[$sku]);
     }
 
     /**
@@ -677,5 +701,23 @@ class ProductController extends Controller
         }
 
         return response()->json(['error' => 'File template tidak ditemukan'], 404);
+    }
+
+    /**
+     * Serve the private RKAS catalog seed strictly to authenticated WAREHOUSE users.
+     */
+    public function rkasSeed(): JsonResponse
+    {
+        $path = database_path('data/products_seed.json');
+        if (! is_file($path)) {
+            return response()->json(['error' => 'Data RKAS lokal tidak ditemukan.'], 404);
+        }
+
+        $decoded = json_decode((string) file_get_contents($path), true);
+        if (! is_array($decoded)) {
+            return response()->json(['error' => 'Format data RKAS tidak valid.'], 500);
+        }
+
+        return response()->json($decoded);
     }
 }

@@ -59,6 +59,14 @@ class PurchaseTransaction extends Model
         'progress_history',
         'supplier_id',
         'pending_followup',
+        'supplier_invoice_number',
+        'supplier_invoice_date',
+        'supplier_invoice_due_date',
+        'supplier_invoice_notes',
+        'supplier_invoice_sent_at',
+        'supplier_invoice_sent_by',
+        'payment_status',
+        'paid_at',
     ];
 
     /**
@@ -73,11 +81,23 @@ class PurchaseTransaction extends Model
         'discount' => 'decimal:2',
         'total_price' => 'decimal:2',
         'pending_followup' => 'boolean',
+        'supplier_invoice_sent_at' => 'datetime',
+        'paid_at' => 'datetime',
     ];
 
     public function receipts(): HasMany
     {
         return $this->hasMany(PurchaseReceipt::class)->with(['lines', 'receiver'])->orderBy('id');
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(PurchasePayment::class, 'purchase_transaction_id')->latest('id');
+    }
+
+    public function isPaid(): bool
+    {
+        return strtoupper((string) $this->payment_status) === 'PAID';
     }
 
     public function receiptSummary(): array
@@ -140,6 +160,13 @@ class PurchaseTransaction extends Model
             default => 'PENGGANTI_DITERIMA',
         };
 
+        $proofStatus = array_key_exists('proof_status', $this->attributes)
+            ? $this->attributes['proof_status']
+            : ($this->supplier_invoice_sent_at ? PurchasePaymentProof::query()
+                ->whereHas('payment', fn ($q) => $q->where('purchase_transaction_id', $this->id))
+                ->latest('id')
+                ->value('status') : null);
+
         return [...$data, ...$progress,
             'receipts' => $this->receipts->toArray(), 'receipt_summary' => $summary,
             'inspection' => ['ordered_qty' => (int) array_sum(array_column($summary, 'expected_qty')),
@@ -148,6 +175,19 @@ class PurchaseTransaction extends Model
             'return_items' => $this->rejectedItems(),
             'supplier_status' => $this->status === 'DITERIMA_GUDANG' ? 'Diterima Gudang (Lengkap & Sesuai)' : ($progress['supplier_status'] ?? 'Menunggu Konfirmasi'),
             'progress_persisted' => $this->supplier_progress !== null || $this->status === 'DITERIMA_GUDANG',
+            'payment_status' => $this->payment_status ?: ($this->supplier_invoice_sent_at ? 'UNPAID' : 'UNINVOICED'),
+            'proof_status' => $proofStatus,
+            'supplier_invoice' => $this->supplier_invoice_sent_at ? [
+                'invoiceNumber' => $this->supplier_invoice_number,
+                'invoiceDate' => $this->supplier_invoice_date,
+                'dueDate' => $this->supplier_invoice_due_date,
+                'notes' => $this->supplier_invoice_notes,
+                'sentAt' => $this->supplier_invoice_sent_at->toIso8601String(),
+                'amount' => (int) round((float) $this->total_price),
+                'status' => $this->isPaid() ? 'Lunas' : 'Belum Dibayar',
+                'proofStatus' => $proofStatus,
+                'paidAt' => $this->paid_at?->toIso8601String(),
+            ] : null,
         ];
     }
 }

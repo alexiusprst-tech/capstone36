@@ -36,7 +36,12 @@ class InventoryAuditTest extends TestCase
     {
         Sanctum::actingAs(User::factory()->create(['role' => 'WAREHOUSE']));
         $product = Product::create(['sku' => 'SKU-OLD', 'name' => 'Semen', 'category' => 'QA', 'unit' => 'PCS', 'stock' => 10]);
-        PurchaseTransaction::create(['purchase_code' => 'PO-EXACT', 'transaction_date' => '2026-11-19', 'project_name' => 'QA', 'subtotal' => 100, 'total_price' => 100, 'payment_method' => 'Transfer', 'items' => [['sku' => 'SKU-NEW', 'barang' => 'Semen', 'qty' => 1, 'harga_beli' => 100, 'subtotal' => 100]]]);
+        PurchaseTransaction::create([
+            'purchase_code' => 'PO-EXACT', 'transaction_date' => '2026-11-19', 'project_name' => 'QA',
+            'subtotal' => 100, 'total_price' => 100, 'payment_method' => 'Transfer',
+            'supplier_progress' => ['supplier_status' => 'Dikirim ke Gudang CV', 'delivery_info' => ['shipping_status' => 'Menuju Alamat Gudang CV Alpharo (Out for Delivery)']],
+            'items' => [['sku' => 'SKU-NEW', 'barang' => 'Semen', 'qty' => 1, 'harga_beli' => 100, 'subtotal' => 100]],
+        ]);
 
         $payload = ['version' => 0, 'idempotency_key' => 'd66a56fe-d731-402e-93a5-046b9e779ac9', 'items' => [['line_index' => 0, 'accepted_qty' => 1, 'rejected_qty' => 0]]];
         $this->postJson('/api/purchases/PO-EXACT/receive', $payload)->assertUnprocessable();
@@ -67,7 +72,7 @@ class InventoryAuditTest extends TestCase
         $payload = ['version' => 0, 'details' => ['clientId' => $customer->id, 'clientName' => 'Customer QA', 'projectName' => 'Proyek', 'projectId' => 'QA-SYNC'], 'items' => [['sku' => 'SYNC', 'name' => 'Barang', 'unit' => 'PCS', 'qty' => 1, 'price' => 100000]]];
         $saved = $this->putJson('/api/orders/QA-SYNC-ORDER', $payload)->assertOk();
         $payload['version'] = $saved->json('data.version');
-        $payload['items'][0]['price'] = 200000;
+        $payload['items'][0]['qty'] = 2;
 
         $this->putJson('/api/orders/QA-SYNC-ORDER', $payload)->assertOk()->assertJsonPath('data.grandTotal', 222000);
 

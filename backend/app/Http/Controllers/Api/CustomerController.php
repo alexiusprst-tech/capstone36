@@ -5,11 +5,11 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
 use App\Models\SalesOrder;
+use App\Services\DocumentNumberGenerator;
 use App\Services\SpjLetterhead;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class CustomerController extends Controller
@@ -33,7 +33,7 @@ class CustomerController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $this->validateData($request);
-        $customer = Customer::create([...$this->attributes($data), 'code' => 'CS-'.Str::ulid(), 'created_by' => $request->user()->id]);
+        $customer = Customer::create([...$this->attributes($data), 'code' => DocumentNumberGenerator::customerCode(), 'created_by' => $request->user()->id]);
 
         return response()->json(['data' => $customer->fresh()->present()], 201);
     }

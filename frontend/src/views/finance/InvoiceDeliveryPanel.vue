@@ -1,21 +1,21 @@
 <template>
-  <section aria-labelledby="invoice-delivery-title" class="space-y-3 border-t border-slate-200 pt-4 text-xs">
+  <section aria-labelledby="invoice-delivery-title" class="space-y-3 border-t border-slate-200 pt-4 text-[13px]">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h3 id="invoice-delivery-title" class="font-semibold text-sm text-slate-900">
         Pengiriman invoice ke customer
       </h3>
-      <button type="button" class="delivery-action border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+      <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm"
         :disabled="!!busy" @click="refresh">
         <RefreshCw aria-hidden="true" class="size-3.5" /> Muat ulang status
       </button>
     </div>
 
-    <p v-if="errorMessage" role="alert" class="text-rose-700">{{ errorMessage }}</p>
-    <p v-if="busy === 'load'" role="status" class="text-slate-600">Memuat status pengiriman…</p>
+    <p v-if="errorMessage" role="alert" class="text-rose-700 text-[13px]">{{ errorMessage }}</p>
+    <p v-if="busy === 'load'" role="status" class="text-slate-600 text-[13px]">Memuat status pengiriman…</p>
     <template v-if="delivery">
       <dl class="space-y-2">
         <div class="flex flex-wrap justify-between gap-x-3 gap-y-1">
-          <dt class="text-slate-600">{{ delivery.defaultRecipient ? 'Penerima default invoice' : 'Email customer' }}</dt>
+          <dt class="text-slate-600">{{ delivery.defaultRecipient ? 'Penerima invoice' : 'Email customer' }}</dt>
           <dd class="break-all font-medium text-slate-900">{{ delivery.recipient || 'Belum tersedia' }}</dd>
         </div>
         <div v-if="delivery.channel" class="flex flex-wrap justify-between gap-x-3 gap-y-1">
@@ -36,20 +36,20 @@
           <dd class="text-slate-900" aria-live="polite">{{ linkStatus }}</dd>
         </div>
       </dl>
-      <p v-if="!delivery.recipient" class="text-amber-800">
-        {{ delivery.defaultRecipient ? 'Periksa konfigurasi penerima default invoice.' : 'Lengkapi email pada data customer, lalu muat ulang status untuk mengirim invoice.' }}
+      <p v-if="!delivery.recipient" class="text-amber-800 text-[13px]">
+        {{ delivery.defaultRecipient ? 'Periksa konfigurasi penerima invoice.' : 'Lengkapi email pada data customer, lalu muat ulang status untuk mengirim invoice.' }}
       </p>
-      <p v-else-if="delivery.active" class="text-slate-600">
+      <p v-else-if="delivery.active" class="text-slate-600 text-[13px]">
         Setelah pengiriman ulang berhasil, customer perlu memakai tautan dari email terbaru.
       </p>
       <div class="flex flex-wrap gap-2">
-        <button type="button" class="delivery-action bg-alpharo-600 text-white hover:bg-alpharo-700"
+        <button type="button" class="ui-btn ui-btn-primary ui-btn-sm"
           :disabled="!!busy || !delivery.recipient || delivery.latest?.status === 'pending'" @click="changeDelivery('send')">
           <Send aria-hidden="true" class="size-3.5" />
           {{ busy === 'send' ? 'Mengirim…' : delivery.latest ? 'Kirim ulang invoice' : 'Kirim invoice' }}
         </button>
         <button v-if="delivery.active" type="button"
-          class="delivery-action border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+          class="ui-btn ui-btn-secondary ui-btn-sm"
           :disabled="!!busy" @click="changeDelivery('revoke')">
           <Link2Off aria-hidden="true" class="size-3.5" />
           {{ busy === 'revoke' ? 'Mencabut…' : 'Cabut tautan' }}
@@ -146,10 +146,3 @@ watch(delivery, (current, previous, onCleanup) => {
   }
 });
 </script>
-
-<style scoped>
-@reference "../../style.css";
-.delivery-action {
-  @apply inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-3 py-2 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-alpharo-600 disabled:cursor-not-allowed disabled:opacity-50;
-}
-</style>

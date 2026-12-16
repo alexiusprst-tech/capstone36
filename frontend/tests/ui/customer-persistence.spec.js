@@ -1,11 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { signIn } from './helpers/session';
-import fs from 'node:fs';
 
 async function fillCustomer(scope, name) {
   await scope.getByLabel('Nama Customer', { exact: false }).fill(name);
   await scope.getByRole('textbox', { name: 'Alamat *', exact: true }).fill('Jalan Pengujian 19');
-  await scope.getByLabel('Contact Person', { exact: false }).fill('PIC Pengujian');
+  await scope.getByLabel('PIC / Kontak', { exact: false }).fill('PIC Pengujian');
   await scope.getByLabel('No HP', { exact: false }).fill('081234567890');
 }
 
@@ -36,8 +35,9 @@ test('customer persists across sessions, can be selected on an order and cannot 
     await page.reload();
     await expect(page.getByRole('row').filter({ hasText: name })).toContainText('081111111111');
     await page.goto('/marketing/orders/create');
-    await page.getByLabel('Customer', { exact: false }).selectOption(String(customer.id));
-    await expect(page.getByLabel('Customer', { exact: false })).toHaveValue(String(customer.id));
+    const customerSelect = page.getByRole('combobox', { name: 'Customer *', exact: true });
+    await customerSelect.selectOption(String(customer.id));
+    await expect(customerSelect).toHaveValue(String(customer.id));
     const saved = await page.evaluate(async ({ customer, number }) => {
       const module = document.querySelector('script[type=module][src*="/src/main.js"]').src.replace('/main.js', '/services/api.js');
       const api = (await import(module)).default;
@@ -73,7 +73,7 @@ test('quick customer form keeps rejected server writes open without selecting an
   await expect(page.locator('#order-draft-4')).toHaveValue('');
 });
 
-test('legacy browser customers are preserved separately and are never substituted for server customers', async ({ page }) => {
+test('legacy browser customers are preserved separately without showing legacy info banner or substituting for server customers', async ({ page }) => {
   await signIn(page, 'MARKETING');
   await page.addInitScript(() => {
     localStorage.removeItem('alpharo_customers_legacy_v1');
@@ -81,15 +81,11 @@ test('legacy browser customers are preserved separately and are never substitute
   });
   await page.route('**/api/customers', route => route.fulfill({ json: { data: [] } }));
   await page.goto('/marketing/clients');
-  await expect(page.getByRole('note')).toContainText('Data customer lama');
+  await expect(page.getByRole('note')).toHaveCount(0);
+  await expect(page.getByText('Data customer lama dari perangkat ini tersedia sebagai salinan')).toHaveCount(0);
   await expect(page.getByRole('row').filter({ hasText: 'Customer Perangkat Lama' })).toHaveCount(0);
   const backup = await page.evaluate(() => JSON.parse(localStorage.getItem('alpharo_customers_legacy_v1')));
   expect(backup.clients[0]).toMatchObject({ id: 22, code: 'LOCAL-22', name: 'Customer Perangkat Lama' });
-  const downloaded = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Unduh salinan customer lama', exact: true }).click();
-  const download = await downloaded;
-  expect(download.suggestedFilename()).toBe('customer-perangkat-lama.json');
-  expect(JSON.parse(fs.readFileSync(await download.path(), 'utf8')).clients[0].code).toBe('LOCAL-22');
 });
 
 test('a full storage quota does not overwrite the only legacy customer copy', async ({ page }) => {
@@ -105,12 +101,8 @@ test('a full storage quota does not overwrite the only legacy customer copy', as
   });
   await page.route('**/api/customers', route => route.fulfill({ json: { data: [] } }));
   await page.goto('/marketing/clients');
-  await expect(page.getByRole('note')).toContainText('Data customer lama');
+  await expect(page.getByRole('note')).toHaveCount(0);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('alpharo_integrated_system_v3')).clients[0].code)).toBe('LOCAL-33');
-  const pending = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Unduh salinan customer lama', exact: true }).click();
-  const downloaded = await pending;
-  expect(JSON.parse(fs.readFileSync(await downloaded.path(), 'utf8')).clients[0].code).toBe('LOCAL-33');
 });
 
 for (const mode of ['full form', 'quick modal']) {

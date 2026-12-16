@@ -18,8 +18,8 @@ class SpjService
      * Peta file master template untuk 15 jenis dokumen SPJ
      */
     protected array $templateMap = [
-        'cover_project' => 'templates/master/SPPH-PR00001-TEMPLATE.docx', // Letterhead package; renderer writes the cover body.
-        'perencanaan' => 'templates/master/HPS-HPS20261001133304-TEMPLATE.docx',
+        'cover_project' => 'templates/master/Cover-SPJ-TEMPLATE.docx',
+        'perencanaan' => 'templates/master/Dokumen-Perencanaan-TEMPLATE.docx',
         'hps' => 'templates/master/HPS-HPS20261001133304-TEMPLATE.docx',
         'spph' => 'templates/master/SPPH-PR00001-TEMPLATE.docx',
         'penawaran' => 'templates/master/Penawaran-Alpharo-001-AAJ-SPH-X-2026-TEMPLATE.docx',
@@ -41,103 +41,116 @@ class SpjService
      *
      * @return array{is_complete: bool, missing: array<string>}
      */
-    public function validateDocumentData(SpjProject $project, string $docKey): array
+    public function validateDocumentData(SpjProject $project, string $docKey, ?SpjDocument $document = null, ?array $effective = null): array
     {
         $missing = [];
 
         // 1. Validasi umum data Marketing & Proyek
         if (empty($project->project_name)) {
-            $missing[] = 'Marketing: Nama project belum diisi';
+            $missing[] = 'Nama proyek belum diisi.';
         }
         if (empty($project->customer_name)) {
-            $missing[] = 'Marketing: Customer / Client belum dipilih';
+            $missing[] = 'Instansi pembeli belum tercatat.';
         }
         if (empty($project->items) || count($project->items) === 0) {
-            $missing[] = 'Marketing: Rincian barang / jasa transaksi belum diinput';
+            $missing[] = 'Rincian barang atau jasa pesanan belum tersedia.';
         }
 
         // 2. Validasi per jenis dokumen
         switch ($docKey) {
-            case 'hps':
-                if (empty($project->budget_ceiling) || $project->budget_ceiling <= 0) {
-                    $missing[] = 'Marketing/Administrasi: Pagu anggaran HPS belum ditentukan';
-                }
-                break;
-
             case 'penawaran':
-                if (empty($project->director_approval) || ($project->director_approval['status'] ?? '') !== 'Disetujui') {
-                    $missing[] = 'Direktur: Penawaran harga memerlukan telaah/persetujuan Direktur';
-                }
-                break;
-
-            case 'klarifikasi_nego':
-                if (empty($project->items[0]['nego_price'] ?? $project->items[0]['price_nego'] ?? null)) {
-                    $missing[] = 'Marketing: Harga hasil kesepakatan negosiasi belum dicatat';
-                }
-                break;
-
-            case 'spk':
-                if (empty($project->pic_name)) {
-                    $missing[] = 'Administrasi: Nama penanggung jawab / PPK sekolah belum diisi';
-                }
-                break;
-
-            case 'hasil_pemeriksaan':
-                if (($project->warehouse_status ?? '') !== 'TERKIRIM') {
-                    $missing[] = 'Warehouse: Barang belum diverifikasi atau diserahkan di lokasi';
-                }
-                break;
-
-            case 'bast_sekolah':
-                if (($project->warehouse_status ?? '') !== 'TERKIRIM') {
-                    $missing[] = 'Warehouse: Barang belum tuntas dikirim untuk dibuatkan BAST Sekolah';
-                }
-                if (empty($project->pic_name)) {
-                    $missing[] = 'Administrasi: Nama Kepala Sekolah / Penanggung Jawab wajib diisi';
-                }
-                break;
-
-            case 'bast_company':
-                if (($project->warehouse_status ?? '') !== 'TERKIRIM') {
-                    $missing[] = 'Warehouse: Pemenuhan fisik pekerjaan belum selesai';
-                }
-                break;
-
-            case 'surat_jalan':
-                $wh = $project->warehouse_data ?? [];
-                if (empty($wh['driver_name']) && empty($wh['vehicle_plate'])) {
-                    $missing[] = 'Warehouse: Nama supir atau nomor plat kendaraan pengiriman belum diinput';
-                }
-                break;
-
-            case 'faktur':
-                $order = SalesOrder::where('details->projectId', $project->project_id)->first();
-                if ($order && ! $order->isApprovedForInvoice()) {
-                    $missing[] = 'Pesanan belum mendapat persetujuan valid untuk invoice';
-                }
-                if (empty($project->project_value) || $project->project_value <= 0) {
-                    $missing[] = 'Finance: Nilai tagihan dan kalkulasi pajak belum tersedia';
-                }
-                break;
-
-            case 'kuitansi':
-                $due = $project->invoice_value > 0 ? $project->invoice_value : $project->project_value;
-                if (($project->finance_status ?? '') !== 'LUNAS' || $due <= 0 || $project->invoice_paid < $due) {
-                    $missing[] = 'Finance: Pembayaran belum terkonfirmasi/diterima untuk penerbitan Kuitansi';
+                $order = $this->sourceOrder($project);
+                if ($order
+                    ? ! ($order->approved_by && $order->approved_at)
+                    : ($project->director_approval['status'] ?? '') !== 'Disetujui') {
+                    $missing[] = 'Persetujuan untuk penawaran belum tercatat pada pesanan.';
                 }
                 break;
 
             case 'bukti_foto':
-                if (($project->warehouse_status ?? '') !== 'TERKIRIM') {
-                    $missing[] = 'Warehouse: Belum ada dokumentasi serah terima barang dari petugas lapangan';
+                $document ??= $project->documents()->where('doc_key', $docKey)->first();
+                $form = $effective ?? $document?->form_data ?? [];
+                $source = $document?->source_file_path ?: ($document?->status === 'DOKUMEN_EKSTERNAL' ? $document->file_path : null);
+                $hasAttachment = $source && is_file(config('spj.storage_root').'/'.$source);
+                try {
+                    $photos = $this->hasDocumentationPhoto($form, $project);
+                    if (! $photos && ! $hasAttachment) {
+                        $missing[] = 'Manual: Unggah foto dokumentasi pekerjaan terlebih dahulu.';
+                    }
+                } catch (ValidationException $exception) {
+                    $missing[] = $exception->errors()['form_data.photos'][0];
                 }
                 break;
+
+            case 'faktur':
+                $order = $this->sourceOrder($project);
+                if ($order && ! $order->isApprovedForInvoice()) {
+                    $missing[] = 'Pesanan belum mendapat persetujuan valid untuk invoice';
+                }
+                if (empty($project->project_value) || $project->project_value <= 0) {
+                    $missing[] = 'Nilai pesanan dan tagihan belum tersedia.';
+                }
+                break;
+
+            case 'kuitansi':
+                $order = $this->sourceOrder($project);
+                $due = $project->invoice_value > 0 ? $project->invoice_value : $project->project_value;
+                if (($order && ! $order->isPaid()) || ($project->finance_status ?? '') !== 'LUNAS' || $due <= 0 || $project->invoice_paid < $due) {
+                    $missing[] = 'Pembayaran invoice belum lunas.';
+                }
+                break;
+
         }
 
         return [
             'is_complete' => count($missing) === 0,
             'missing' => $missing,
         ];
+    }
+
+    /** @var array<string, ?SalesOrder> */
+    private array $sourceOrderCache = [];
+
+    public function withSourceOrderCache(SpjProject $project, callable $callback): mixed
+    {
+        $number = $project->metadata['source_order_number'] ?? null;
+        $key = $number ? (string) $number : null;
+        if ($key !== null) {
+            $this->sourceOrderCache[$key] = SalesOrder::where('order_number', $key)->first();
+        }
+        try {
+            return $callback();
+        } finally {
+            if ($key !== null) {
+                unset($this->sourceOrderCache[$key]);
+            }
+        }
+    }
+
+    private function sourceOrder(SpjProject $project): ?SalesOrder
+    {
+        $number = $project->metadata['source_order_number'] ?? null;
+        if (! $number) {
+            return null;
+        }
+        $key = (string) $number;
+        if (array_key_exists($key, $this->sourceOrderCache)) {
+            return $this->sourceOrderCache[$key];
+        }
+
+        return SalesOrder::where('order_number', $key)->first();
+    }
+
+    public function hasDocumentationPhoto(array $form, ?SpjProject $project = null): bool
+    {
+        $found = false;
+        foreach ($form['photos'] ?? [] as $photo) {
+            if (is_array($photo) && SpjPhoto::entryBlock($project, $photo) !== null) {
+                $found = true;
+            }
+        }
+
+        return $found;
     }
 
     /**
@@ -147,29 +160,15 @@ class SpjService
     {
         abort_unless(isset($this->templateMap[$docKey]), 404);
         $doc = SpjDocument::where('project_id', $project->project_id)->where('doc_key', $docKey)->firstOrFail();
-        $effective = array_replace($doc->form_data ?? [], $formData);
-        $validationProject = clone $project;
-        $validationProject->fill(collect($effective)->only(['project_name', 'customer_name', 'items', 'budget_ceiling', 'pic_name', 'funding_source'])->all());
-        $validation = $this->validateDocumentData($validationProject, $docKey);
-        if (! $validation['is_complete']) {
-            throw ValidationException::withMessages(['document' => implode('; ', $validation['missing'])]);
+        $effective = self::mergeForm($doc, $formData);
+        if ($docKey === 'bukti_foto') {
+            $effective = SpjPhoto::persistFormPhotos($project, $effective);
         }
-        $content = app(SpjDocumentContent::class)->build($project, $doc, $effective);
-        $master = storage_path('app/'.$this->templateMap[$docKey]);
-        if (! is_file($master)) {
-            throw new \RuntimeException("Template master tidak ditemukan untuk dokumen {$docKey}.");
-        }
-        $headerHash = $content['school_header'] ? hash_file('sha256', config('spj.letterhead_template')) : '';
-        $hash = substr(hash('sha256', 'spj-renderer-v7.0'.$headerHash.hash_file('sha256', $master).json_encode($content, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)), 0, 24);
-        $relativeDir = 'generated_docs/spj/'.Str::slug($project->project_id);
-        $fileName = $docKey.'_'.$project->project_id.'_'.$hash.'.docx';
-        $relative = $relativeDir.'/'.$fileName;
+        [$content, $master, $relative] = $this->generationSource($project, $doc, $effective);
         $root = config('spj.storage_root');
         $path = $root.'/'.$relative;
-        if ($doc->file_path === $relative && is_file($path) && $doc->status === 'FINAL' && ($doc->form_data ?? []) === $effective) {
-            return $doc;
-        }
-        File::ensureDirectoryExists($root.'/'.$relativeDir);
+        $pdfPath = preg_replace('/\\.docx$/i', '.pdf', $path);
+        File::ensureDirectoryExists(dirname($path));
         $temporary = $path.'.'.Str::uuid().'.tmp';
         try {
             if (! is_file($path)) {
@@ -181,6 +180,10 @@ class SpjService
                 File::delete($temporary);
             }
         }
+        $this->renderPdf($pdfPath, $master, $content);
+        if ($doc->file_path === $relative && $doc->status === 'FINAL' && ($doc->form_data ?? []) === $effective) {
+            return $doc;
+        }
         $source = $doc->source_file_path;
         if (! $source && $doc->file_path && str_contains($doc->file_path, '/external/')) {
             $source = $doc->file_path;
@@ -188,23 +191,62 @@ class SpjService
         $doc->update([
             'status' => 'FINAL', 'is_data_complete' => true, 'missing_requirements' => null,
             'doc_number' => $content['number'], 'doc_date' => $content['date'],
-            'file_path' => $relative, 'file_name' => $fileName, 'file_type' => 'docx',
+            'file_path' => $relative, 'file_name' => basename($relative), 'file_type' => 'docx',
             'source_file_path' => $source, 'version' => $doc->version + 1, 'form_data' => $effective,
         ]);
 
         return $doc->fresh();
     }
 
-    public function renderPdf(SpjProject $project, SpjDocument $doc): string
+    public static function mergeForm(SpjDocument $doc, array $changes): array
     {
-        $target = preg_replace('/\.docx$/i', '.pdf', $doc->full_path);
-        if (is_file($target)) {
-            return $target;
+        $form = array_replace($doc->form_data ?? [], $changes);
+        unset($form['ppn_rate'], $form['pph_rate'], $form['pph'], $form['nilai_setelah_pph']);
+
+        return $form;
+    }
+
+    private function generationSource(SpjProject $project, SpjDocument $doc, array $effective): array
+    {
+        $docKey = $doc->doc_key;
+        $validationProject = clone $project;
+        $validationProject->fill(collect($effective)->only(['project_name', 'customer_name', 'items', 'budget_ceiling', 'pic_name', 'funding_source'])->all());
+        $validation = $this->validateDocumentData($validationProject, $docKey, $doc, $effective);
+        if (! $validation['is_complete']) {
+            throw ValidationException::withMessages(['document' => implode('; ', $validation['missing'])]);
         }
-        $content = app(SpjDocumentContent::class)->build($project, $doc, $doc->form_data ?? []);
-        $letterhead = app(SpjDocxRenderer::class)->letterhead(storage_path('app/'.$this->templateMap[$doc->doc_key]));
-        if ($content['school_header']) {
-            $letterhead = ['background' => false, 'template_logo' => empty($content['institutional_header']['logo']), 'url' => app(SpjDocxRenderer::class)->institutionalLogo($content['institutional_header'], storage_path('app/'.$this->templateMap[$doc->doc_key]))];
+        $content = app(SpjDocumentContent::class)->build($project, $doc, $effective);
+        $master = storage_path('app/'.$this->templateMap[$docKey]);
+        if (! is_file($master)) {
+            throw new \RuntimeException("Template master tidak ditemukan untuk dokumen {$docKey}.");
+        }
+        $headerHash = $content['school_header'] ? hash_file('sha256', config('spj.letterhead_template')) : '';
+        $hash = substr(hash('sha256', 'spj-renderer-v10.3'.$headerHash.hash_file('sha256', $master).json_encode($content, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)), 0, 24);
+        $relativeDir = 'generated_docs/spj/'.Str::slug($project->project_id);
+        $fileName = $docKey.'_'.Str::slug($project->project_id).'_'.$hash.'.docx';
+        $relative = $relativeDir.'/'.$fileName;
+
+        return [$content, $master, $relative];
+    }
+
+    public function isCurrentGeneration(SpjProject $project, SpjDocument $doc): bool
+    {
+        if ($doc->status !== 'FINAL' || ! $doc->file_path || ! is_file($doc->full_path)) {
+            return false;
+        }
+        try {
+            [, , $relative] = $this->generationSource($project, $doc, $doc->form_data ?? []);
+        } catch (ValidationException) {
+            return false;
+        }
+
+        return $doc->file_path === $relative && is_file(preg_replace('/\\.docx$/i', '.pdf', $doc->full_path));
+    }
+
+    private function renderPdf(string $target, string $master, array $content): void
+    {
+        if (is_file($target)) {
+            return;
         }
         $cache = storage_path('framework/cache/spj-pdf');
         File::ensureDirectoryExists($cache);
@@ -214,7 +256,65 @@ class SpjService
         ]);
         $pdf = new Dompdf($options);
         $pdf->setPaper('A4', 'portrait');
-        $pdf->loadHtml(view('spj.document', compact('content', 'letterhead'))->render(), 'UTF-8');
+
+        if (($content['key'] ?? '') === 'kuitansi') {
+            $financeDoc = app(FinanceInvoiceDocument::class);
+            $assets = $financeDoc->templateAssets($master, $cache);
+            $paidAmount = (float) ($content['paid_amount'] ?? $content['gross'] ?? 0);
+            $amountFormatted = 'Rp. '.number_format($paidAmount, 0, ',', '.').',-';
+            $amountBoxSvg = $financeDoc->amountBoxSvgDataUri($amountFormatted);
+            $schoolName = mb_strtoupper(SpjLetterhead::expandSchoolName((string) ($content['customer_name'] ?? '')));
+            $picName = trim((string) ($content['pic_name'] ?? ''));
+            $clientName = $picName !== '' ? "{$schoolName} ({$picName})" : $schoolName;
+            $amountWords = '# '.($content['terbilang'] ?? app(SpjDocumentContent::class)->words($paidAmount)).' #';
+            $paymentDescription = ($content['kuitansi_payment_description'] ?? '') !== ''
+                ? $content['kuitansi_payment_description']
+                : (($content['activity'] ?? '') ?: '-');
+            $extraNotes = trim((string) ($content['custom_notes'] ?? ''));
+            $printedDate = (string) (($content['printed_date'] ?? '') ?: $financeDoc->formatIndonesianDate((string) ($content['date'] ?? now(config('app.business_timezone', 'Asia/Jakarta'))->format('d/m/Y'))));
+            $city = ($content['city'] ?? '') ?: 'Jakarta';
+            $title = 'KUITANSI';
+            $docDateLine = '';
+            $receiptNumber = (string) ($content['number'] ?? '-');
+            $directorName = ($content['director_name'] ?? '') ?: 'Franklin Janwar';
+            $directorTitle = ($content['director_title'] ?? '') ?: 'Direktur';
+
+            $html = view('invoice.kuitansi', compact(
+                'assets',
+                'amountBoxSvg',
+                'title',
+                'docDateLine',
+                'receiptNumber',
+                'clientName',
+                'amountWords',
+                'paymentDescription',
+                'extraNotes',
+                'amountFormatted',
+                'city',
+                'printedDate',
+                'directorName',
+                'directorTitle',
+            ))->render();
+        } else {
+            $renderer = app(SpjDocxRenderer::class);
+            $letterhead = null;
+            $alpharoAssets = null;
+            $coverEmblem = null;
+            if (($content['key'] ?? '') === 'cover_project') {
+                $coverEmblem = $renderer->coverEmblem($content['institutional_header'] ?? []);
+            } elseif ($content['school_header']) {
+                $letterhead = [
+                    'background' => false,
+                    'template_logo' => empty($content['institutional_header']['logo']),
+                    'url' => $renderer->institutionalLogo($content['institutional_header'], $master),
+                ];
+            } else {
+                $alpharoAssets = app(FinanceInvoiceDocument::class)->templateAssets($master, $cache);
+            }
+            $html = view('spj.document', compact('content', 'letterhead', 'alpharoAssets', 'coverEmblem'))->render();
+        }
+
+        $pdf->loadHtml($html, 'UTF-8');
         $pdf->render();
         $temporary = $target.'.'.Str::uuid().'.tmp';
         try {
@@ -225,8 +325,6 @@ class SpjService
                 File::delete($temporary);
             }
         }
-
-        return $target;
     }
 
     /**
@@ -288,8 +386,9 @@ class SpjService
             File::makeDirectory($absoluteDir, 0755, true);
         }
 
-        $extension = $file->getClientOriginalExtension();
-        $safeName = "{$docKey}_ext_{$project->project_id}_".time().".{$extension}";
+        $extension = strtolower((string) ($file->guessExtension() ?: $file->extension() ?: 'bin'));
+        $safeProject = Str::slug($project->project_id);
+        $safeName = Str::slug($docKey)."_ext_{$safeProject}_".Str::uuid().".{$extension}";
         $file->move($absoluteDir, $safeName);
 
         $doc->update([
@@ -298,7 +397,7 @@ class SpjService
             'is_data_complete' => true,
             'missing_requirements' => null,
             'doc_number' => $metadata['doc_number'] ?? $doc->doc_number,
-            'doc_date' => $metadata['doc_date'] ?? date('d/m/Y'),
+            'doc_date' => $metadata['doc_date'] ?? now(config('app.business_timezone', 'Asia/Jakarta'))->format('d/m/Y'),
             'file_path' => "{$relativeDir}/{$safeName}",
             'source_file_path' => "{$relativeDir}/{$safeName}",
             'file_name' => $safeName,

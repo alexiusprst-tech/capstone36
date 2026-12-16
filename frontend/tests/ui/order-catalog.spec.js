@@ -31,11 +31,16 @@ test('Marketing can identify legacy catalog lines and explicitly update items, u
     return route.fulfill({ json: { data: path === '/api/products' ? products : path.startsWith('/api/orders') ? (path.endsWith('/stock-check') ? order : [order]) : [] } });
   });
   await page.goto('/marketing/orders');
+  await expect(page.getByRole('columnheader', { name: 'Kelengkapan' })).toHaveCount(0);
   const row = page.getByRole('row').filter({ hasText: order.orderNumber });
+  await expect(row).not.toContainText('/4 Dokumen');
   await expect(row).toContainText('Perbarui barang katalog');
+  await expect(row.getByRole('link', { name: /Edit Order|Perbarui Barang/ })).toHaveCount(0);
+  await expect(row.getByRole('button', { name: /Hapus/i })).toHaveCount(0);
   await row.getByRole('button', { name: /^Ajukan(?: ke| persetujuan|$)/i }).click();
   await expect(page.getByText('Barang belum terdaftar: Granit Tile Lama. Pilih ulang di Edit Order.', { exact: true })).toBeVisible();
-  await row.getByRole('link', { name: 'Perbarui Barang', exact: true }).click();
+  await row.getByRole('button', { name: `Lihat rincian order ${order.orderNumber}`, exact: true }).click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Perbarui Barang', exact: true }).click();
   await expect(page.getByText('Barang ini belum terdaftar di katalog gudang. Pilih ulang barang yang sesuai dan periksa satuannya.', { exact: true })).toBeVisible();
   await page.getByRole('combobox', { name: 'Barang pesanan 1', exact: true }).click();
   await page.getByRole('searchbox', { name: 'Cari nama, kode, atau satuan barang...', exact: true }).fill('A00000714');

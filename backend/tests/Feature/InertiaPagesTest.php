@@ -82,10 +82,41 @@ class InertiaPagesTest extends TestCase
 
     public function test_legacy_links_keep_their_destination_tab(): void
     {
-        $this->get('/director/finance')->assertRedirect('/director/monitoring?tab=finance');
+        $this->get('/director/finance')->assertRedirect('/director/dashboard');
+        $this->get('/director/monitoring')->assertRedirect('/director/dashboard');
+        $this->get('/director/reports')->assertRedirect('/director/dashboard');
         $this->get('/warehouse/requests')->assertRedirect('/warehouse/fulfillment?tab=requests');
         $this->get('/client/payments')->assertRedirect('/portal?tab=tracking');
         $this->get('/supplier/shipments')->assertRedirect('/supplier/portal?tab=shipments');
+    }
+
+    public function test_profile_and_notification_routes_resolve_without_404_or_eager_chunk_prefetch_storm(): void
+    {
+        $this->get('/administrasi/profile')->assertRedirect('/administration/profile');
+        $this->get('/administrasi/notifications')->assertRedirect('/administration/notifications');
+        $this->get('/administrasi/dashboard')->assertRedirect('/administration/dashboard');
+        $this->get('/direktur/profile')->assertRedirect('/director/profile');
+        $this->get('/direktur/notifications')->assertRedirect('/director/notifications');
+        $this->get('/direktur/dashboard')->assertRedirect('/director/dashboard');
+
+        $admin = User::factory()->create(['role' => 'ADMINISTRASI']);
+        $this->actingAs($admin)->get('/administration/profile')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('common/ProfileView'));
+        $this->actingAs($admin)->get('/administration/notifications')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('common/NotificationsView'));
+
+        $director = User::factory()->create(['role' => 'DIREKTUR']);
+        $this->actingAs($director)->get('/director/profile')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('common/ProfileView'));
+
+        if (is_file(public_path('build/manifest.json'))) {
+            $this->withVite();
+            $html = $this->actingAs($admin)->get('/administration/profile')->assertOk()->getContent();
+            $this->assertStringNotContainsString('MaterialRequestsPanel-', $html);
+        }
     }
 
     public function test_web_login_creates_a_session_and_keeps_transaction_api_authentication(): void

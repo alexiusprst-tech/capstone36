@@ -27,7 +27,12 @@ class PurchaseProgressController extends Controller
     {
         $action = $request->input('action');
         $role = strtoupper((string) $request->user()?->role);
-        abort_unless(in_array($action, ['arrival', 'discrepancy']) ? $role === 'WAREHOUSE' : ($action === 'followup' ? $role === 'FINANCE' : in_array($role, ['FINANCE', 'SUPPLIER'], true)), 403);
+        $allowedRole = match (true) {
+            in_array($action, ['arrival', 'discrepancy'], true) => $role === 'WAREHOUSE',
+            $action === 'followup' => $role === 'FINANCE',
+            default => $role === 'SUPPLIER',
+        };
+        abort_unless($allowedRole, 403, 'Peran Anda tidak berhak melakukan aksi progres PO ini.');
         $data = $request->validate([
             'action' => ['required', Rule::in([...array_keys(self::TRANSITIONS), 'recover', 'followup'])],
             'version' => ['required', 'integer', 'min:0'],
@@ -69,14 +74,13 @@ class PurchaseProgressController extends Controller
         $purchase = InventoryTransaction::run(function () use ($request, $code, $data, $role, $action) {
             $purchase = PurchaseTransaction::where('purchase_code', $code)->lockForUpdate()->firstOrFail();
             if ($role === 'SUPPLIER') {
-                $supplier = Supplier::whereRaw('LOWER(email) = ?', [strtolower($request->user()->email)])->first();
-                abort_unless($supplier && ($purchase->supplier_id ? $purchase->supplier_id === $supplier->id : strcasecmp($supplier->name, (string) $purchase->default_supplier) === 0), 403, 'PO ini bukan milik Supplier Anda.');
+                $supplier = Supplier::resolveForUser($request->user());
+                abort_unless($supplier && $supplier->ownsPurchase($purchase), 403, 'PO ini bukan milik Supplier Anda.');
             }
             abort_if($purchase->status === 'DITERIMA_GUDANG', 409, 'PO sudah diterima Gudang.');
             abort_unless($purchase->progress_version === (int) $data['version'], 409, 'Status PO sudah berubah. Muat ulang terlebih dahulu.');
             $current = $purchase->supplier_progress ?? ['supplier_status' => 'Menunggu Konfirmasi'];
-            abort_if($action === 'replacement' && $purchase->pending_followup, 409, 'Finance harus mencatat referensi dan hasil tindak lanjut sebelum pengiriman pengganti.');
-            $progress = $data['progress'];
+            $progress = $data['progress'] ?? [];
             if ($action === 'followup') {
                 abort_unless($purchase->pending_followup || in_array($current['supplier_status'], ['Ketidaksesuaian Fisik (Menunggu Retur)', 'Ketidaksesuaian', 'Ditolak Supplier'], true), 409, 'PO tidak sedang memerlukan tindak lanjut.');
                 $remaining = collect($purchase->receiptSummary())->sum('remaining_qty');
@@ -114,8 +118,17 @@ class PurchaseProgressController extends Controller
                 if ($action === 'arrival') {
                     $progress['warehouse_arrived'] = true;
                 }
-                if (in_array($action, ['dispatch', 'replacement'])) {
+                if ($action === 'dispatch') {
                     $progress['warehouse_arrived'] = false;
+                    if (is_array($progress['delivery_info'] ?? null) && empty($progress['delivery_info']['shipping_status'])) {
+                        $progress['delivery_info']['shipping_status'] = 'Kurir Mengambil Barang (Dispatched)';
+                    }
+                }
+                if ($action === 'replacement') {
+                    $progress['warehouse_arrived'] = false;
+                    if (is_array($progress['delivery_info'] ?? null) && empty($progress['delivery_info']['shipping_status'])) {
+                        $progress['delivery_info']['shipping_status'] = 'Barang Pengganti Sedang Dikirim (Retur)';
+                    }
                 }
                 if (in_array($action, ['discrepancy', 'reject'], true)) {
                     abort_if(empty($action === 'reject' ? ($progress['rejection_reason'] ?? '') : ($progress['discrepancy_reason'] ?? '')), 422, 'Catat alasan ketidaksesuaian atau penolakan.');
@@ -126,6 +139,7 @@ class PurchaseProgressController extends Controller
                 if ($action === 'replacement') {
                     $purchase->pending_followup = false;
                     $purchase->status = 'DIPESAN';
+                    WarehouseRequest::whereKey($purchase->warehouse_request_id)->update(['status' => 'DIPROSES_PEMBELIAN']);
                 }
             }
             if (in_array($action, ['dispatch', 'replacement']) || ($action === 'recover' && isset($progress['delivery_info']))) {

@@ -3,749 +3,416 @@
     <template #header>
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 class="text-2xl font-semibold text-slate-900 tracking-tight">Verifikasi & Approval Order</h1>
+          <h1 class="text-2xl font-semibold text-slate-900 tracking-tight">Approval Pesanan</h1>
           <p class="text-sm text-slate-500 mt-1">
-            Wewenang eksekutif Direktur untuk memeriksa kelaikan margin, ketersediaan stok, dan menerbitkan persetujuan resmi.
+            Otorisasi eksekutif Direktur atas setiap pesanan dengan stok teralokasi penuh sebelum Finance dapat menerbitkan invoice dan pembayaran.
           </p>
         </div>
+        <button
+          type="button"
+          class="ui-btn ui-btn-secondary self-start sm:self-auto"
+          :disabled="orderSync.loading || orderSync.busy"
+          @click="reloadOrders"
+        >
+          <RefreshCw :class="['w-4 h-4', orderSync.loading ? 'animate-spin' : '']" />
+          <span>Muat Ulang Antrean</span>
+        </button>
       </div>
     </template>
 
     <p v-if="legacyPendingCount" class="mb-4 text-xs text-amber-700">
       {{ legacyPendingCount }} pengajuan lama perlu divalidasi ulang Marketing agar rincian dan alokasi stok tersimpan di server.
     </p>
-    <!-- TABS NAVIGATION -->
-    <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 mb-6 pb-2">
+
+    <!-- 2 CLEAN TABS: PENDING QUEUE & EXECUTIVE DECISION HISTORY -->
+    <div role="group" aria-label="Filter verifikasi pesanan" class="flex flex-wrap items-center gap-2 mb-5">
       <button
         type="button"
-        :class="[
-          'px-4 py-2 text-xs font-semibold rounded-lg transition-colors flex items-center gap-2 cursor-pointer',
-          activeTab === 'pending'
-            ? 'bg-alpharo-500 text-white shadow-xs'
-            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-        ]"
-        @click="activeTab = 'pending'"
+        :class="['ui-tab', activeTab === 'pending' ? 'ui-tab-active' : '']"
+        :aria-pressed="activeTab === 'pending'"
+        @click="switchTab('pending')"
       >
-        <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
         <span>Antrean Menunggu Telaah</span>
         <span
           :class="[
-            'px-1.5 py-0.5 rounded-full text-[11px]',
-            activeTab === 'pending' ? 'bg-alpharo-600 text-white' : 'bg-slate-200 text-slate-700'
+            'px-1.5 py-0.5 rounded-md text-xs font-semibold',
+            activeTab === 'pending' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700',
           ]"
         >
-          {{ pendingOrders.length }}
+          {{ syncMessage ? '—' : pendingOrders.length }}
         </span>
       </button>
 
       <button
         type="button"
-        :class="[
-          'px-4 py-2 text-xs font-semibold rounded-lg transition-colors flex items-center gap-2 cursor-pointer',
-          activeTab === 'hold'
-            ? 'bg-alpharo-500 text-white shadow-xs'
-            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-        ]"
-        @click="activeTab = 'hold'"
-      >
-        <PauseCircle class="w-3.5 h-3.5" />
-        <span>Order Ditahan / Revisi</span>
-        <span
-          :class="[
-            'px-1.5 py-0.5 rounded-full text-[11px]',
-            activeTab === 'hold' ? 'bg-alpharo-600 text-white' : 'bg-slate-200 text-slate-700'
-          ]"
-        >
-          {{ heldOrders.length }}
-        </span>
-      </button>
-
-      <button
-        type="button"
-        :class="[
-          'px-4 py-2 text-xs font-semibold rounded-lg transition-colors flex items-center gap-2 cursor-pointer',
-          activeTab === 'history'
-            ? 'bg-alpharo-500 text-white shadow-xs'
-            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-        ]"
-        @click="activeTab = 'history'"
+        :class="['ui-tab', activeTab === 'history' ? 'ui-tab-active' : '']"
+        :aria-pressed="activeTab === 'history'"
+        @click="switchTab('history')"
       >
         <Clock class="w-3.5 h-3.5" />
         <span>Riwayat Keputusan</span>
         <span
           :class="[
-            'px-1.5 py-0.5 rounded-full text-[11px]',
-            activeTab === 'history' ? 'bg-alpharo-600 text-white' : 'bg-slate-200 text-slate-700'
+            'px-1.5 py-0.5 rounded-md text-xs font-semibold',
+            activeTab === 'history' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700',
           ]"
         >
-          {{ pastDecisions.length }}
+          {{ syncMessage ? '—' : pastDecisions.length }}
         </span>
       </button>
     </div>
 
     <!-- TAB 1: PENDING APPROVAL TABLE -->
-    <div v-if="activeTab === 'pending'" class="space-y-6">
-      <div class="ui-panel bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden">
-        <div class="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+    <div v-if="activeTab === 'pending'" class="space-y-5">
+      <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div class="px-5 py-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
-            <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
-            <h3 class="text-xs font-semibold text-slate-900 uppercase tracking-wider">
-              Antrean Menunggu Telaah Direktur ({{ pendingOrders.length }} Order)
-            </h3>
+            <span class="w-2.5 h-2.5 rounded-full" :class="pendingOrders.length > 0 ? 'bg-amber-500' : 'bg-green-600'"></span>
+            <h2 id="pending-orders-heading" class="text-sm font-semibold text-slate-900">
+              Antrean Menunggu Telaah Direktur <span v-if="!syncMessage">({{ pendingOrders.length }} Order)</span>
+            </h2>
           </div>
           <span class="text-xs text-slate-500">
-            Klik tombol <strong class="text-alpharo-600 font-semibold">"Telaah & Putuskan"</strong> untuk membuka dialog telaah eksekutif
+            Klik <strong class="text-alpharo-600 font-semibold">Telaah &amp; Putuskan</strong> untuk memeriksa margin, stok, lalu menyetujui atau meminta revisi Marketing
           </span>
         </div>
 
-        <div class="overflow-x-auto">
-          <table class="ui-table-wide ui-table w-full text-left text-xs border-collapse">
+        <div role="region" tabindex="0" aria-labelledby="pending-orders-heading" class="overflow-x-auto">
+          <table class="ui-table-wide ui-table w-full text-left text-[13px] border-collapse">
             <thead>
-              <tr class="bg-slate-50/50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[11px] tracking-wider">
-                <th class="py-3 px-4">Order Number</th>
-                <th class="py-3 px-4">Client</th>
-                <th class="py-3 px-4">Date</th>
-                <th class="py-3 px-4 text-right">Total Nilai</th>
-                <th class="py-3 px-4">Submitted By</th>
-                <th class="py-3 px-4 text-center">Status</th>
-                <th class="py-3 px-4 text-right">Aksi Eksekutif</th>
+              <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-xs tracking-wider">
+                <th class="py-3 px-4 whitespace-nowrap">No. Order</th>
+                <th class="py-3 px-4">Instansi &amp; Proyek</th>
+                <th class="py-3 px-4 whitespace-nowrap">Waktu Pengajuan</th>
+                <th class="py-3 px-4 text-center whitespace-nowrap">Estimasi Margin</th>
+                <th class="py-3 px-4 text-right whitespace-nowrap">Total Nilai</th>
+                <th class="py-3 px-4 whitespace-nowrap">Pengaju</th>
+                <th class="py-3 px-4 text-center whitespace-nowrap">Status</th>
+                <th class="py-3 px-4 text-right whitespace-nowrap">Aksi Eksekutif</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
               <tr
                 v-for="order in pendingOrders"
                 :key="order.id"
+                tabindex="0"
                 :class="[
-                  selectedOrder?.id === order.id ? 'bg-alpharo-50/50' : 'hover:bg-slate-50/80',
-                  'transition-colors cursor-pointer'
+                  selectedOrder?.id === order.id ? 'bg-alpharo-50/40' : 'hover:bg-slate-50/80',
+                  'transition-colors cursor-pointer',
                 ]"
-                @click="selectForVerification(order)"
+                @click="openVerificationModal(order)"
+                @keydown.enter.prevent="openVerificationModal(order)"
               >
-                <td class="py-3.5 px-4 font-mono font-semibold text-slate-900">
-                  <div class="flex items-center gap-2">
-                    <span v-if="selectedOrder?.id === order.id" class="w-1.5 h-1.5 rounded-full bg-alpharo-500"></span>
-                    <span>{{ order.orderNumber }}</span>
-                  </div>
+                <td class="py-3.5 px-4 font-mono font-semibold text-slate-900 whitespace-nowrap">
+                  {{ order.orderNumber }}
                 </td>
-                <td class="py-3.5 px-4">
+                <td class="py-3.5 px-4 min-w-[200px]">
                   <span class="font-semibold text-slate-900 block">{{ order.clientName }}</span>
-                  <span class="text-[11px] text-slate-400 block truncate max-w-xs">{{ order.projectName || 'Pengadaan Barang & Jasa' }}</span>
+                  <span class="text-xs text-slate-500 block truncate max-w-xs">{{ order.projectName || 'Pengadaan Barang & Jasa' }}</span>
                 </td>
-                <td class="py-3.5 px-4 text-slate-500 whitespace-nowrap">{{ order.submittedAt ? formatSubmissionTime(order.submittedAt) : order.date }}</td>
-                <td class="py-3.5 px-4 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">
-                  Rp {{ Number(order.grandTotal || 0).toLocaleString('id-ID') }}
+                <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap">
+                  {{ order.submittedAt ? formatExecutiveDateTime(order.submittedAt) : order.date }}
                 </td>
-                <td class="py-3.5 px-4 text-slate-600">
-                  <span class="font-medium text-slate-700 block">{{ order.submittedBy || 'Belum tercatat' }}</span>
-                  <span v-if="order.urgency" class="text-[11px] text-amber-600 font-semibold uppercase tracking-wider block">
-                    Urgensi: {{ order.urgency }}
+                <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                  <span
+                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-200 bg-white text-xs font-semibold"
+                    :class="rowMarginBadgeClass(order)"
+                  >
+                    {{ rowMarginLabel(order) }}
                   </span>
                 </td>
-                <td class="py-3.5 px-4 text-center">
+                <td class="py-3.5 px-4 text-right font-mono tabular-nums font-semibold text-slate-900 whitespace-nowrap">
+                  Rp {{ Number(order.grandTotal || 0).toLocaleString('id-ID') }}
+                </td>
+                <td class="py-3.5 px-4 text-slate-700 whitespace-nowrap">
+                  {{ order.submittedBy || 'Marketing' }}
+                </td>
+                <td class="py-3.5 px-4 text-center whitespace-nowrap">
                   <StatusBadge :status="order.status" />
                 </td>
                 <td class="py-3.5 px-4 text-right whitespace-nowrap">
                   <button
                     type="button"
-                    class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-alpharo-500 hover:bg-alpharo-600 active:bg-alpharo-700 text-white rounded-lg font-semibold text-xs shadow-xs transition-all cursor-pointer transform hover:-translate-y-0.5"
-                    title="Buka panel telaah kelaikan margin dan putuskan order"
+                    class="ui-btn ui-btn-tonal ui-btn-sm"
+                    title="Buka dialog telaah kelaikan margin dan putuskan order"
                     @click.stop="openVerificationModal(order)"
                   >
                     <Eye class="w-3.5 h-3.5" />
-                    <span>Telaah & Putuskan</span>
+                    <span>Telaah &amp; Putuskan</span>
                   </button>
                 </td>
               </tr>
 
               <tr v-if="pendingOrders.length === 0">
-                <td colspan="7" class="py-12 text-center text-slate-400"><div class="ui-empty-state">
-                  <div class="flex flex-col items-center justify-center gap-2">
-                    <CheckCircle2 class="w-8 h-8 text-emerald-500" />
-                    <p class="font-medium text-slate-600">Semua antrean order telah diverifikasi Direktur.</p>
-                    <p class="text-xs text-slate-400">Tidak ada pengajuan yang membutuhkan keputusan saat ini.</p>
+                <td colspan="8" class="py-12 text-center text-slate-500">
+                  <div class="ui-empty-state">
+                    <p v-if="syncMessage" role="status">{{ syncMessage }}</p>
+                    <div v-else class="flex flex-col items-center justify-center gap-2">
+                      <CheckCircle2 class="w-6 h-6 text-green-600" />
+                      <p class="font-medium text-slate-700">Tidak ada pengajuan yang menunggu keputusan Direktur.</p>
+                    </div>
                   </div>
-                </div></td>
+                </td>
               </tr>
             </tbody>
           </table>
         </div>
       </div>
-
-      <!-- INLINE DETAIL VERIFICATION PANEL (3 COLUMNS: LEFT, CENTER, RIGHT + BOTTOM ACTION) -->
-      <div
-        v-if="selectedOrder"
-        ref="verificationPanelRef"
-        class="ui-panel bg-white rounded-xl border border-slate-200/90 shadow-sm p-6 space-y-6 animate-in fade-in duration-200"
-      >
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-200">
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-semibold text-alpharo-500 uppercase tracking-wider">Panel Verifikasi Direktur</span>
-              <span class="text-slate-300">&bull;</span>
-              <span class="text-xs text-slate-500">Wewenang Eksekutif</span>
-            </div>
-            <h2 class="text-lg font-semibold text-slate-900 mt-0.5">
-              Telaah Wewenang: {{ selectedOrder.orderNumber }} &bull; {{ selectedOrder.clientName }}
-            </h2>
-          </div>
-
-          <div class="flex items-center gap-2">
-            <StatusBadge :status="selectedOrder.status" />
-            <button
-              type="button"
-              class="px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
-              @click="openVerificationModal(selectedOrder)"
-            >
-              <Maximize2 class="w-3.5 h-3.5 text-slate-600" />
-              <span>Buka Pop-up Layar Penuh</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- 3 COLUMNS GRID -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs">
-          <!-- LEFT COLUMN (4 COLS): ORDER INFORMATION & CLIENT -->
-          <div class="lg:col-span-4 bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-4">
-            <h4 class="font-semibold uppercase tracking-wider text-slate-700 flex items-center gap-2 pb-2 border-b border-slate-200">
-              <Building class="w-4 h-4 text-alpharo-500" />
-              <span>1. Informasi Order & Rekanan Klien</span>
-            </h4>
-
-            <div class="space-y-3">
-              <div>
-                <span class="text-slate-400 text-[11px] block">Nama Rekanan Client</span>
-                <span class="font-semibold text-slate-900 text-sm block">{{ selectedOrder.clientName }}</span>
-              </div>
-              <div>
-                <span class="text-slate-400 text-[11px] block">Nama Kegiatan / Proyek</span>
-                <span class="font-medium text-slate-800 block">{{ selectedOrder.projectName || 'Pengadaan Barang & Jasa' }}</span>
-              </div>
-              <div class="grid grid-cols-2 gap-2">
-                <div>
-                  <span class="text-slate-400 text-[11px] block">Tanggal Pengajuan</span>
-                  <span class="font-mono text-slate-700 font-medium">{{ selectedOrder.submittedAt ? formatSubmissionTime(selectedOrder.submittedAt) : selectedOrder.date }}</span>
-                </div>
-                <div>
-                  <span class="text-slate-400 text-[11px] block">Target Pengiriman</span>
-                  <span class="font-mono text-slate-700 font-medium">{{ selectedOrder.targetDeliveryDate || 'Reguler (Sesuai PO)' }}</span>
-                </div>
-              </div>
-              <div>
-                <span class="text-slate-400 text-[11px] block">Diajukan Oleh</span>
-                <span class="text-slate-700 font-medium">{{ selectedOrder.submittedBy || 'Belum tercatat' }}</span>
-              </div>
-              <div>
-                <span class="text-slate-400 text-[11px] block">Alamat Pengiriman Proyek</span>
-                <p class="text-slate-700 bg-white p-2 rounded border border-slate-200 mt-1">
-                  {{ selectedOrder.address || 'Alamat terdaftar pada master instansi client.' }}
-                </p>
-              </div>
-              <div>
-                <span class="text-slate-400 text-[11px] block">Catatan Tambahan Pengajuan</span>
-                <p class="text-slate-600 bg-white p-2.5 rounded border border-slate-200 mt-1 italic text-[11px]">
-                  "{{ selectedOrder.notes || 'Tidak ada catatan tambahan dari pemohon.' }}"
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <!-- CENTER COLUMN (5 COLS): ITEMS & SERVICES + LIVE STOCK CHECK -->
-          <div class="lg:col-span-5 bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-4">
-            <div class="flex items-center justify-between pb-2 border-b border-slate-200">
-              <h4 class="font-semibold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-                <Box class="w-4 h-4 text-alpharo-500" />
-                <span>2. Rincian Barang & Cek Stok Gudang</span>
-              </h4>
-              <span class="text-[11px] text-slate-500">{{ (selectedOrder.items || []).length }} Item</span>
-            </div>
-
-            <div class="border border-slate-200 rounded-lg overflow-hidden bg-white shadow-2xs">
-              <table class="ui-table w-full text-left text-xs">
-                <thead class="bg-slate-100/70 border-b border-slate-200 text-slate-600 font-semibold">
-                  <tr>
-                    <th class="p-2.5">Item Barang / Jasa</th>
-                    <th class="p-2.5 text-center">Qty</th>
-                    <th class="p-2.5 text-center">Kesiapan Stok</th>
-                    <th class="p-2.5 text-right">Harga Jual</th>
-                    <th class="p-2.5 text-right">Subtotal</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                  <tr v-for="(it, idx) in (selectedOrder.items || [])" :key="it.id || it.sku + '-' + idx">
-                    <td class="p-2.5">
-                      <span class="font-medium text-slate-800 block">{{ it.name }}</span>
-                      <span class="font-mono text-[11px] text-slate-400">{{ it.sku || 'SKU-CUSTOM' }}</span>
-                    </td>
-                    <td class="p-2.5 text-center whitespace-nowrap font-medium">
-                      {{ it.qty }} {{ it.unit || 'Unit' }}
-                    </td>
-                    <td class="p-2.5 text-center whitespace-nowrap">
-                      <span
-                        v-if="getStockInfo(it).found"
-                        :class="[
-                          'px-2 py-0.5 rounded-full text-[11px] font-semibold border inline-block',
-                          getStockInfo(it).isReady
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-rose-50 text-rose-700 border-rose-200'
-                        ]"
-                      >
-                        {{ getStockInfo(it).isReady ? `Teralokasi (${getStockInfo(it).stock})` : `Kurang (${getStockInfo(it).stock})` }}
-                      </span>
-                      <span v-else class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-alpharo-50 text-alpharo-700 border border-alpharo-200 inline-block">
-                        Custom / Jasa
-                      </span>
-                    </td>
-                    <td class="p-2.5 text-right whitespace-nowrap text-slate-600">
-                      Rp {{ Number(it.price || 0).toLocaleString('id-ID') }}
-                    </td>
-                    <td class="p-2.5 text-right font-semibold whitespace-nowrap text-slate-900">
-                      Rp {{ Number(it.total || ((it.qty || 0) * (it.price || 0))).toLocaleString('id-ID') }}
-                    </td>
-                  </tr>
-
-                  <tr v-if="!selectedOrder.items || selectedOrder.items.length === 0">
-                    <td colspan="5" class="p-4 text-center text-slate-400 italic"><div class="ui-empty-state">
-                      Tidak ada rincian item barang pada order ini.
-                    </div></td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <!-- STOCK SUMMARY ALERT -->
-            <div class="p-3 bg-alpharo-50 border border-alpharo-200 rounded-lg text-[11px] text-slate-700 flex items-start gap-2">
-              <ShieldAlert class="w-4 h-4 text-alpharo-600 shrink-0 mt-0.5" />
-              <div class="leading-relaxed">
-                <strong>Ketentuan Alur Pemenuhan:</strong> Pesanan hanya dapat disetujui setelah stok teralokasi penuh. Persetujuan meneruskan pesanan ke Finance untuk pemeriksaan final dan penerbitan invoice.
-              </div>
-            </div>
-          </div>
-
-          <!-- RIGHT COLUMN (3 COLS): SUMMARY & MARGIN FEASIBILITY -->
-          <div class="lg:col-span-3 bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-4 flex flex-col justify-between">
-            <div>
-              <h4 class="font-semibold uppercase tracking-wider text-slate-700 flex items-center gap-2 pb-2 border-b border-slate-200 mb-3">
-                <DollarSign class="w-4 h-4 text-alpharo-500" />
-                <span>3. Kelaikan Margin & Nilai</span>
-              </h4>
-
-              <div class="space-y-2 bg-white p-3.5 rounded-lg border border-slate-200 shadow-2xs">
-                <div class="flex justify-between text-slate-600">
-                  <span>Subtotal Penjualan:</span>
-                  <span class="font-mono font-medium">Rp {{ Number(computedFinancials.subtotal).toLocaleString('id-ID') }}</span>
-                </div>
-                <div class="flex justify-between text-slate-500 text-[11px]">
-                  <span>Estimasi HPP (Modal):</span>
-                  <span class="font-mono">{{ formatCost(computedFinancials.hpp) }}</span>
-                </div>
-                <div class="pt-2 border-t border-dashed border-slate-200 flex justify-between items-center">
-                  <span class="font-semibold text-slate-700">Gross Margin:</span>
-                  <span :class="['font-mono font-semibold', computedFinancials.grossMarginRp === null ? 'text-slate-500' : computedFinancials.grossMarginRp < 0 ? 'text-rose-600' : 'text-emerald-600']">
-                    {{ formatCost(computedFinancials.grossMarginRp) }}
-                    <span v-if="computedFinancials.grossMarginPct !== null" class="text-xs">({{ computedFinancials.grossMarginPct }}%)</span>
-                  </span>
-                </div>
-
-                <!-- FEASIBILITY BADGE -->
-                <div class="pt-2">
-                  <div
-                    :class="[
-                      'p-2 rounded text-center font-semibold text-xs border flex items-center justify-center gap-1.5',
-                      computedFinancials.grossMarginPct === null ? 'bg-slate-50 text-slate-600 border-slate-200' : computedFinancials.grossMarginPct >= 20
-                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                        : computedFinancials.grossMarginPct >= 10
-                        ? 'bg-amber-50 text-amber-800 border-amber-300'
-                        : 'bg-rose-50 text-rose-800 border-rose-300'
-                    ]"
-                  >
-                    <CheckCircle2 v-if="computedFinancials.grossMarginPct >= 20" class="w-3.5 h-3.5 text-emerald-600" />
-                    <AlertTriangle v-else class="w-3.5 h-3.5 text-amber-600" />
-                    <span>{{ computedFinancials.marginFeasibility }}</span>
-                  </div>
-                </div>
-
-                <div class="pt-2 border-t border-slate-200 flex justify-between text-slate-600">
-                  <span>PPN 11%:</span>
-                  <span class="font-mono">Rp {{ Number(computedFinancials.tax).toLocaleString('id-ID') }}</span>
-                </div>
-                <div class="pt-2 border-t border-slate-200 flex justify-between font-semibold text-sm text-slate-900">
-                  <span>Grand Total:</span>
-                  <span class="font-mono text-alpharo-600">Rp {{ Number(computedFinancials.grandTotal).toLocaleString('id-ID') }}</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="p-3 bg-amber-50/70 border border-amber-200 rounded-lg text-[11px] text-amber-800">
-              <strong>Instruksi Eksekutif:</strong> Keputusan Anda mengikat seluruh divisi operasional. Pastikan rincian harga dan spesifikasi telah sesuai kesepakatan penawaran (SPH).
-            </div>
-          </div>
-        </div>
-
-        <!-- BOTTOM: APPROVAL ACTION -->
-        <div class="pt-4 border-t border-slate-200 bg-slate-50/50 -mx-6 -mb-6 p-6 rounded-b-xl flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div class="w-full sm:w-auto flex-1 max-w-lg">
-            <label class="block text-xs font-semibold text-slate-700 mb-1">
-              Catatan Verifikasi Direktur (Terekam dalam Audit Trail):
-            </label>
-            <input
-              v-model="directorNotes"
-              type="text"
-              placeholder="Masukkan instruksi khusus (misal: 'Disetujui, utamakan pengiriman minggu ini')..."
-              class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-alpharo-500 focus:outline-none"
-            />
-          </div>
-
-          <div class="flex items-center gap-3 w-full sm:w-auto justify-end">
-            <!-- HOLD BUTTON -->
-            <button
-              type="button"
-              class="px-4 py-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-semibold text-xs rounded-lg shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
-              v-if="!selectedOrder.serverManaged" @click="openHoldModal(selectedOrder)"
-            >
-              <PauseCircle class="w-4 h-4" />
-              <span>Tahan / Minta Revisi (Hold)</span>
-            </button>
-
-            <!-- APPROVE BUTTON -->
-            <button
-              type="button"
-              class="px-6 py-2 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-semibold text-xs rounded-lg shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
-              :disabled="orderSync.busy" @click="executeApprove(selectedOrder)"
-            >
-              <CheckCircle2 class="w-4 h-4" />
-              <span>Setujui Order (Approve)</span>
-            </button>
-          </div>
-        </div>
-      </div>
     </div>
 
-    <!-- TAB 2: HELD / REVISION ORDERS TABLE -->
-    <div v-else-if="activeTab === 'hold'" class="ui-panel bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden">
-      <div class="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+    <!-- TAB 2: EXECUTIVE DECISION HISTORY (APPROVALS + REVISIONS) -->
+    <div v-else class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
-          <PauseCircle class="w-4 h-4 text-amber-500" />
-          <h3 class="text-xs font-semibold text-slate-900 uppercase tracking-wider">
-            Daftar Order Yang Sedang Ditahan / Memerlukan Revisi ({{ heldOrders.length }} Order)
-          </h3>
+          <Clock class="w-4 h-4 text-alpharo-600" />
+          <h2 id="order-history-heading" class="font-semibold text-slate-900 text-sm">
+            Riwayat Keputusan Otorisasi Direktur ({{ pastDecisions.length }} Keputusan)
+          </h2>
         </div>
+        <span class="text-xs text-slate-500">Mencakup persetujuan ke Finance maupun instruksi revisi ke Marketing</span>
       </div>
 
-      <div class="overflow-x-auto">
-        <table class="ui-table-wide ui-table w-full text-left text-xs border-collapse">
+      <div role="region" tabindex="0" aria-labelledby="order-history-heading" class="overflow-x-auto">
+        <table class="ui-table-wide ui-table w-full text-left text-[13px] border-collapse">
           <thead>
-            <tr class="bg-slate-50/50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[11px] tracking-wider">
-              <th class="py-3 px-4">No. Order</th>
-              <th class="py-3 px-4">Client</th>
-              <th class="py-3 px-4">Tanggal Ditahan</th>
-              <th class="py-3 px-4 text-right">Nilai Total</th>
-              <th class="py-3 px-4">Alasan Penahanan</th>
-              <th class="py-3 px-4 text-center">Status</th>
-              <th class="py-3 px-4 text-right">Aksi</th>
+            <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-xs tracking-wider">
+              <th class="py-3 px-4 whitespace-nowrap">No. Order</th>
+              <th class="py-3 px-4">Instansi &amp; Proyek</th>
+              <th class="py-3 px-4 whitespace-nowrap">Waktu Keputusan</th>
+              <th class="py-3 px-4 whitespace-nowrap">Pejabat</th>
+              <th class="py-3 px-4 text-right whitespace-nowrap">Nilai Kontrak</th>
+              <th class="py-3 px-4 text-center whitespace-nowrap">Keputusan Direktur</th>
+              <th class="py-3 px-4">Catatan / Instruksi</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
-            <tr v-for="ord in heldOrders" :key="ord.id" class="hover:bg-slate-50/80">
-              <td class="py-3 px-4 font-mono font-semibold text-slate-900">{{ ord.orderNumber }}</td>
-              <td class="py-3 px-4">
-                <span class="font-semibold text-slate-900 block">{{ ord.clientName }}</span>
-                <span class="text-[11px] text-slate-400 block truncate max-w-xs">{{ ord.projectName }}</span>
+            <tr v-for="decision in pastDecisions" :key="decision.key" class="hover:bg-slate-50/70 transition-colors">
+              <td class="py-3.5 px-4 font-mono font-semibold text-slate-900 whitespace-nowrap">{{ decision.orderNumber }}</td>
+              <td class="py-3.5 px-4 min-w-[180px]">
+                <span class="font-semibold text-slate-900 block">{{ decision.clientName }}</span>
+                <span class="text-xs text-slate-500 block truncate max-w-xs">{{ decision.projectName }}</span>
               </td>
-              <td class="py-3 px-4 text-slate-500 whitespace-nowrap">{{ ord.holdDate || ord.date }}</td>
-              <td class="py-3 px-4 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">
-                Rp {{ Number(ord.grandTotal || 0).toLocaleString('id-ID') }}
+              <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap">{{ decision.displayDate }}</td>
+              <td class="py-3.5 px-4 text-slate-700 whitespace-nowrap">{{ decision.actor }}</td>
+              <td class="py-3.5 px-4 text-right font-mono tabular-nums font-semibold text-slate-900 whitespace-nowrap">
+                Rp {{ decision.grandTotal.toLocaleString('id-ID') }}
               </td>
-              <td class="py-3 px-4 text-slate-700 italic">
-                "{{ ord.holdReason || 'Ditahan oleh Direktur untuk verifikasi kepastian pembayaran.' }}"
+              <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                <StatusBadge :status="decision.decisionLabel" />
               </td>
-              <td class="py-3 px-4 text-center">
-                <StatusBadge :status="ord.status || 'Ditahan'" />
-              </td>
-              <td class="py-3 px-4 text-right whitespace-nowrap">
-                <button
-                  type="button"
-                  class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-alpharo-600 hover:bg-alpharo-700 text-white rounded-lg font-semibold text-xs shadow-2xs transition-colors cursor-pointer"
-                  title="Telaah rincian pesanan dan lakukan tindak lanjut"
-                  @click="openVerificationModal(ord)"
-                >
-                  <Eye class="w-3.5 h-3.5" />
-                  <span>Telaah Order</span>
-                </button>
-              </td>
-            </tr>
-
-            <tr v-if="heldOrders.length === 0">
-              <td colspan="7" class="py-12 text-center text-slate-400"><div class="ui-empty-state">
-                Tidak ada order yang sedang ditahan.
-              </div></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- TAB 3: APPROVAL HISTORY SECTION -->
-    <div v-else-if="activeTab === 'history'" class="ui-panel bg-white rounded-xl border border-slate-200/90 shadow-xs p-5">
-      <h3 class="font-semibold text-slate-900 text-sm mb-4 pb-2 border-b border-slate-100 flex items-center gap-2">
-        <Clock class="w-4 h-4 text-alpharo-500" />
-        <span>Riwayat Keputusan Verifikasi & Approval Direktur</span>
-      </h3>
-      <div class="overflow-x-auto">
-        <table class="ui-table-wide ui-table w-full text-left text-xs border-collapse">
-          <thead>
-            <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[11px]">
-              <th class="py-2.5 px-3">No. Order</th>
-              <th class="py-2.5 px-3">Client</th>
-              <th class="py-2.5 px-3">Tanggal Keputusan</th>
-              <th class="py-2.5 px-3">Approver</th>
-              <th class="py-2.5 px-3 text-right">Nilai Total</th>
-              <th class="py-2.5 px-3 text-center">Status</th>
-              <th class="py-2.5 px-3">Catatan / Alasan</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100">
-            <tr v-for="ord in pastDecisions" :key="ord.id">
-              <td class="py-3 px-3 font-mono font-semibold text-slate-900">{{ ord.orderNumber }}</td>
-              <td class="py-3 px-3 font-medium text-slate-800">{{ ord.clientName }}</td>
-              <td class="py-3 px-3 text-slate-500 whitespace-nowrap">{{ ord.approvalDate }}</td>
-              <td class="py-3 px-3 text-slate-700">{{ ord.approvedBy }}</td>
-              <td class="py-3 px-3 text-right font-mono font-semibold text-slate-900">
-                Rp {{ Number(ord.grandTotal || 0).toLocaleString('id-ID') }}
-              </td>
-              <td class="py-3 px-3 text-center"><StatusBadge :status="ord.status" /></td>
-              <td class="py-3 px-3 text-slate-600 italic">"{{ ord.approvalNotes || '-' }}"</td>
+              <td class="py-3.5 px-4 text-slate-600 italic max-w-sm break-words">"{{ decision.notes }}"</td>
             </tr>
 
             <tr v-if="pastDecisions.length === 0">
-              <td colspan="7" class="py-8 text-center text-slate-400"><div class="ui-empty-state">
-                Belum ada riwayat keputusan approval masa lalu.
-              </div></td>
+              <td colspan="7" class="py-10 text-center text-slate-500">
+                <div class="ui-empty-state">
+                  {{ syncMessage || 'Belum ada riwayat keputusan Direktur.' }}
+                </div>
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
     </div>
 
-    <!-- MODAL 1: FULLSCREEN / 2XL VERIFICATION & DECISION MODAL (POPS UP ON "TELAAH & PUTUSKAN") -->
+    <!-- FOCUSED 2-COLUMN EXECUTIVE VERIFICATION & DECISION MODAL -->
     <Modal
       v-model="verificationModalOpen"
       :title="`Telaah & Keputusan Verifikasi Order: ${selectedOrder?.orderNumber || ''}`"
-      :subtitle="`${selectedOrder?.clientName || ''} • ${selectedOrder?.projectName || 'Pengadaan'} (Diajukan: ${selectedOrder?.submittedAt ? formatSubmissionTime(selectedOrder.submittedAt) : selectedOrder?.date || ''})`"
-      size="full"
+      :subtitle="`${selectedOrder?.clientName || ''} • ${selectedOrder?.projectName || 'Pengadaan'} (Diajukan: ${selectedOrder?.submittedAt ? formatExecutiveDateTime(selectedOrder.submittedAt) : selectedOrder?.date || '-'})`"
+      size="xl"
     >
-      <div v-if="selectedOrder" class="space-y-6 text-xs">
-        <!-- 3 COLUMNS GRID IN MODAL -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <!-- LEFT COLUMN (4 COLS): ORDER INFORMATION & CLIENT -->
-          <div class="lg:col-span-4 bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-4">
-            <h4 class="font-semibold uppercase tracking-wider text-slate-700 flex items-center gap-2 pb-2 border-b border-slate-200">
-              <Building class="w-4 h-4 text-alpharo-500" />
-              <span>1. Informasi Order & Rekanan Klien</span>
-            </h4>
+      <div v-if="selectedOrder" class="space-y-4 text-[13px]">
+        <p
+          v-if="decisionError"
+          role="alert"
+          class="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+        >
+          {{ decisionError }}
+        </p>
 
-            <div class="space-y-3">
-              <div>
-                <span class="text-slate-400 text-[11px] block">Nama Rekanan Client</span>
-                <span class="font-semibold text-slate-900 text-sm block">{{ selectedOrder.clientName }}</span>
-              </div>
-              <div>
-                <span class="text-slate-400 text-[11px] block">Nama Kegiatan / Proyek</span>
-                <span class="font-medium text-slate-800 block">{{ selectedOrder.projectName || 'Pengadaan Sarana Prasarana' }}</span>
-              </div>
-              <div class="grid grid-cols-2 gap-2">
-                <div>
-                  <span class="text-slate-400 text-[11px] block">Tanggal Pengajuan</span>
-                  <span class="font-mono text-slate-700 font-medium">{{ selectedOrder.submittedAt ? formatSubmissionTime(selectedOrder.submittedAt) : selectedOrder.date }}</span>
-                </div>
-                <div>
-                  <span class="text-slate-400 text-[11px] block">Urgensi Proyek</span>
-                  <span class="font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 inline-block text-[11px]">
-                    {{ selectedOrder.urgency || 'Normal' }}
-                  </span>
-                </div>
-              </div>
-              <div>
-                <span class="text-slate-400 text-[11px] block">Diajukan Oleh</span>
-                <span class="text-slate-700 font-medium">{{ selectedOrder.submittedBy || 'Belum tercatat' }}</span>
-              </div>
-              <div>
-                <span class="text-slate-400 text-[11px] block">Alamat Pengiriman Proyek</span>
-                <p class="text-slate-700 bg-white p-2.5 rounded border border-slate-200 mt-1">
-                  {{ selectedOrder.address || 'Alamat terdaftar pada dokumen master instansi.' }}
-                </p>
-              </div>
-              <div>
-                <span class="text-slate-400 text-[11px] block">Catatan Marketing / Client</span>
-                <p class="text-slate-600 bg-white p-2.5 rounded border border-slate-200 mt-1 italic">
-                  "{{ selectedOrder.notes || 'Tidak ada catatan tambahan.' }}"
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <!-- CENTER COLUMN (5 COLS): ITEMS & SERVICES + LIVE STOCK CHECK -->
-          <div class="lg:col-span-5 bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-4">
-            <div class="flex items-center justify-between pb-2 border-b border-slate-200">
-              <h4 class="font-semibold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-                <Box class="w-4 h-4 text-alpharo-500" />
-                <span>2. Rincian Barang & Cek Kesiapan Stok</span>
-              </h4>
-              <span class="text-[11px] text-slate-500">{{ (selectedOrder.items || []).length }} Item</span>
-            </div>
-
-            <div class="border border-slate-200 rounded-lg overflow-hidden bg-white shadow-2xs max-h-64 overflow-y-auto">
-              <table class="ui-table w-full text-left text-xs">
-                <thead class="bg-slate-100/70 border-b border-slate-200 text-slate-600 font-semibold sticky top-0">
-                  <tr>
-                    <th class="p-2.5">Item Barang / Jasa</th>
-                    <th class="p-2.5 text-center">Qty</th>
-                    <th class="p-2.5 text-center">Stok Gudang</th>
-                    <th class="p-2.5 text-right">Harga Jual</th>
-                    <th class="p-2.5 text-right">Subtotal</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                  <tr v-for="(it, idx) in (selectedOrder.items || [])" :key="it.id || it.sku + '-' + idx">
-                    <td class="p-2.5">
-                      <span class="font-medium text-slate-800 block">{{ it.name }}</span>
-                      <span class="font-mono text-[11px] text-slate-400">{{ it.sku || 'SKU-CUSTOM' }}</span>
-                    </td>
-                    <td class="p-2.5 text-center whitespace-nowrap font-medium">
-                      {{ it.qty }} {{ it.unit || 'Unit' }}
-                    </td>
-                    <td class="p-2.5 text-center whitespace-nowrap">
-                      <span
-                        v-if="getStockInfo(it).found"
-                        :class="[
-                          'px-2 py-0.5 rounded-full text-[11px] font-semibold border inline-block',
-                          getStockInfo(it).isReady
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-rose-50 text-rose-700 border-rose-200'
-                        ]"
-                      >
-                        {{ getStockInfo(it).isReady ? `Teralokasi (${getStockInfo(it).stock})` : `Kurang (${getStockInfo(it).stock})` }}
-                      </span>
-                      <span v-else class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-alpharo-50 text-alpharo-700 border border-alpharo-200 inline-block">
-                        Custom / Jasa
-                      </span>
-                    </td>
-                    <td class="p-2.5 text-right whitespace-nowrap text-slate-600">
-                      Rp {{ Number(it.price || 0).toLocaleString('id-ID') }}
-                    </td>
-                    <td class="p-2.5 text-right font-semibold whitespace-nowrap text-slate-900">
-                      Rp {{ Number(it.total || ((it.qty || 0) * (it.price || 0))).toLocaleString('id-ID') }}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <div class="p-3 bg-alpharo-50 border border-alpharo-200 rounded-lg text-[11px] text-slate-700 flex items-start gap-2">
-              <ShieldAlert class="w-4 h-4 text-alpharo-600 shrink-0 mt-0.5" />
-              <div class="leading-relaxed">
-                <strong>Verifikasi Fisik:</strong> Stok harus teralokasi penuh sebelum approval. Jika stok fisik berubah dan tidak mencukupi, persetujuan diblokir sampai pemenuhan selesai. Setelah disetujui, pesanan menjadi Siap Invoice.
-              </div>
-            </div>
-          </div>
-
-          <!-- RIGHT COLUMN (3 COLS): SUMMARY & MARGIN FEASIBILITY -->
-          <div class="lg:col-span-3 bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-4 flex flex-col justify-between">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:divide-x lg:divide-slate-200">
+          <!-- LEFT COLUMN (7 COLS): CLIENT METADATA + ITEM & LIVE STOCK ALLOCATION -->
+          <div class="lg:col-span-7 space-y-4">
             <div>
-              <h4 class="font-semibold uppercase tracking-wider text-slate-700 flex items-center gap-2 pb-2 border-b border-slate-200 mb-3">
-                <DollarSign class="w-4 h-4 text-alpharo-500" />
-                <span>3. Analisis Finansial & Margin</span>
-              </h4>
-
-              <div class="space-y-2.5 bg-white p-3.5 rounded-lg border border-slate-200 shadow-2xs">
-                <div class="flex justify-between text-slate-600">
-                  <span>Subtotal Nilai Jual:</span>
-                  <span class="font-mono font-medium">Rp {{ Number(computedFinancials.subtotal).toLocaleString('id-ID') }}</span>
+              <h3 class="font-semibold text-sm text-slate-900 flex items-center gap-2 pb-2 border-b border-slate-200 mb-3">
+                <Building class="w-4 h-4 text-alpharo-600" />
+                <span>1. Profil Instansi &amp; Rincian Kontrak</span>
+              </h3>
+              <dl class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <dt class="text-slate-500">Instansi Pelanggan</dt>
+                  <dd class="font-semibold text-slate-900 text-[13px] mt-0.5">{{ selectedOrder.clientName }}</dd>
                 </div>
-                <div class="flex justify-between text-slate-500 text-[11px]">
-                  <span>Estimasi Beban Modal (HPP):</span>
-                  <span class="font-mono">{{ formatCost(computedFinancials.hpp) }}</span>
+                <div>
+                  <dt class="text-slate-500">Nama Kegiatan / Proyek</dt>
+                  <dd class="font-medium text-slate-800 text-[13px] mt-0.5">{{ selectedOrder.projectName || '-' }}</dd>
+                </div>
+                <div>
+                  <dt class="text-slate-500">Pengaju &amp; Tanggal</dt>
+                  <dd class="text-slate-700 mt-0.5">{{ selectedOrder.submittedBy || 'Marketing' }} · {{ selectedOrder.submittedAt ? formatExecutiveDateTime(selectedOrder.submittedAt) : selectedOrder.date }}</dd>
+                </div>
+                <div>
+                  <dt class="text-slate-500">Alamat Tujuan</dt>
+                  <dd class="text-slate-700 mt-0.5">{{ selectedOrder.customerProfile?.address || selectedOrder.address || 'Mengikuti profil instansi terdaftar' }}</dd>
+                </div>
+              </dl>
+              <p v-if="selectedOrder.notes" class="mt-3 pt-2.5 border-t border-slate-100 text-xs text-slate-600 italic">
+                Catatan Marketing: "{{ selectedOrder.notes }}"
+              </p>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between pb-2 border-b border-slate-200 mb-2">
+                <h3 class="font-semibold text-sm text-slate-900 flex items-center gap-2">
+                  <Box class="w-4 h-4 text-alpharo-600" />
+                  <span>2. Rincian Barang &amp; Verifikasi Alokasi Stok</span>
+                </h3>
+                <span class="text-xs font-medium text-slate-500">{{ (selectedOrder.items || []).length }} Baris Barang</span>
+              </div>
+
+              <div class="border-y border-slate-200 max-h-64 overflow-auto">
+                <table class="ui-table w-full text-left text-xs">
+                  <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold sticky top-0">
+                    <tr>
+                      <th class="py-2 px-2">Barang / SKU</th>
+                      <th class="py-2 px-2 text-center whitespace-nowrap">Qty</th>
+                      <th class="py-2 px-2 text-center whitespace-nowrap">Alokasi</th>
+                      <th class="py-2 px-2 text-right whitespace-nowrap">Harga Jual</th>
+                      <th class="py-2 px-2 text-right whitespace-nowrap">Subtotal</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    <tr v-for="(it, idx) in (selectedOrder.items || [])" :key="it.id || `${it.sku}-${idx}`">
+                      <td class="py-2.5 px-2 min-w-[130px]">
+                        <span class="font-medium text-slate-900 block leading-snug">{{ it.name }}</span>
+                        <span class="font-mono text-slate-500">{{ it.sku || '-' }}</span>
+                      </td>
+                      <td class="py-2.5 px-2 text-center whitespace-nowrap font-medium text-slate-800">
+                        {{ it.qty }} {{ it.unit || 'Unit' }}
+                      </td>
+                      <td class="py-2.5 px-2 text-center whitespace-nowrap">
+                        <span
+                          v-if="getStockInfo(it).found"
+                          :class="[
+                            'px-2 py-0.5 rounded-md font-semibold border border-slate-200 bg-white inline-block',
+                            getStockInfo(it).isReady ? 'text-green-700' : 'text-rose-700',
+                          ]"
+                        >
+                          {{ getStockInfo(it).isReady ? `Teralokasi (${getStockInfo(it).stock})` : `Kurang (${getStockInfo(it).stock})` }}
+                        </span>
+                        <span v-else class="px-2 py-0.5 rounded-md font-medium bg-white text-slate-600 border border-slate-200 inline-block">
+                          Non-Katalog
+                        </span>
+                      </td>
+                      <td class="py-2.5 px-2 text-right whitespace-nowrap font-mono tabular-nums text-slate-700">
+                        Rp {{ Number(it.price || 0).toLocaleString('id-ID') }}
+                      </td>
+                      <td class="py-2.5 px-2 text-right font-semibold whitespace-nowrap font-mono tabular-nums text-slate-900">
+                        Rp {{ Number(it.total || ((it.qty || 0) * (it.price || 0))).toLocaleString('id-ID') }}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- RIGHT COLUMN (5 COLS): MARGIN FEASIBILITY & EXECUTIVE DECISION -->
+          <div class="lg:col-span-5 lg:pl-6 flex flex-col justify-between space-y-4">
+            <div>
+              <h3 class="font-semibold text-sm text-slate-900 flex items-center gap-2 pb-2 border-b border-slate-200 mb-3">
+                <DollarSign class="w-4 h-4 text-alpharo-600" />
+                <span>3. Evaluasi Finansial &amp; Kelaikan Margin</span>
+              </h3>
+
+              <dl class="space-y-2.5 text-[13px]">
+                <div class="flex justify-between text-slate-600">
+                  <dt>Subtotal Nilai Jual (DPP):</dt>
+                  <dd class="font-mono tabular-nums font-medium text-slate-900">Rp {{ Number(computedFinancials.subtotal).toLocaleString('id-ID') }}</dd>
+                </div>
+                <div class="flex justify-between text-slate-500 text-xs">
+                  <dt>Estimasi Modal Katalog (HPP):</dt>
+                  <dd class="font-mono tabular-nums">{{ formatCost(computedFinancials.hpp) }}</dd>
                 </div>
                 <div class="pt-2 border-t border-dashed border-slate-200 flex justify-between items-center">
-                  <span class="font-semibold text-slate-700">Gross Margin:</span>
-                  <span :class="['font-mono font-semibold', computedFinancials.grossMarginRp === null ? 'text-slate-500' : computedFinancials.grossMarginRp < 0 ? 'text-rose-600' : 'text-emerald-600']">
+                  <dt class="font-semibold text-slate-700">Estimasi Gross Margin:</dt>
+                  <dd :class="['font-mono tabular-nums font-semibold', computedFinancials.grossMarginRp === null ? 'text-slate-500' : computedFinancials.grossMarginRp < 0 ? 'text-rose-700' : 'text-green-700']">
                     {{ formatCost(computedFinancials.grossMarginRp) }}
                     <span v-if="computedFinancials.grossMarginPct !== null" class="text-xs">({{ computedFinancials.grossMarginPct }}%)</span>
-                  </span>
+                  </dd>
                 </div>
-
-                <!-- FEASIBILITY BADGE -->
-                <div class="pt-1">
-                  <div
-                    :class="[
-                      'p-2 rounded text-center font-semibold text-xs border flex items-center justify-center gap-1.5',
-                      computedFinancials.grossMarginPct === null ? 'bg-slate-50 text-slate-600 border-slate-200' : computedFinancials.grossMarginPct >= 20
-                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                        : computedFinancials.grossMarginPct >= 10
-                        ? 'bg-amber-50 text-amber-800 border-amber-300'
-                        : 'bg-rose-50 text-rose-800 border-rose-300'
-                    ]"
+                <div class="flex items-center justify-between text-xs">
+                  <dt class="text-slate-500">Indikator Kelaikan:</dt>
+                  <dd
+                    class="inline-flex items-center gap-1.5 font-semibold"
+                    :class="computedFinancials.marginTone === 'green' ? 'text-green-700' : computedFinancials.marginTone === 'amber' ? 'text-amber-700' : computedFinancials.marginTone === 'rose' ? 'text-rose-700' : 'text-slate-600'"
                   >
-                    <CheckCircle2 v-if="computedFinancials.grossMarginPct >= 20" class="w-3.5 h-3.5 text-emerald-600" />
+                    <CheckCircle2 v-if="computedFinancials.marginTone === 'green'" class="w-3.5 h-3.5 text-green-600" />
                     <AlertTriangle v-else class="w-3.5 h-3.5 text-amber-600" />
                     <span>{{ computedFinancials.marginFeasibility }}</span>
-                  </div>
+                  </dd>
                 </div>
-
                 <div class="pt-2 border-t border-slate-200 flex justify-between text-slate-600">
-                  <span>PPN 11%:</span>
-                  <span class="font-mono">Rp {{ Number(computedFinancials.tax).toLocaleString('id-ID') }}</span>
+                  <dt>PPN (11%):</dt>
+                  <dd class="font-mono tabular-nums">Rp {{ Number(computedFinancials.tax).toLocaleString('id-ID') }}</dd>
                 </div>
                 <div class="pt-2 border-t border-slate-200 flex justify-between font-semibold text-sm text-slate-900">
-                  <span>Grand Total Tagihan:</span>
-                  <span class="font-mono text-alpharo-600">Rp {{ Number(computedFinancials.grandTotal).toLocaleString('id-ID') }}</span>
+                  <dt>Grand Total Kontrak:</dt>
+                  <dd class="font-mono tabular-nums text-slate-900">Rp {{ Number(computedFinancials.grandTotal).toLocaleString('id-ID') }}</dd>
                 </div>
-              </div>
+              </dl>
             </div>
 
-            <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">
-                Catatan Verifikasi Direktur (Opsional untuk Setuju):
+            <div class="space-y-2 pt-3 border-t border-slate-100">
+              <label for="director-verification-notes" class="block text-xs font-semibold text-slate-700">
+                Catatan Persetujuan / Instruksi Revisi Direktur
               </label>
               <textarea
+                id="director-verification-notes"
+                ref="notesInput"
                 v-model="directorNotes"
-                rows="2"
+                rows="3"
+                maxlength="2000"
                 placeholder="Catatan persetujuan untuk Marketing dan Finance..."
-                class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-alpharo-500 focus:outline-none"
+                class="w-full px-3 py-2 text-[13px] rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600 focus:outline-hidden"
+                @input="decisionError = ''"
               ></textarea>
+              <p class="text-xs text-slate-500 leading-relaxed">
+                Opsional saat menyetujui order ke Finance; <strong class="text-slate-700">wajib diisi</strong> apabila mengembalikan pesanan ke Marketing untuk direvisi.
+              </p>
             </div>
           </div>
         </div>
       </div>
 
       <template #footer>
-        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 w-full">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 w-full">
           <button
             type="button"
-            class="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+            class="ui-btn ui-btn-secondary"
+            :disabled="orderSync.busy"
             @click="verificationModalOpen = false"
           >
             Tutup Dialog
           </button>
 
-          <div class="flex items-center gap-2 justify-end">
-            <!-- REJECT BUTTON -->
-
-
-            <!-- HOLD BUTTON -->
+          <div class="flex flex-wrap items-center justify-end gap-2">
             <button
               type="button"
-              class="px-4 py-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-semibold text-xs rounded-lg shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
-              v-if="!selectedOrder.serverManaged" @click="openHoldModal(selectedOrder)"
+              class="ui-btn ui-btn-danger-ghost border border-rose-200"
+              :disabled="orderSync.busy"
+              @click="executeRevise(selectedOrder)"
             >
-              <PauseCircle class="w-4 h-4" />
-              <span>Tahan / Minta Revisi</span>
+              <RotateCcw class="w-4 h-4" />
+              <span>Kembalikan untuk Revisi</span>
             </button>
 
-            <!-- APPROVE BUTTON -->
             <button
               type="button"
-              class="px-6 py-2 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-semibold text-xs rounded-lg shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
-              :disabled="orderSync.busy" @click="executeApprove(selectedOrder)"
+              class="ui-btn ui-btn-primary"
+              :disabled="orderSync.busy"
+              @click="executeApprove(selectedOrder)"
             >
               <CheckCircle2 class="w-4 h-4" />
               <span>Setujui Order (Approve)</span>
@@ -754,59 +421,12 @@
         </div>
       </template>
     </Modal>
-
-    <!-- MODAL 2: REJECT MODAL WITH MANDATORY REASON -->
-
-
-    <!-- MODAL 3: HOLD / REQUEST REVISION MODAL -->
-    <Modal
-      v-model="holdModalOpen"
-      title="Tahan Order / Minta Revisi ke Marketing"
-      :subtitle="`Order ${orderToHold?.orderNumber || ''} - ${orderToHold?.clientName || ''}`"
-      size="md"
-    >
-      <div class="space-y-4">
-        <p class="text-xs text-slate-600 leading-relaxed">
-          Order akan ditandai berstatus <strong class="text-amber-700 font-semibold">"Ditahan"</strong>. Tim Marketing akan menerima notifikasi untuk melakukan konfirmasi revisi spesifikasi atau kepastian pembayaran dengan client.
-        </p>
-
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">
-            Alasan Penahanan / Instruksi Revisi (Wajib Diisi) *
-          </label>
-          <textarea
-            v-model="holdReason"
-            rows="3"
-            required
-            placeholder="Tuliskan alasan penahanan (misal: 'Menunggu konfirmasi uang muka DP 30%' atau 'Minta marketing negosiasi ulang harga semen')..."
-            class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-amber-500 focus:outline-none"
-          ></textarea>
-        </div>
-
-        <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
-          <button
-            type="button"
-            class="px-3.5 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
-            @click="holdModalOpen = false"
-          >
-            Batal
-          </button>
-          <button
-            type="button"
-            :disabled="!holdReason.trim()"
-            class="px-4 py-1.5 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-lg disabled:opacity-50 cursor-pointer"
-            @click="executeHold"
-          >
-            Konfirmasi Tahan Order
-          </button>
-        </div>
-      </div>
-    </Modal>
   </AppLayout>
 </template>
 
 <script setup>
-import { ref, computed, nextTick } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
+import { useRoute, useRouter } from '../../navigation';
 import AppLayout from '../../components/layout/AppLayout.vue';
 import StatusBadge from '../../components/common/StatusBadge.vue';
 import Modal from '../../components/common/Modal.vue';
@@ -814,168 +434,170 @@ import { store, storeActions, orderSync } from '../../stores/mockData';
 import { orderError } from '../../services/orderWorkflow';
 import { useToast } from '../../services/toast';
 import {
+  directorExecutiveState,
+  refreshDirectorExecutiveData,
+  getAuthoritativeOrders,
+  computeOrderFinancials,
+  extractDirectorDecisions,
+  formatExecutiveDateTime,
+} from '../../services/directorExecutiveService';
+
+import {
   CheckCircle2,
-  AlertCircle,
-  PauseCircle,
   Clock,
   Eye,
   Building,
   Box,
   DollarSign,
-  ShieldAlert,
   AlertTriangle,
-  Maximize2
+  RefreshCw,
+  RotateCcw,
 } from 'lucide-vue-next';
 
+const route = useRoute();
+const router = useRouter();
 const toast = useToast();
 
 const activeTab = ref('pending');
 const selectedOrder = ref(null);
-const verificationPanelRef = ref(null);
 const verificationModalOpen = ref(false);
-
 const directorNotes = ref('');
+const decisionError = ref('');
+const notesInput = ref(null);
 
-const holdModalOpen = ref(false);
-const orderToHold = ref(null);
-const holdReason = ref('');
-
-// Computed Lists
-const pendingOrders = computed(() => {
-  return (store.orders || []).filter((o) => o.serverManaged && o.status === 'Menunggu Verifikasi');
-});
-const legacyPendingCount = computed(() => store.orders.filter(order => !order.serverManaged && order.status === 'Menunggu Verifikasi').length);
-
-const heldOrders = computed(() => {
-  return (store.orders || []).filter((o) => !o.serverManaged && (o.status === 'Ditahan' || o.isHold));
+const syncMessage = computed(() => {
+  if (orderSync.loading) return 'Memuat data pesanan…';
+  return orderSync.error ? 'Data pesanan belum tersedia.' : '';
 });
 
-const pastDecisions = computed(() => {
-  return (store.orders || []).filter((o) => o.approvalDate);
-});
+const pendingOrders = computed(() =>
+  (store.orders || []).filter(o => o.serverManaged && o.status === 'Menunggu Verifikasi'),
+);
+const legacyPendingCount = computed(() =>
+  (store.orders || []).filter(order => !order.serverManaged && order.status === 'Menunggu Verifikasi').length,
+);
 
-// Auto-select first pending order if exists
-if (pendingOrders.value.length > 0) {
-  selectedOrder.value = pendingOrders.value[0];
+const pastDecisions = computed(() =>
+  extractDirectorDecisions(getAuthoritativeOrders()),
+);
+
+const catalogSource = computed(() =>
+  directorExecutiveState.products.length ? directorExecutiveState.products : (store.products || []),
+);
+
+const computedFinancials = computed(() =>
+  computeOrderFinancials(selectedOrder.value, catalogSource.value),
+);
+
+const formatCost = value => value === null ? 'Belum tersedia' : `Rp ${Number(value).toLocaleString('id-ID')}`;
+
+function rowMarginLabel(order) {
+  const fin = computeOrderFinancials(order, catalogSource.value);
+  return fin.grossMarginPct === null ? 'HPP n/a' : `${fin.grossMarginPct}%`;
 }
 
-// Live stock checking from master data products
-const getStockInfo = (item) => {
-  if (selectedOrder.value?.serverManaged) {
-    const stock = selectedOrder.value.stockReadiness?.items.find(line => line.sku === item?.sku);
-    return { found: !!stock, stock: stock?.allocated || 0, isReady: !!stock && stock.shortage === 0, unit: item?.unit || 'Unit' };
-  }
-  if (!item) return { found: false, stock: 0, isReady: true };
-  const products = store.products || [];
-  const product = products.find(
-    (p) =>
-      (p.sku && item.sku && p.sku.toLowerCase() === item.sku.toLowerCase()) ||
-      (p.name && item.name && p.name.toLowerCase() === item.name.toLowerCase()) ||
-      (item.productId && p.id === item.productId)
-  );
+function rowMarginBadgeClass(order) {
+  const tone = computeOrderFinancials(order, catalogSource.value).marginTone;
+  if (tone === 'green') return 'text-green-700';
+  if (tone === 'amber') return 'text-amber-700';
+  if (tone === 'rose') return 'text-rose-700';
+  return 'text-slate-500';
+}
 
-  if (!product) {
+function getStockInfo(item) {
+  if (selectedOrder.value?.serverManaged) {
+    const stock = (selectedOrder.value.stockReadiness?.items || []).find(line => line.sku === item?.sku);
     return {
-      found: false,
-      stock: 0,
-      isReady: true,
-      unit: item.unit || 'Unit',
+      found: Boolean(stock),
+      stock: stock?.allocated ?? 0,
+      isReady: Boolean(stock) && Number(stock.shortage || 0) === 0,
+      unit: item?.unit || 'Unit',
     };
   }
+  return { found: false, stock: 0, isReady: true, unit: item?.unit || 'Unit' };
+}
 
-  const stock = Number(product.stock || 0);
-  const reqQty = Number(item.qty || 0);
-  const isReady = stock >= reqQty;
+function switchTab(tab) {
+  activeTab.value = tab;
+  const nextQuery = { ...route.query, tab };
+  delete nextQuery.order;
+  router.replace({ query: nextQuery });
+}
 
-  return {
-    found: true,
-    stock,
-    isReady,
-    unit: product.unit || item.unit || 'Unit',
-  };
-};
+function openVerificationModal(order) {
+  selectedOrder.value = order;
+  directorNotes.value = '';
+  decisionError.value = '';
+  verificationModalOpen.value = true;
+}
 
-// HPP is an optional catalog estimate; missing costs must not invent a margin.
-const computedFinancials = computed(() => {
-  const ord = selectedOrder.value;
-  const items = ord?.items || [];
-  const subtotal = Number(ord?.subtotal ?? items.reduce((sum, item) => sum + Number(item.qty || 0) * Number(item.price || 0), 0));
-  const costs = items.map(item => {
-    if (ord.serverManaged) return ord.stockReadiness?.items.find(line => line.sku === item.sku)?.estimatedUnitCost ?? null;
-    const product = (store.products || []).find(product => product.sku && item.sku && product.sku.toLowerCase() === item.sku.toLowerCase());
-    return product?.costPrice ?? product?.hpp ?? null;
-  });
-  const hasCosts = items.length > 0 && costs.every(cost => cost !== null && Number.isFinite(Number(cost)) && Number(cost) > 0);
-  const hpp = hasCosts ? items.reduce((total, item, index) => total + Number(costs[index]) * Number(item.qty || 0), 0) : null;
-  const grossMarginRp = hpp === null ? null : subtotal - hpp;
-  const grossMarginPct = grossMarginRp !== null && subtotal > 0 ? Math.round(grossMarginRp / subtotal * 100) : null;
-  let marginFeasibility = hpp === null ? 'Data HPP belum tersedia' : 'Persentase margin tidak tersedia untuk subtotal nol';
-  if (grossMarginPct !== null) {
-    marginFeasibility = grossMarginPct >= 20 ? 'Margin Sehat & Sangat Layak (≥ 20%)'
-      : grossMarginPct >= 10 ? 'Margin Wajar (10% - 20%)' : 'Margin Rendah / Berisiko (< 10%)';
+function tryOpenRequestedOrder() {
+  const targetOrderNo = route.query.order;
+  if (!targetOrderNo) return;
+  const match = pendingOrders.value.find(o => o.orderNumber === targetOrderNo);
+  if (match) {
+    openVerificationModal(match);
+    const nextQuery = { ...route.query };
+    delete nextQuery.order;
+    router.replace({ query: nextQuery });
   }
-  const tax = Number(ord?.tax ?? 0);
-  return { subtotal, hpp, grossMarginRp, grossMarginPct, marginFeasibility, tax, grandTotal: Number(ord?.grandTotal ?? subtotal + tax) };
+}
+
+watch(pendingOrders, () => {
+  if (!verificationModalOpen.value && route.query.order) {
+    tryOpenRequestedOrder();
+  }
 });
 
-const formatCost = value => value === null ? 'Belum tersedia' : 'Rp ' + Number(value).toLocaleString('id-ID');
-const formatSubmissionTime = value => {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? 'Waktu belum tersedia' : new Intl.DateTimeFormat('id-ID', {
-    dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Jakarta',
-  }).format(date);
-};
+onMounted(() => {
+  if (route.query.tab === 'history') {
+    activeTab.value = 'history';
+  }
+  refreshDirectorExecutiveData({ silent: true }).catch(() => {});
+  tryOpenRequestedOrder();
+});
 
-// Row Click -> Select and Smooth Scroll to Panel
-const selectForVerification = (order) => {
-  selectedOrder.value = order;
-  nextTick(() => {
-    verificationPanelRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
-};
-
-// "Telaah & Putuskan" Button Click -> Open Full Interactive Modal
-const openVerificationModal = (order) => {
-  selectedOrder.value = order;
-  verificationModalOpen.value = true;
-};
-
-// Approval Execution
-const executeApprove = async (order) => {
-  if (!order || orderSync.busy) return;
+async function reloadOrders() {
   try {
-    await storeActions.approveOrder(order.id, directorNotes.value || 'Disetujui oleh Direktur.');
+    await storeActions.loadOrders();
+  } catch {
+    // Error banner is handled by AppLayout / orderSync.error
+  }
+}
+
+async function executeApprove(order) {
+  if (!order || orderSync.busy) return;
+  decisionError.value = '';
+  try {
+    await storeActions.approveOrder(order.id, directorNotes.value.trim() || 'Disetujui oleh Direktur.');
     toast.success(`Pesanan ${order.orderNumber} disetujui dan siap diperiksa Finance.`);
     verificationModalOpen.value = false;
     directorNotes.value = '';
     selectedOrder.value = pendingOrders.value[0] || null;
-  } catch (error) { toast.error(orderError(error)); }
-};
-
-
-
-// Hold Execution
-const openHoldModal = (order) => {
-  orderToHold.value = order;
-  holdReason.value = '';
-  holdModalOpen.value = true;
-};
-
-const executeHold = () => {
-  if (orderToHold.value && holdReason.value.trim()) {
-    storeActions.holdOrder(orderToHold.value.id, holdReason.value.trim());
-    toast.warning(`Order ${orderToHold.value.orderNumber} telah ditahan untuk revisi.`);
-    holdModalOpen.value = false;
-    verificationModalOpen.value = false;
-    selectedOrder.value = pendingOrders.value[0] || null;
+  } catch (error) {
+    decisionError.value = orderError(error);
+    toast.error(decisionError.value);
   }
-};
+}
 
-// Release Hold
-const executeReleaseHold = (order) => {
-  storeActions.releaseOrderHold(order.id, 'Tahanan dilepas Direktur.');
-  toast.success(`Tahanan order ${order.orderNumber} telah dilepas. Status kembali ke antrean verifikasi.`);
-  activeTab.value = 'pending';
-  selectedOrder.value = order;
-};
+async function executeRevise(order) {
+  if (!order || orderSync.busy) return;
+  const notes = directorNotes.value.trim();
+  if (!notes) {
+    decisionError.value = 'Isi catatan instruksi revisi terlebih dahulu agar Marketing mengetahui bagian yang perlu diperbaiki.';
+    notesInput.value?.focus();
+    return;
+  }
+  decisionError.value = '';
+  try {
+    await storeActions.reviseOrder(order.id, notes);
+    toast.info(`Pesanan ${order.orderNumber} dikembalikan ke Marketing (Draft) untuk direvisi.`);
+    verificationModalOpen.value = false;
+    directorNotes.value = '';
+    selectedOrder.value = pendingOrders.value[0] || null;
+  } catch (error) {
+    decisionError.value = orderError(error);
+    toast.error(decisionError.value);
+  }
+}
 </script>

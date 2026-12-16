@@ -32,7 +32,7 @@ test('browser-local payment and dispatch cannot fabricate successful transaction
   expect(results.paid).toBe(0);
   expect(results.status).toBe('Belum Dibayar');
   expect(results.shipments).toBe(0);
-  await expect(page.getByRole('note')).toContainText('Pembayaran belum aktif');
+  await expect(page.getByRole('heading', { name: 'Arus Kas & Mutasi Pembayaran', exact: true })).toBeVisible();
 });
 
 test('login starts empty and contains no embedded demo account shortcuts', async ({ page }) => {
@@ -128,7 +128,7 @@ test('supplier form keeps a rejected create open and does not fabricate a suppli
     ? { status: 422, json: { message: 'Supplier QA tidak valid.' } }
     : { json: { success: true, data: [] } }));
   await page.goto('/finance/suppliers');
-  await page.getByRole('button', { name: 'Tambah', exact: true }).click();
+  await page.getByRole('button', { name: 'Tambah Supplier', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Tambah Supplier Baru', exact: true });
   await dialog.getByLabel('Nama Supplier / Perusahaan').fill('Supplier QA ditolak');
   await dialog.getByRole('button', { name: 'Simpan Supplier', exact: true }).click();

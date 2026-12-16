@@ -13,12 +13,26 @@ function withOrderCustomerProfile(order) {
 
 export { STORAGE_KEY, LEGACY_CUSTOMERS_KEY, prepareStorageSnapshot, saveStateToStorage } from '../services/storageManager.js';
 import { STORAGE_KEY, LEGACY_CUSTOMERS_KEY, prepareStorageSnapshot, saveStateToStorage } from '../services/storageManager.js';
-export function legacyCustomersBackup() {
+export function legacyCustomersBackup(serverClients = []) {
   try {
+    const serverCodes = new Set(
+      (Array.isArray(serverClients) ? serverClients : [])
+        .filter(client => client?.serverManaged && client?.code)
+        .map(client => String(client.code).trim().toUpperCase())
+    );
+    const filterUnregistered = (list) => (Array.isArray(list) ? list : []).filter(client => {
+      if (!client || client.serverManaged) return false;
+      const code = String(client.code || '').trim().toUpperCase();
+      return !code || !serverCodes.has(code);
+    });
     const saved = localStorage.getItem(LEGACY_CUSTOMERS_KEY);
-    if (saved) return saved;
+    if (saved) {
+      const parsedSaved = JSON.parse(saved);
+      const clients = filterUnregistered(parsedSaved?.clients);
+      return clients.length ? JSON.stringify({ ...parsedSaved, clients }) : null;
+    }
     const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    const clients = (Array.isArray(parsed.clients) ? parsed.clients : []).filter(client => !client.serverManaged);
+    const clients = filterUnregistered(parsed.clients);
     return clients.length ? JSON.stringify({ clients }) : null;
   } catch { return null; }
 }
@@ -970,10 +984,11 @@ function loadInitialState() {
         try { localStorage.setItem(LEGACY_CUSTOMERS_KEY, JSON.stringify({ savedAt: new Date().toISOString(), clients: legacyClients })); }
         catch { preserveLegacyStorage = true; }
       }
-      // Customer identity is loaded from the authenticated server, fallback to default clients
-      merged.clients = (Array.isArray(parsed.clients) && parsed.clients.length > 0)
-        ? parsed.clients
-        : JSON.parse(JSON.stringify(defaultData.clients || []));
+      // Customer identity is loaded from the authenticated server; never mix unverified browser-only customers into store.clients
+      const serverClients = (Array.isArray(parsed.clients) ? parsed.clients : []).filter(client => client?.serverManaged);
+      merged.clients = serverClients.length > 0
+        ? serverClients
+        : (legacyClients.length > 0 ? [] : JSON.parse(JSON.stringify(defaultData.clients || [])));
       if (!Array.isArray(merged.notifications) || !merged.notifications.some((n) => n.role === 'CLIENT')) {
         const nonClientNotifs = (merged.notifications || []).filter((n) => n.role !== 'CLIENT');
         const clientNotifs = defaultData.notifications.filter((n) => n.role === 'CLIENT');
@@ -1083,7 +1098,7 @@ const syncedOrders = reactive(new Map());
 function canIssueInvoice(order) {
   return order?.serverManaged && order.status === 'Siap Invoice' && !order.invoice &&
     order.stockReadiness?.ready && order.submittedAt &&
-    (order.grandTotal <= 5000000 || Boolean(order.approvalDate));
+    Boolean(order.approvalDate);
 }
 
 export const readyInvoiceOrders = computed(() => Array.from(syncedOrders.values()).filter(canIssueInvoice));
@@ -1216,7 +1231,7 @@ export const storeActions = {
     store.warehouseRequests = [record, ...store.warehouseRequests.filter(item => item.id !== saved.id)];
     this.addNotification('FINANCE', 'Pengajuan Kebutuhan Barang (Pengadaan)',
       'Pengajuan ' + saved.request_code + ' untuk proyek "' + saved.project_name + '" telah tersimpan.',
-      'procurement', '/finance/purchases/create?request_id=' + saved.id);
+      'procurement', '/finance/purchases/create?requestCode=' + encodeURIComponent(saved.request_code || saved.id));
     this.addNotification('MARKETING', 'Pengadaan Barang Dalam Proses',
       'Pengajuan ' + saved.request_code + ' telah dikirim Gudang ke Finance.', 'warehouse', '/marketing/orders');
     this.addActivityLog('Pengajuan Kebutuhan Barang', saved.request_code, 'Diajukan ke Finance untuk proyek ' + saved.project_name);
@@ -1290,6 +1305,14 @@ export const storeActions = {
     requireOrderRole('MARKETING');
     return runOrderAction(async () => mergeServerOrder(await orderWorkflow.stockCheck(order), order));
   },
+  async requestWarehouseStock(order) {
+    requireOrderRole('MARKETING');
+    return runOrderAction(async () => mergeServerOrder(await orderWorkflow.requestWarehouse(order), order));
+  },
+  async approveWarehouseStock(order) {
+    requireOrderRole('WAREHOUSE');
+    return runOrderAction(async () => mergeServerOrder(await orderWorkflow.approveWarehouseStock(order), order));
+  },
   resetToDefaults() {
     syncedOrders.clear();
     localStorage.removeItem(STORAGE_KEY);
@@ -1301,7 +1324,10 @@ export const storeActions = {
     const roleObj = store.roles.find((r) => r.key === user.role);
     if (roleObj) {
       const activeSupplier = (user.role === 'SUPPLIER' && store.suppliers)
-        ? (store.suppliers.find((s) => s.email?.toLowerCase() === user.email?.toLowerCase()) || store.suppliers[0])
+        ? (store.suppliers.find((s) =>
+            s.email?.toLowerCase() === user.email?.toLowerCase()
+            || (user.email?.toLowerCase() === 'supplier@alpharo.co.id' && s.code === 'SUP00001')
+          ) || null)
         : null;
 
       store.currentUser = {
@@ -1395,10 +1421,9 @@ export const storeActions = {
       try {
         const response = await api.get('/customers');
         if (!Array.isArray(response.data?.data) || response.data.data.some(client => !client.id || !client.name || !client.code || !client.serverManaged)) throw new Error('Respons customer tidak valid.');
-        if (response.data.data.length > 0) {
-          store.clients = response.data.data;
-        } else if (!store.clients.length) {
-          store.clients = JSON.parse(JSON.stringify(defaultData.clients || []));
+        store.clients = response.data.data;
+        if (localStorage.getItem(LEGACY_CUSTOMERS_KEY) && !legacyCustomersBackup(store.clients)) {
+          try { localStorage.removeItem(LEGACY_CUSTOMERS_KEY); } catch {}
         }
         clientSync.error = '';
         return store.clients;
@@ -1501,6 +1526,22 @@ export const storeActions = {
       const result = mergeServerOrder(await orderWorkflow.approve(order, notes), order);
       this.addNotification(['MARKETING', 'FINANCE'], 'Pesanan Siap Invoice',
         `Pesanan ${order.orderNumber} disetujui Direktur dan siap diperiksa Finance.`, 'order', '/finance/invoices');
+      this.addActivityLog('Persetujuan Order', order.orderNumber, notes || 'Pesanan disetujui Direktur dan diteruskan ke Finance.');
+      return result;
+    });
+  },
+
+  async reviseOrder(orderId, notes = '') {
+    requireOrderRole('DIREKTUR');
+    const order = store.orders.find(item => item.id === orderId);
+    if (!order?.serverManaged) throw new Error('Pesanan lama belum memiliki pengajuan server.');
+    const trimmed = String(notes || '').trim();
+    if (!trimmed) throw new Error('Catatan instruksi revisi wajib diisi oleh Direktur.');
+    return runOrderAction(async () => {
+      const result = mergeServerOrder(await orderWorkflow.revise(order, trimmed), order);
+      this.addNotification('MARKETING', 'Instruksi Revisi Direktur',
+        `Pesanan ${order.orderNumber} dikembalikan ke Draft untuk revisi: ${trimmed}`, 'order', '/marketing/orders');
+      this.addActivityLog('Instruksi Revisi Order', order.orderNumber, trimmed);
       return result;
     });
   },
@@ -1637,7 +1678,7 @@ export const storeActions = {
         'Pengingat Penagihan Client',
         `Invoice ${inv.invoiceNumber} (${inv.clientName}) belum lunas (Sisa: Rp ${Number(inv.remainingAmount || 0).toLocaleString('id-ID')}). Catatan Finance: ${note || 'Mohon dibantu konfirmasi tanggal pembayaran dengan PIC client.'}`,
         'finance',
-        '/marketing/monitoring'
+        '/marketing/orders'
       );
       this.addActivityLog('Kirim Pengingat Tagihan ke Marketing', inv.invoiceNumber, `Client: ${inv.clientName}, Sisa: Rp ${Number(inv.remainingAmount || 0).toLocaleString('id-ID')}`);
     }
@@ -1648,7 +1689,7 @@ export const storeActions = {
     if (docType === 'faktur') await this.loadOrders();
     if (docType === 'faktur' && orderSync.error) throw new Error(orderSync.error);
     const order = store.orders.find((o) => o.orderNumber === orderNumber);
-    if (docType === 'faktur' && (!order?.serverManaged || !order.submittedAt || (order.grandTotal > 5000000 && !order.approvalDate) || !['Siap Invoice', 'Menunggu Pembayaran', 'Selesai'].includes(order.status))) {
+    if (docType === 'faktur' && (!order?.serverManaged || !order.submittedAt || !order.approvalDate || !['Siap Invoice', 'Menunggu Pembayaran', 'Selesai'].includes(order.status))) {
       throw new Error('Pesanan belum mendapat persetujuan valid untuk invoice.');
     }
     if (order && order.documents) {
@@ -1714,7 +1755,7 @@ export const storeActions = {
   // Client Order Request (Public Portal & Client Role)
   submitClientOrderRequest(data) {
     const nextId = store.orders.length ? Math.max(0, ...store.orders.map((o) => Number(o.id)).filter(Number.isFinite)) + 1 : 1;
-    const orderNumber = `ORD-2026-${String(nextId).padStart(3, '0')}`;
+    const orderNumber = `ORD-${new Date().getFullYear()}-${String(nextId).padStart(4, '0')}`;
     const subtotal = (data.items || []).reduce((sum, item) => sum + (Number(item.qty || 0) * Number(item.price || 0)), 0);
     const tax = Math.round(subtotal * 0.11);
     const grandTotal = subtotal + tax;
@@ -2025,39 +2066,6 @@ export const storeActions = {
     return true;
   },
 
-  async confirmWarehouseArrival(purchaseCode) {
-    const original = (store.purchases || []).find((x) => x.purchase_code === purchaseCode || x.id === purchaseCode);
-    if (!original) throw new Error('PO tidak ditemukan.');
-    const p = JSON.parse(JSON.stringify(original));
-
-    p.warehouse_arrived = true;
-    if (!p.delivery_info) {
-      p.delivery_info = {};
-    }
-
-    const currentTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
-    const currentDate = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
-
-    if (!Array.isArray(p.delivery_info.milestones)) {
-      p.delivery_info.milestones = [];
-    }
-
-    const newMilestone = {
-      id: Date.now(),
-      timestamp: `${currentDate} ${currentTime}`,
-      status: 'Pesanan Tiba di Gudang & Dikonfirmasi Tim Gudang',
-      location: 'Area Bongkar Muat Gudang CV Alpharo',
-      notes: 'Staf gudang mengonfirmasi armada kurir telah tiba di lokasi. Siap pemeriksaan fisik.',
-      updated_by: 'Staff Gudang (CV Alpharo)'
-    };
-    p.delivery_info.milestones.unshift(newMilestone);
-
-    await persistPurchaseProgress(p, 'arrival');
-    this.addActivityLog('Kedatangan Barang', p.purchase_code, 'Kurir telah tiba di gudang. Staf gudang siap melakukan pemeriksaan fisik.');
-
-    return true;
-  },
-
   async resolveSupplierDiscrepancy(purchaseCode, resolutionData = {}) {
     const original = (store.purchases || []).find((x) => x.purchase_code === purchaseCode || x.id === purchaseCode);
     if (!original) throw new Error('PO tidak ditemukan.');
@@ -2109,8 +2117,8 @@ export const storeActions = {
     await persistPurchaseProgress(p, 'replacement');
     this.addNotification(
       'WAREHOUSE',
-      'Barang Pengganti Supplier Menuju Gudang',
-      `Supplier ${p.default_supplier} telah mengirimkan barang pengganti untuk PO ${p.purchase_code} (SJ Pengganti: ${repSJ}). Silakan periksa fisik saat tiba.`,
+      'Barang Pengganti Supplier Dikirim Ulang',
+      `Supplier ${p.default_supplier} telah mengirim ulang barang pengganti untuk PO ${p.purchase_code} (SJ Pengganti: ${repSJ}). Aksi terima/tolak barang aktif saat status pengiriman Menuju Alamat Gudang.`,
       'delivery',
       '/warehouse/fulfillment'
     );
@@ -2125,67 +2133,13 @@ export const storeActions = {
     return true;
   },
 
-  async confirmSupplierReceipt(purchaseCode, receiptData = {}) {
-    const purchase = (store.purchases || []).find(record => record.purchase_code === purchaseCode || record.id === purchaseCode);
-    if (!purchase) throw new Error('PO tidak ditemukan.');
-    const result = await purchaseWorkflow.receive(purchase, receiptData);
-    mergePurchaseRecords(store.purchases, [result.purchase || result]);
-    await this.loadOrders();
-    return result;
-  },
-
-  async reportSupplierShipmentDiscrepancy(purchaseCode, reason = '', media = [], damagedItems = [], undamagedItems = []) {
-    const original = (store.purchases || []).find((x) => x.purchase_code === purchaseCode || x.id === purchaseCode);
-    if (!original) throw new Error('PO tidak ditemukan.');
-    const p = JSON.parse(JSON.stringify(original));
-
-    p.supplier_status = 'Ketidaksesuaian Fisik (Menunggu Retur)';
-    p.discrepancy_reason = reason || 'Spesifikasi barang tidak sesuai atau terdapat kerusakan fisik kemasan saat tiba di gudang.';
-    p.discrepancy_reported_at = new Date().toISOString().split('T')[0];
-    p.discrepancy_media = Array.isArray(media) ? media : [];
-    p.discrepancy_items = Array.isArray(damagedItems) ? damagedItems : [];
-    p.undamaged_items = Array.isArray(undamagedItems) ? undamagedItems : [];
-    p.discrepancy_info = {
-      notes: p.discrepancy_reason,
-      date: p.discrepancy_reported_at,
-      reported_by: store.currentUser.name || 'Staff Gudang',
-      items: p.discrepancy_items,
-      undamaged_items: p.undamaged_items,
-      media: p.discrepancy_media,
-    };
-
-    // PROBIS TO-BE Tahap 5b: Lapor ke Supplier & Finance agar diproses penggantian barang
-    await persistPurchaseProgress(p, 'discrepancy');
-
-    const damagedSummary = p.discrepancy_items.length > 0
-      ? ` Barang diretur: ${p.discrepancy_items.map(d => `${d.barang} (${d.damaged_qty} ${d.unit})`).join(', ')}.`
-      : '';
-
-    this.addNotification(
-      'SUPPLIER',
-      'Laporan Retur / Kerusakan Barang',
-      `Gudang CV Alpharo melaporkan kerusakan barang PO ${p.purchase_code}: "${p.discrepancy_reason}".${damagedSummary} Mohon segera siapkan dan kirimkan barang pengganti.`,
-      'alert',
-      '/supplier/portal'
-    );
-    this.addNotification(
-      'FINANCE',
-      'Laporan Ketidaksesuaian Barang Supplier (Retur)',
-      `Gudang melaporkan ketidaksesuaian barang untuk PO ${p.purchase_code} dari Supplier ${p.default_supplier}: "${p.discrepancy_reason}".${damagedSummary}`,
-      'alert',
-      '/finance/purchases'
-    );
-    this.addActivityLog('Lapor Ketidaksesuaian Supplier', p.purchase_code, `Ketidaksesuaian: ${p.discrepancy_reason} (${p.discrepancy_items.length} jenis barang diretur, ${p.discrepancy_media.length} bukti media)`);
-    return true;
-  },
-
   async rejectPurchaseOrderBySupplier(purchaseCode, reason = '') {
     const original = (store.purchases || []).find((x) => x.purchase_code === purchaseCode || x.id === purchaseCode);
     if (!original) throw new Error('PO tidak ditemukan.');
     const p = JSON.parse(JSON.stringify(original));
     p.supplier_status = 'Ditolak Supplier';
     p.rejection_reason = reason || 'Stok tidak mencukupi atau kendala logistik supplier.';
-    
+
     await persistPurchaseProgress(p, 'reject');
     this.addNotification(
       'FINANCE',
@@ -2196,15 +2150,12 @@ export const storeActions = {
     );
     this.addActivityLog('Penolakan PO oleh Supplier', p.purchase_code, `Alasan: ${p.rejection_reason}`);
     return true;
-    return true;
   },
 };
 
-
 // A pending click cannot repeat a transition, notification or activity entry in the same tab.
 for (const method of ['confirmPurchaseOrderBySupplier', 'dispatchSupplierDelivery', 'updateSupplierShipmentStatus',
-  'confirmWarehouseArrival', 'resolveSupplierDiscrepancy', 'reportSupplierShipmentDiscrepancy',
-  'rejectPurchaseOrderBySupplier', 'confirmSupplierReceipt']) {
+  'resolveSupplierDiscrepancy', 'rejectPurchaseOrderBySupplier']) {
   const action = storeActions[method];
   storeActions[method] = async function (code, ...args) {
     if (purchaseBusy.has(code)) throw new Error('Proses PO sedang berjalan.');

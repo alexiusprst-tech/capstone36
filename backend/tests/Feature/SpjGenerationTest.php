@@ -4,20 +4,26 @@ namespace Tests\Feature;
 
 use App\Models\Customer;
 use App\Models\Product;
+use App\Models\SalesOrder;
 use App\Models\SpjDocument;
 use App\Models\SpjProject;
 use App\Models\User;
 use App\Services\SpjDocumentContent;
+use App\Services\SpjService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use setasign\Fpdi\Fpdi;
+use Tests\Concerns\CreatesPaidSpjOrder;
 use Tests\TestCase;
 use ZipArchive;
 
 class SpjGenerationTest extends TestCase
 {
+    use CreatesPaidSpjOrder;
     use RefreshDatabase;
 
     private string $outputRoot;
@@ -42,6 +48,11 @@ class SpjGenerationTest extends TestCase
             'director_approval' => ['status' => 'Disetujui', 'name' => 'Budi Santoso', 'title' => 'Direktur'],
             'items' => $this->items(), 'metadata' => ['customer_address' => 'Jalan Pendidikan No. 10, Bogor'],
         ]);
+        $order = $this->linkPaidSpjOrder($this->project, auth()->user());
+        $order->forceFill(['subtotal' => 90000, 'tax' => 8550, 'invoice' => [
+            ...$order->invoice, 'invoiceDate' => '2026-11-07', 'paidAt' => '2026-11-07T10:00:00+07:00',
+            'receipt' => ['salesInvoiceNumber' => 'FK/QA/2026', 'number' => 'KUI/QA/2026'],
+        ]])->save();
         foreach (array_keys(SpjDocumentContent::TITLES) as $index => $key) {
             SpjDocument::create(['project_id' => 'SPJ-QA', 'doc_key' => $key, 'doc_order' => $index + 1,
                 'doc_name' => SpjDocumentContent::TITLES[$key], 'status' => 'DRAFT', 'doc_number' => 'QA/'.$key.'/2026', 'doc_date' => '07/11/2026']);
@@ -134,29 +145,72 @@ class SpjGenerationTest extends TestCase
         $zip->close();
     }
 
-    public function test_all_fifteen_documents_download_filled_word_and_pdf_from_saved_input_without_manual_generation(): void
+    public function test_download_draft_never_generates_documents(): void
     {
+        $before = $this->doc('perencanaan');
+        foreach (['docx', 'pdf'] as $format) {
+            $this->getJson($this->url('perencanaan').'?format='.$format)->assertNotFound();
+        }
+        $this->assertSame($before->version, $before->fresh()->version);
+        $this->assertNull($before->fresh()->file_path);
+    }
+
+    public function test_all_fifteen_documents_generate_then_download_filled_word_and_pdf_from_saved_input(): void
+    {
+        $numberedDocs = ['spph', 'penawaran', 'klarifikasi_nego', 'permintaan_penawaran', 'spk', 'hasil_pemeriksaan', 'bast_sekolah', 'bast_company', 'surat_jalan', 'faktur', 'kuitansi'];
+        $datedDocs = ['perencanaan', 'spph', 'penawaran', 'klarifikasi_nego', 'permintaan_penawaran', 'spk', 'hasil_pemeriksaan', 'bast_sekolah', 'bast_company', 'surat_jalan', 'faktur', 'kuitansi'];
+        $picSignedDocs = ['perencanaan', 'hps', 'spph', 'klarifikasi_nego', 'permintaan_penawaran', 'spk', 'hasil_pemeriksaan', 'bast_sekolah', 'bast_company', 'surat_jalan', 'kuitansi', 'bukti_foto'];
+        $alpharoDocs = ['penawaran', 'bast_company', 'surat_jalan', 'faktur', 'kuitansi', 'bukti_foto'];
+
         foreach (SpjDocumentContent::TITLES as $key => $title) {
             $form = ['doc_number' => 'INPUT/'.$key.'/2026', 'doc_date' => '07/11/2026', 'items' => $this->items(),
                 'keterangan' => 'Catatan admin khusus '.$key, 'waktu_pelaksanaan' => '30 Hari Kalender',
                 'hasil_pemeriksaan' => 'Sesuai spesifikasi', 'nego_result' => 'Sepakat',
                 'jumlah' => 98550, 'metode' => 'Transfer Bank', 'lokasi' => 'Workshop Sekolah',
                 'photos' => [['title' => 'Serah terima peralatan', 'desc' => 'Diterima lengkap oleh sekolah']]];
+            if ($key === 'bukti_foto') {
+                $photo = UploadedFile::fake()->image('dokumentasi.png', 120, 90);
+                $form['photos'][0]['data_url'] = 'data:image/png;base64,'.base64_encode(file_get_contents($photo->getPathname()));
+            }
             $this->putJson('/api/spj/projects/SPJ-QA/documents/'.$key, ['form_data' => $form])->assertOk();
+            $this->postJson($this->url($key, 'generate'))->assertOk();
             $word = $this->get($this->url($key))->assertOk();
             $word->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
             $text = $this->text($word->baseResponse->getFile()->getPathname());
-            foreach ([$title, 'INPUT/'.$key.'/2026', '07/11/2026', 'SMK Contoh Bogor', 'Catatan admin khusus '.$key, 'Siti Wulandari'] as $value) {
-                $this->assertStringContainsString($value, $text, $key);
+            $number = match ($key) {
+                'faktur' => 'FK/QA/2026', 'kuitansi' => 'KUI/QA/2026', default => 'INPUT/'.$key.'/2026'
+            };
+
+            $this->assertStringContainsString($title, $text, $key);
+            $this->assertStringContainsString('Catatan admin khusus '.$key, $text, $key);
+            $this->assertSame($number, $this->doc($key)->doc_number, $key);
+            if ($key === 'kuitansi') {
+                $this->assertStringContainsString('SMK CONTOH BOGOR', $text, $key);
+            } else {
+                $this->assertStringContainsString('SMK Contoh Bogor', $text, $key);
             }
-            if (! in_array($key, ['cover_project', 'kuitansi', 'bukti_foto'])) {
+            if (in_array($key, $numberedDocs, true)) {
+                $this->assertStringContainsString($number, $text, $key);
+            }
+            if (in_array($key, $datedDocs, true)) {
+                $expectedDate = in_array($key, ['hasil_pemeriksaan', 'bast_sekolah', 'bast_company'], true)
+                    ? 'Tanggal Tujuh Bulan November Tahun Dua Ribu Dua Puluh Enam'
+                    : '7 November 2026';
+                $this->assertStringContainsString($expectedDate, $text, $key);
+            }
+            if (in_array($key, $picSignedDocs, true)) {
+                $this->assertStringContainsString('Siti Wulandari', $text, $key);
+            }
+            if (! in_array($key, ['cover_project', 'bast_company', 'kuitansi', 'bukti_foto'], true)) {
                 $this->assertStringContainsString('Gelas & Tutup <Kaca>', $text, $key);
                 $this->assertStringContainsString('Piring Makan', $text, $key);
             }
             if ($key === 'perencanaan') {
-                $this->assertStringContainsString('Rp 90.000', $text);
+                $this->assertStringContainsString('LAMPIRAN DOKUMEN PERENCANAAN', $text);
                 $this->assertStringContainsString('30 Hari Kalender', $text);
                 $this->assertStringNotContainsString('HARGA PERKIRAAN SENDIRI', $text);
+                $this->assertStringNotContainsString('Netto', $text);
+                $this->assertStringNotContainsString('Bruto', $text);
             }
             if ($key === 'hps') {
                 $this->assertStringContainsString('Rp 99.900', $text);
@@ -168,12 +222,25 @@ class SpjGenerationTest extends TestCase
                 $this->assertStringContainsString('Sembilan Puluh Delapan Ribu Lima Ratus Lima Puluh Rupiah', $text);
             }
             if ($key === 'bukti_foto') {
-                $this->assertStringContainsString('Serah terima peralatan', $text);
+                $this->assertStringNotContainsString('Serah terima peralatan', $text);
+                $this->assertStringNotContainsString('Foto 1:', $text);
             }
             $pdf = $this->get($this->url($key).'?format=pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf');
             $pdfPath = $pdf->baseResponse->getFile()->getPathname();
-            $this->assertStringStartsWith('%PDF-', file_get_contents($pdfPath));
+            $pdfBytes = file_get_contents($pdfPath);
+            $this->assertStringStartsWith('%PDF-', $pdfBytes);
             $this->assertGreaterThan(5000, filesize($pdfPath));
+            if (in_array($key, $alpharoDocs, true)) {
+                $this->assertGreaterThanOrEqual(2, substr_count($pdfBytes, '/Subtype /Image'), "Alpharo stationery images missing in {$key} PDF");
+            }
+            if (in_array($key, ['perencanaan', 'klarifikasi_nego'], true)) {
+                preg_match_all('/\/Count\s+(\d+)/', $pdfBytes, $pageCounts);
+                $this->assertGreaterThanOrEqual(2, max(array_map('intval', $pageCounts[1] ?: [0])), "{$key} PDF must have at least 2 pages");
+            }
+            if (in_array($key, ['cover_project', 'bast_company'], true)) {
+                preg_match_all('/\/Count\s+(\d+)/', $pdfBytes, $pageCounts);
+                $this->assertSame(1, max(array_map('intval', $pageCounts[1] ?: [0])), "{$key} PDF must fit cleanly on 1 single page");
+            }
             if ($export = getenv('SPJ_QA_EXPORT')) {
                 File::ensureDirectoryExists($export);
                 File::copy($word->baseResponse->getFile()->getPathname(), $export.'/'.$key.'.docx');
@@ -182,49 +249,90 @@ class SpjGenerationTest extends TestCase
         }
     }
 
-    public function test_download_reuses_identical_content_and_regenerates_when_form_or_project_changes(): void
+    public function test_only_explicit_generation_creates_a_new_revision_after_input_changes(): void
     {
-        $this->get($this->url('perencanaan'))->assertOk();
+        $this->postJson($this->url('perencanaan', 'generate'))->assertOk();
         $first = $this->doc('perencanaan');
         $this->get($this->url('perencanaan'))->assertOk();
         $this->assertSame($first->version, $this->doc('perencanaan')->version);
         $this->putJson('/api/spj/projects/SPJ-QA/documents/perencanaan', ['form_data' => ['doc_date' => $first->doc_date]])->assertOk();
-        $this->get($this->url('perencanaan'))->assertOk();
+        $this->getJson($this->url('perencanaan'))->assertNotFound();
+        $this->postJson($this->url('perencanaan', 'generate'))->assertOk();
         $this->assertSame('FINAL', $this->doc('perencanaan')->status);
         $this->project->update(['customer_name' => 'Sekolah Baru']);
         $this->get($this->url('perencanaan'))->assertOk();
+        $this->assertSame($first->file_path, $this->doc('perencanaan')->file_path);
+        $this->postJson($this->url('perencanaan', 'generate'))->assertOk();
+        $this->assertFileExists($first->full_path);
         $this->assertNotSame($first->file_path, $this->doc('perencanaan')->file_path);
         $this->assertStringContainsString('Sekolah Baru', $this->text($this->doc('perencanaan')->full_path));
         $this->putJson('/api/spj/projects/SPJ-QA/documents/perencanaan', ['form_data' => ['items' => [['item_name' => 'Kursi Lipat', 'quantity' => 4, 'price' => 25000, 'unit' => 'Buah']]]])->assertOk()->assertJsonPath('data.status', 'DRAFT');
+        $this->getJson($this->url('perencanaan').'?format=pdf')->assertNotFound();
+        $this->postJson($this->url('perencanaan', 'generate'))->assertOk();
         $this->get($this->url('perencanaan').'?format=pdf')->assertOk();
         $text = $this->text($this->doc('perencanaan')->full_path);
         $this->assertStringContainsString('Kursi Lipat', $text);
-        $this->assertStringContainsString('Rp 100.000', $text);
+        $this->assertStringNotContainsString('Rp 100.000', $text);
         $this->assertStringNotContainsString('Piring Makan', $text);
         $this->assertNull($this->doc('hps')->file_path);
     }
 
-    public function test_negotiated_price_and_zero_tax_match_admin_input_instead_of_stale_values(): void
+    public function test_spk_and_other_priced_documents_use_the_same_tax_and_amount_in_words(): void
+    {
+        $form = [
+            'items' => [['item_name' => 'Air Mineral (Isi Ulang 19 Ltr)', 'quantity' => 1, 'unit' => 'GALON', 'price' => 21999]],
+            'ppn_rate' => 0, 'pph_rate' => 1.5, 'nilai_setelah_pph' => 10,
+        ];
+        foreach (['spk', 'hps', 'penawaran', 'permintaan_penawaran', 'klarifikasi_nego'] as $key) {
+            $content = app(SpjDocumentContent::class)->build($this->project, $this->doc($key), $form);
+            $this->assertEquals([21999, 2420, 24419], [$content['subtotal'], $content['vat'], $content['gross']], $key);
+            $this->assertSame('Dua Puluh Empat Ribu Empat Ratus Sembilan Belas Rupiah', $content['terbilang']);
+            $blocks = json_encode($content['blocks'], JSON_THROW_ON_ERROR);
+            $this->assertStringContainsString('PPN 11%', $blocks);
+            $this->assertStringContainsString('Rp 24.419', $blocks);
+            $this->assertStringNotContainsString('PPH', strtoupper($blocks));
+        }
+        // At half a rupiah, VAT is the difference between the displayed inclusive and base amounts.
+        $form['items'] = array_fill(0, 2, ['item_name' => 'Kertas', 'quantity' => 1, 'price' => 100.25, 'unit' => 'PCS']);
+        $content = app(SpjDocumentContent::class)->build($this->project, $this->doc('spk'), $form);
+        $this->assertEquals([201, 22, 223], [$content['subtotal'], $content['vat'], $content['gross']]);
+        foreach (['display_total' => 201, 'vat' => 22, 'gross' => 223] as $column => $total) {
+            $this->assertEquals($total, array_sum(array_column($content['items'], $column)));
+        }
+    }
+
+    public function test_negotiated_price_uses_fixed_vat_despite_legacy_form_rate(): void
     {
         $items = [['item_name' => 'Meja', 'quantity' => 2.5, 'unit' => 'M', 'original_price' => 20000, 'price_nego' => 19000, 'nego_price' => 18000]];
         $this->postJson($this->url('klarifikasi_nego', 'generate'), ['form_data' => ['items' => $items, 'ppn_rate' => 0]])->assertOk();
         $text = $this->text($this->doc('klarifikasi_nego')->full_path);
+        $this->assertStringContainsString('Rp 20.000', $text);
         $this->assertStringContainsString('Rp 18.000', $text);
-        $this->assertStringContainsString('Rp 45.000', $text);
         $this->assertStringContainsString('2,5', $text);
-        $this->assertStringContainsString('PPN 0%', $text);
+        $this->assertStringContainsString('Disetujui', $text);
         $this->assertStringNotContainsString('Rp 19.000', $text);
+
+        // Surat Pesanan applies the negotiated price with fixed 11% PPN (45.000 + 4.950 = 49.950)
+        $this->postJson($this->url('permintaan_penawaran', 'generate'), ['form_data' => ['items' => $items, 'ppn_rate' => 0]])->assertOk();
+        $poText = $this->text($this->doc('permintaan_penawaran')->full_path);
+        $this->assertStringContainsString('Rp 45.000', $poText);
+        $this->assertStringContainsString('PPN 11%', $poText);
+        $this->assertStringContainsString('Rp 49.950', $poText);
     }
 
     public function test_missing_or_invalid_input_and_unmet_business_requirements_never_return_blank_masters(): void
     {
-        foreach ([['items' => []], ['items' => 'invalid'], ['items' => ['invalid']], ['items' => [['item_name' => 'Meja', 'quantity' => -1]]], ['doc_date' => '31/02/2026'], ['ppn_rate' => -1]] as $form) {
+        foreach ([['items' => []], ['items' => 'invalid'], ['items' => ['invalid']], ['items' => [['item_name' => 'Meja', 'quantity' => -1]]], ['doc_date' => '31/02/2026']] as $form) {
             $this->postJson($this->url('perencanaan', 'generate'), ['form_data' => $form])->assertUnprocessable();
         }
         $this->assertNull($this->doc('perencanaan')->file_path);
         $this->project->update(['director_approval' => ['status' => 'Menunggu']]);
-        $this->getJson($this->url('penawaran'))->assertUnprocessable()->assertJsonValidationErrors('document');
-        $this->assertNull($this->doc('penawaran')->file_path);
+        $order = SalesOrder::where('order_number', 'ORD-SPJ-QA')->firstOrFail();
+        $order->forceFill(['grand_total' => 5000000, 'approved_by' => null, 'approved_at' => null])->save();
+        $service = app(SpjService::class);
+        $this->assertFalse($service->validateDocumentData($this->project, 'penawaran')['is_complete']);
+        $order->forceFill(['approved_by' => User::factory()->create(['role' => 'DIREKTUR'])->id, 'approved_at' => now()])->save();
+        $this->assertTrue($service->validateDocumentData($this->project, 'penawaran')['is_complete']);
     }
 
     public function test_single_kuitansi_requires_full_payment_and_leaves_other_documents_in_draft(): void
@@ -236,14 +344,35 @@ class SpjGenerationTest extends TestCase
         $this->postJson($this->url('kuitansi', 'generate'))->assertOk();
         $this->assertSame(['kuitansi'], $this->project->documents()->whereNotNull('file_path')->pluck('doc_key')->all());
         $this->assertSame(14, $this->project->documents()->where('status', 'DRAFT')->count());
+        $pdfRes = $this->get($this->url('kuitansi').'?format=pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $pdfBytes = file_get_contents($pdfRes->baseResponse->getFile()->getPathname());
+        $this->assertStringStartsWith('%PDF-', $pdfBytes);
+        // Official Alpharo Kuitansi stationery embeds the A4 background + logo + yellow nominal box images.
+        $this->assertGreaterThanOrEqual(2, substr_count($pdfBytes, '/Subtype /Image'));
+
+        $this->postJson($this->url('kuitansi', 'generate'), [
+            'form_data' => ['untuk_pembayaran' => 'Pembayaran khusus perlengkapan praktik siswa'],
+        ])->assertOk();
+        $wordRes = $this->get($this->url('kuitansi'))->assertOk();
+        $this->assertStringContainsString('Pembayaran khusus perlengkapan praktik siswa', $this->text($wordRes->baseResponse->getFile()->getPathname()));
+
+        $this->postJson($this->url('bast_sekolah', 'generate'), [
+            'form_data' => ['pic_nip' => 'NIP. 19820415 200901 1 003'],
+        ])->assertOk();
+        $bastWord = $this->text($this->get($this->url('bast_sekolah'))->assertOk()->baseResponse->getFile()->getPathname());
+        $this->assertStringContainsString('NIP. 19820415 200901 1 003', $bastWord);
+        $this->assertStringNotContainsString('NIP. NIP.', $bastWord);
     }
 
     public function test_original_photo_survives_generation_and_is_embedded_in_both_formats(): void
     {
+        $this->project->update(['warehouse_status' => 'PENDING', 'warehouse_data' => []]);
+        $this->postJson($this->url('bukti_foto', 'generate'))->assertUnprocessable();
         $upload = UploadedFile::fake()->image('serah-terima.png', 240, 160);
         $png = file_get_contents($upload->getPathname());
         $this->postJson($this->url('bukti_foto', 'upload-external'), ['file' => $upload])->assertOk();
         $source = $this->doc('bukti_foto')->source_file_path;
+        $this->postJson($this->url('bukti_foto', 'generate'))->assertOk();
         $this->get($this->url('bukti_foto').'?format=pdf')->assertOk();
         $this->assertSame($source, $this->doc('bukti_foto')->source_file_path);
         $original = $this->get($this->url('bukti_foto').'?format=original')->assertOk();
@@ -262,12 +391,17 @@ class SpjGenerationTest extends TestCase
     {
         $upload = UploadedFile::fake()->image('foto.png', 600, 400);
         $dataUrl = 'data:image/png;base64,'.base64_encode(file_get_contents($upload->getPathname()));
-        $this->postJson($this->url('bukti_foto', 'generate'), ['format' => 'pdf', 'form_data' => ['photos' => [
+        $this->project->update(['warehouse_status' => 'PENDING', 'warehouse_data' => []]);
+        $this->putJson('/api/spj/projects/SPJ-QA/documents/bukti_foto', ['form_data' => ['photos' => [
             ['title' => 'Foto penerimaan', 'desc' => 'Barang lengkap', 'data_url' => $dataUrl],
             ['title' => 'Foto pemeriksaan', 'desc' => 'Sesuai spesifikasi', 'data_url' => $dataUrl],
         ]]])->assertOk();
+        $this->getJson('/api/spj/projects/SPJ-QA/documents')->assertOk()->assertJsonPath('data.14.is_data_complete', true);
+        $this->postJson($this->url('bukti_foto', 'generate'), ['format' => 'pdf'])->assertOk();
         $doc = $this->doc('bukti_foto');
-        $this->assertSame($dataUrl, $doc->form_data['photos'][0]['data_url']);
+        $this->assertArrayNotHasKey('data_url', $doc->form_data['photos'][0]);
+        $this->assertNotEmpty($doc->form_data['photos'][0]['file_path'] ?? null);
+        $this->assertLessThan(2048, strlen((string) DB::table('spj_documents')->where('id', $doc->id)->value('form_data')));
         $zip = new ZipArchive;
         $zip->open($doc->full_path);
         $images = array_filter(range(0, $zip->numFiles - 1), fn ($index) => str_starts_with($zip->getNameIndex($index), 'word/media/spj-photo-'));
@@ -289,16 +423,89 @@ class SpjGenerationTest extends TestCase
         }
     }
 
-    public function test_shipping_and_invoice_preserve_item_names_units_and_explicit_invoice_prices(): void
+    public function test_three_large_jpeg_photos_persist_on_disk_serve_preview_and_block_traversal(): void
     {
+        $photos = [];
+        for ($slot = 1; $slot <= 3; $slot++) {
+            $img = imagecreatetruecolor(1200, 900);
+            for ($y = 0; $y < 900; $y += 10) {
+                for ($x = 0; $x < 1200; $x += 10) {
+                    $color = imagecolorallocate($img, ($x + $slot * 37) % 255, ($y + $slot * 53) % 255, ($x * $y + $slot) % 255);
+                    imagefilledrectangle($img, $x, $y, $x + 9, $y + 9, $color);
+                }
+            }
+            ob_start();
+            imagejpeg($img, null, 95);
+            $jpegBytes = (string) ob_get_clean();
+            imagedestroy($img);
+            $photos[] = [
+                'id' => $slot,
+                'title' => "Foto {$slot}: Dokumentasi",
+                'desc' => null,
+                'data_url' => 'data:image/jpeg;base64,'.base64_encode($jpegBytes),
+            ];
+        }
+
+        $res = $this->putJson('/api/spj/projects/SPJ-QA/documents/bukti_foto', [
+            'doc_number' => 'DOK-FOTO/2026',
+            'doc_date' => '07/11/2026',
+            'form_data' => ['photos' => $photos],
+        ])->assertOk();
+
+        $rawDbJson = (string) DB::table('spj_documents')
+            ->where('project_id', 'SPJ-QA')
+            ->where('doc_key', 'bukti_foto')
+            ->value('form_data');
+        $this->assertLessThan(4096, strlen($rawDbJson));
+        $this->assertStringNotContainsString('data:image/', $rawDbJson);
+
+        $savedPhotos = $res->json('data.form_data.photos');
+        $this->assertCount(3, $savedPhotos);
+        $firstFile = $savedPhotos[0]['file_name'] ?? '';
+        $this->assertMatchesRegularExpression('/^photo_[a-f0-9]{32}\.jpg$/', $firstFile);
+
+        // Authenticated preview serves the stored photo binary
+        $preview = $this->get('/api/spj/projects/SPJ-QA/documents/bukti_foto/photos/'.$firstFile)->assertOk();
+        $preview->assertHeader('Content-Type', 'image/jpeg');
+
+        // Path traversal / unauthorized filenames are strictly rejected
+        $this->getJson('/api/spj/projects/SPJ-QA/documents/bukti_foto/photos/..%2Fsecret.jpg')->assertNotFound();
+        $this->getJson('/api/spj/projects/SPJ-QA/documents/bukti_foto/photos/photo_'.str_repeat('0', 32).'.jpg')->assertNotFound();
+
+        // Generating without resending base64 embeds all 3 stored photos cleanly
+        $this->postJson($this->url('bukti_foto', 'generate'), ['format' => 'pdf'])->assertOk();
+        $zip = new ZipArchive;
+        $zip->open($this->doc('bukti_foto')->full_path);
+        $embedded = array_filter(range(0, $zip->numFiles - 1), fn ($i) => str_starts_with($zip->getNameIndex($i), 'word/media/spj-photo-'));
+        $this->assertCount(3, $embedded);
+        $zip->close();
+
+        // Resetting slot 1 while keeping slots 2 & 3 preserves slots 2 & 3 on disk and removes slot 1
+        $savedPhotos[0] = ['id' => 1, 'title' => 'Foto 1: Dokumentasi', 'desc' => ''];
+        $this->putJson('/api/spj/projects/SPJ-QA/documents/bukti_foto', [
+            'form_data' => ['photos' => $savedPhotos],
+        ])->assertOk();
+        $this->getJson('/api/spj/projects/SPJ-QA/documents/bukti_foto/photos/'.$firstFile)->assertNotFound();
+        $this->postJson($this->url('bukti_foto', 'generate'))->assertOk();
+        $zip->open($this->doc('bukti_foto')->full_path);
+        $remaining = array_filter(range(0, $zip->numFiles - 1), fn ($i) => str_starts_with($zip->getNameIndex($i), 'word/media/spj-photo-'));
+        $this->assertCount(2, $remaining);
+        $zip->close();
+    }
+
+    public function test_shipping_without_transport_and_invoice_using_locked_prices(): void
+    {
+        $this->project->update(['warehouse_data' => [], 'warehouse_status' => 'PENDING']);
         $this->postJson($this->url('surat_jalan', 'generate'), ['form_data' => ['items' => [['code' => 'Piring Makan', 'qty_sent' => 3]]]])->assertOk();
         $shipping = $this->text($this->doc('surat_jalan')->full_path);
         $this->assertStringContainsString('Piring Makan', $shipping);
         $this->assertStringContainsString('Buah', $shipping);
         $this->postJson($this->url('faktur', 'generate'), ['form_data' => ['items' => [['code' => 'Piring Makan', 'quantity' => 3, 'price' => 18000, 'price_nego' => 20000]], 'ppn_rate' => 0, 'pph_rate' => 0]])->assertOk();
         $invoice = $this->text($this->doc('faktur')->full_path);
-        $this->assertStringContainsString('Rp 54.000', $invoice);
-        $this->assertStringNotContainsString('Rp 60.000', $invoice);
+        $this->assertStringContainsString('Rp 60.000', $invoice);
+        $this->assertStringContainsString('Rp 98.550', $invoice);
+        $this->assertStringNotContainsString('Rp 54.000', $invoice);
+        $this->assertSame('PENDING', $this->project->fresh()->warehouse_status);
     }
 
     public function test_many_long_item_names_generate_a_valid_multipage_pdf_and_complete_word_table(): void
@@ -310,7 +517,7 @@ class SpjGenerationTest extends TestCase
         foreach (range(1, 45) as $i) {
             $this->assertStringContainsString('Komponen '.$i.' untuk', $text);
         }
-        $this->assertStringContainsString('Rp 1.350.000', $text);
+        $this->assertStringNotContainsString('Rp 1.350.000', $text);
         $pdf = file_get_contents(preg_replace('/\.docx$/', '.pdf', $doc->full_path));
         preg_match_all('/\/Count\s+(\d+)/', $pdf, $counts);
         $this->assertGreaterThan(1, max(array_map('intval', $counts[1])));
@@ -330,9 +537,19 @@ class SpjGenerationTest extends TestCase
         $this->putJson('/api/spj/projects/SPJ-QA', ['metadata' => ['customer_profile' => $profile]])->assertOk();
         $schoolKeys = ['cover_project', 'perencanaan', 'hps', 'spph', 'klarifikasi_nego', 'permintaan_penawaran', 'spk', 'hasil_pemeriksaan', 'bast_sekolah'];
         foreach ($schoolKeys as $key) {
+            $this->postJson($this->url($key, 'generate'))->assertOk();
             $word = $this->get($this->url($key))->assertOk();
-            $text = $this->text($word->baseResponse->getFile()->getPathname());
-            $this->assertReferenceHeader($word->baseResponse->getFile()->getPathname(), file_get_contents($logo->getPathname()));
+            $wordPath = $word->baseResponse->getFile()->getPathname();
+            $text = $this->text($wordPath);
+            if ($key === 'cover_project') {
+                $zip = new ZipArchive;
+                $this->assertTrue($zip->open($wordPath));
+                $this->assertStringContainsString('w:pgBorders', $zip->getFromName('word/document.xml'));
+                $this->assertSame(hash('sha256', file_get_contents($logo->getPathname())), hash('sha256', $zip->getFromName('word/media/custom-cover-logo.png')));
+                $zip->close();
+            } else {
+                $this->assertReferenceHeader($wordPath, file_get_contents($logo->getPathname()));
+            }
             foreach (['PEMERINTAH PROVINSI JAWA BARAT', 'DINAS PENDIDIKAN', 'SMK NEGERI 1 BOGOR', $profile['letterheadAddress'], '0251-123456', '0251-654321', $profile['website'], $profile['email'], 'Kode Pos : 16111'] as $value) {
                 $this->assertStringContainsString($value, $text, $key);
             }
@@ -349,6 +566,7 @@ class SpjGenerationTest extends TestCase
         $profile['letterheadAddress'] = 'Jalan Sekolah No. 20, Bandung';
         $profile['email'] = 'admin@sekolah-b.example.test';
         $this->putJson('/api/spj/projects/SPJ-QA', ['metadata' => ['customer_profile' => $profile]])->assertOk();
+        $this->postJson($this->url('perencanaan', 'generate'))->assertOk();
         $this->get($this->url('perencanaan').'?format=pdf')->assertOk();
         $this->assertNotSame($first, $this->doc('perencanaan')->file_path);
         $text = $this->text($this->doc('perencanaan')->full_path);
@@ -359,6 +577,7 @@ class SpjGenerationTest extends TestCase
 
     public function test_default_reference_logo_is_used_for_every_province_without_inventing_contact_data(): void
     {
+        $this->postJson($this->url('perencanaan', 'generate'))->assertOk();
         $this->get($this->url('perencanaan'))->assertOk();
         $zip = new ZipArchive;
         $zip->open($this->doc('perencanaan')->full_path);
@@ -373,11 +592,13 @@ class SpjGenerationTest extends TestCase
         $this->assertStringNotContainsString('IBUKOTA JAKARTA', $xml);
         $this->assertStringNotContainsString('Telepon:', $xml);
         $this->putJson('/api/spj/projects/SPJ-QA', ['metadata' => ['customer_profile' => ['province' => 'JAWA BARAT']]])->assertOk();
+        $this->postJson($this->url('perencanaan', 'generate'))->assertOk();
         $this->get($this->url('perencanaan'))->assertOk();
         $zip->open($this->doc('perencanaan')->full_path);
         $this->assertStringContainsString('rIdSpjPhoto0', $zip->getFromName('word/document.xml'));
         $zip->close();
         $this->assertReferenceHeader($this->doc('perencanaan')->full_path, $logo);
+        $this->postJson($this->url('perencanaan', 'generate'))->assertOk();
         $this->get($this->url('perencanaan').'?format=pdf')->assertOk();
         if ($export = getenv('SPJ_QA_EXPORT')) {
             File::ensureDirectoryExists($export);
@@ -385,6 +606,7 @@ class SpjGenerationTest extends TestCase
             File::copy(preg_replace('/\.docx$/', '.pdf', $this->doc('perencanaan')->full_path), $export.'/default-jabar.pdf');
         }
         $this->putJson('/api/spj/projects/SPJ-QA', ['metadata' => ['customer_profile' => ['province' => 'DKI JAKARTA']]])->assertOk();
+        $this->postJson($this->url('perencanaan', 'generate'))->assertOk();
         $this->get($this->url('perencanaan'))->assertOk();
         $zip->open($this->doc('perencanaan')->full_path);
         $this->assertStringContainsString('rIdSpjPhoto0', $zip->getFromName('word/document.xml'));
@@ -408,13 +630,9 @@ class SpjGenerationTest extends TestCase
         $project = SpjProject::where('project_id', 'KOP-NEW')->firstOrFail();
         $this->assertSame('PENDING', $project->warehouse_status);
         $this->assertSame('MENUNGGU_PEMBAYARAN', $project->finance_status);
-        $word = $this->get('/api/spj/projects/KOP-NEW/documents/perencanaan/download')->assertOk();
-        $text = $this->text($word->baseResponse->getFile()->getPathname());
-        $this->assertStringContainsString('PEMERINTAH PROVINSI JAWA TENGAH', $text);
-        $this->assertStringContainsString('SMA NEGERI CONTOH B', $text);
-        $this->assertStringNotContainsString('SMK Contoh Bogor', $text);
-        $this->putJson('/api/spj/projects/KOP-NEW', ['metadata' => ['customer_profile' => ['orgFullName' => 'SMA Negeri Contoh B', 'province' => 'JAWA TENGAH', 'orgPhone' => '024-999999']]])->assertOk();
-        $this->getJson('/api/spj/projects/KOP-NEW/documents')->assertJsonPath('project.customer_profile.orgPhone', '024-999999');
+        $this->getJson('/api/spj/projects/KOP-NEW/documents/perencanaan/download')->assertNotFound();
+        $this->postJson('/api/spj/projects/KOP-NEW/documents/perencanaan/generate')->assertUnprocessable();
+        $this->putJson('/api/spj/projects/KOP-NEW', ['metadata' => ['customer_profile' => ['orgPhone' => '024-999999']]])->assertUnprocessable();
         Sanctum::actingAs(User::factory()->create(['role' => 'MARKETING']));
         $payload['version'] = $saved['version'];
         $this->putJson('/api/orders/ORD-KOP-NEW', $payload)->assertOk();
@@ -426,11 +644,10 @@ class SpjGenerationTest extends TestCase
         $this->putJson('/api/orders/ORD-KOP-OTHER', $otherPayload)->assertConflict();
         $this->assertDatabaseMissing('sales_orders', ['order_number' => 'ORD-KOP-OTHER']);
         Sanctum::actingAs(User::factory()->create(['role' => 'ADMINISTRASI']));
-        $this->getJson('/api/spj/projects/KOP-NEW/documents')->assertJsonPath('project.customer_profile.orgPhone', '024-999999');
+        $this->getJson('/api/spj/projects/KOP-NEW/documents')->assertJsonPath('project.customer_profile.orgPhone', '024-123456');
         $project->update(['metadata' => []]);
         $this->getJson('/api/spj/projects/KOP-NEW/documents')->assertJsonPath('project.customer_profile.orgPhone', '024-123456');
-        $this->putJson('/api/spj/projects/KOP-NEW', ['customer_name' => 'Sekolah C'])->assertOk();
-        $this->getJson('/api/spj/projects/KOP-NEW/documents')->assertJsonPath('project.customer_profile', []);
+        $this->putJson('/api/spj/projects/KOP-NEW', ['customer_name' => 'Sekolah C'])->assertUnprocessable();
         $this->getJson('/api/spj/projects/SPJ-QA/documents')->assertJsonPath('project.customer_profile', []);
     }
 
@@ -439,6 +656,7 @@ class SpjGenerationTest extends TestCase
         $name = 'SEKOLAH MENENGAH KEJURUAN NEGERI PUSAT PENGEMBANGAN TEKNOLOGI DAN KETERAMPILAN KOTA BOGOR';
         $address = 'Jalan Pendidikan dan Pengembangan Keterampilan No. 127, Kelurahan Contoh, Kecamatan Pendidikan, Kota Bogor, Jawa Barat';
         $this->putJson('/api/spj/projects/SPJ-QA', ['metadata' => ['customer_profile' => ['orgFullName' => $name, 'province' => 'JAWA BARAT', 'letterheadAddress' => $address]]])->assertOk();
+        $this->postJson($this->url('perencanaan', 'generate'))->assertOk();
         $this->get($this->url('perencanaan').'?format=pdf')->assertOk();
         $doc = $this->doc('perencanaan');
         $this->assertReferenceHeader($doc->full_path);
@@ -452,7 +670,76 @@ class SpjGenerationTest extends TestCase
             File::copy(preg_replace('/\.docx$/', '.pdf', $doc->full_path), $export.'/long-header.pdf');
         }
         $this->putJson('/api/spj/projects/SPJ-QA', ['metadata' => ['customer_profile' => []]])->assertOk();
+        $this->postJson($this->url('perencanaan', 'generate'))->assertOk();
         $this->get($this->url('perencanaan'))->assertOk();
         $this->assertReferenceHeader($this->doc('perencanaan')->full_path);
+    }
+
+    public function test_combined_spj_bundle_auto_generates_and_downloads_ordered_word_and_pdf_with_section_isolation(): void
+    {
+        // 1. Without manual bukti_foto yet -> auto-generates 1..14 (17 pages in PDF, 14 sections in Word)
+        $pdfRes = $this->post('/api/spj/projects/SPJ-QA/bundle', ['format' => 'pdf'])->assertOk();
+        $pdfRes->assertHeader('Content-Type', 'application/pdf');
+        $pdfBytes = file_get_contents($pdfRes->baseResponse->getFile()->getPathname());
+        $this->assertStringStartsWith('%PDF-', $pdfBytes);
+        $fpdi = new Fpdi;
+        $pageCount14 = $fpdi->setSourceFile($pdfRes->baseResponse->getFile()->getPathname());
+        $this->assertSame(17, $pageCount14);
+
+        $wordRes = $this->post('/api/spj/projects/SPJ-QA/bundle', ['format' => 'docx'])->assertOk();
+        $wordRes->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        $wordPath = $wordRes->baseResponse->getFile()->getPathname();
+        $wordText = $this->text($wordPath);
+
+        $posCover = strpos($wordText, 'SURAT PERTANGGUNGJAWABAN');
+        $posPlan = strpos($wordText, 'DOKUMEN PERENCANAAN');
+        $posOffer = strpos($wordText, 'Surat Penawaran Harga');
+        $posNego = strpos($wordText, 'DOKUMEN HASIL NEGOSIASI');
+        $posSpk = strpos($wordText, 'SURAT PERINTAH KERJA');
+        $posKuitansi = strpos($wordText, 'KUITANSI');
+        $this->assertNotFalse($posCover);
+        $this->assertLessThan($posPlan, $posCover);
+        $this->assertLessThan($posOffer, $posPlan);
+        $this->assertLessThan($posNego, $posOffer);
+        $this->assertLessThan($posSpk, $posNego);
+        $this->assertLessThan($posKuitansi, $posSpk);
+
+        $zip = new ZipArchive;
+        $zip->open($wordPath);
+        $dom = new \DOMDocument;
+        $dom->loadXML($zip->getFromName('word/document.xml'));
+        $xpath = new \DOMXPath($dom);
+        $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+        $xpath->registerNamespace('r', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships');
+        $sections = $xpath->query('//w:sectPr');
+        $this->assertSame(14, $sections->length);
+        // Every section must carry an explicit default headerReference & footerReference so Alpharo stationery never bleeds
+        foreach ($sections as $idx => $sect) {
+            $this->assertGreaterThanOrEqual(1, $xpath->query('w:headerReference[@w:type="default"]', $sect)->length, "Section {$idx} missing default headerReference");
+            $this->assertGreaterThanOrEqual(1, $xpath->query('w:footerReference[@w:type="default"]', $sect)->length, "Section {$idx} missing default footerReference");
+        }
+        $zip->close();
+
+        // 2. Once manual bukti_foto is filled -> bundle includes all 15 documents (18 pages in PDF, 15 sections in Word)
+        $upload = UploadedFile::fake()->image('serah-terima.jpg', 400, 300);
+        $dataUrl = 'data:image/jpeg;base64,'.base64_encode(file_get_contents($upload->getPathname()));
+        $this->putJson('/api/spj/projects/SPJ-QA/documents/bukti_foto', [
+            'form_data' => ['photos' => [['id' => 1, 'title' => 'Foto Dokumentasi Akhir', 'desc' => 'Selesai', 'data_url' => $dataUrl]]],
+        ])->assertOk();
+
+        $pdfFull = $this->post('/api/spj/projects/SPJ-QA/bundle', ['format' => 'pdf'])->assertOk();
+        $pageCount15 = (new Fpdi)->setSourceFile($pdfFull->baseResponse->getFile()->getPathname());
+        $this->assertSame(18, $pageCount15);
+
+        $wordFull = $this->post('/api/spj/projects/SPJ-QA/bundle', ['format' => 'docx'])->assertOk();
+        $fullWordPath = $wordFull->baseResponse->getFile()->getPathname();
+        $this->assertStringContainsString('Dokumentasi Pekerjaan', $this->text($fullWordPath));
+        $this->assertStringNotContainsString('Foto Dokumentasi Akhir', $this->text($fullWordPath));
+        $zip->open($fullWordPath);
+        $dom->loadXML($zip->getFromName('word/document.xml'));
+        $xpath = new \DOMXPath($dom);
+        $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+        $this->assertSame(15, $xpath->query('//w:sectPr')->length);
+        $zip->close();
     }
 }

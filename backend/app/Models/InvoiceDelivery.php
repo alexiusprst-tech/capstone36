@@ -7,6 +7,9 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @method static Builder<static> active()
+ */
 class InvoiceDelivery extends Model
 {
     private const PENDING_LEASE_SECONDS = 120;

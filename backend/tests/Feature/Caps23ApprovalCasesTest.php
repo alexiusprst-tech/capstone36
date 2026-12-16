@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Customer;
 use App\Models\Product;
+use App\Models\PurchaseTransaction;
 use App\Models\SalesOrder;
 use App\Models\Supplier;
 use App\Models\User;
@@ -65,6 +66,12 @@ class Caps23ApprovalCasesTest extends TestCase
             'warehouse_request_code' => $mr['request_code'], 'default_supplier' => 'Supplier Laboratorium QA', 'payment_method' => 'Transfer',
             'items' => [['sku' => 'CAPS23-LAPTOP', 'unit' => 'PCS', 'qty' => 3, 'harga_beli' => 800000]],
         ])->assertCreated()->json('data');
+        PurchaseTransaction::where('purchase_code', 'PO-CAPS23-QA')->update([
+            'supplier_progress' => [
+                'supplier_status' => 'Dikirim ke Gudang CV',
+                'delivery_info' => ['shipping_status' => 'Menuju Alamat Gudang CV Alpharo (Out for Delivery)'],
+            ],
+        ]);
         $this->role('WAREHOUSE');
         $partial = $this->postJson('/api/purchases/PO-CAPS23-QA/receive', ['version' => $po['progress_version'],
             'idempotency_key' => 'e7c0585b-f1fa-4f54-a972-8cd2cd596401',
@@ -79,6 +86,13 @@ class Caps23ApprovalCasesTest extends TestCase
         $followup = $this->postJson('/api/purchases/PO-CAPS23-QA/supplier-progress', ['action' => 'followup', 'version' => $partial['progress_version'],
             'progress' => ['followup_reference' => 'QC-CAPS23-01', 'followup_notes' => 'Supplier mengganti unit rusak dan melengkapi unit yang kurang.'],
         ])->assertOk()->json('data');
+        PurchaseTransaction::where('purchase_code', 'PO-CAPS23-QA')->update([
+            'supplier_progress' => [
+                ...($followup['supplier_progress'] ?? []),
+                'supplier_status' => 'Barang Pengganti Dikirim',
+                'delivery_info' => ['shipping_status' => 'Menuju Alamat Gudang CV Alpharo (Out for Delivery)'],
+            ],
+        ]);
         $this->role('WAREHOUSE');
         $this->postJson('/api/purchases/PO-CAPS23-QA/receive', ['version' => $followup['progress_version'],
             'idempotency_key' => '319cc78a-578b-429f-b87c-cbfc80aa66ce',
@@ -158,25 +172,32 @@ class Caps23ApprovalCasesTest extends TestCase
         $this->assertDatabaseHas('sales_orders', ['order_number' => 'ORD-CAPS23-QA', 'status' => 'Draft', 'version' => $draft['version'], 'approved_at' => null]);
     }
 
-    public function test_director_cannot_add_an_unnecessary_approval_to_an_order_at_exactly_five_million(): void
+    public function test_director_must_approve_every_order_including_exactly_five_million(): void
     {
         [$draft] = $this->draft(price: 4_504_504.50);
         $this->postJson('/api/orders/ORD-CAPS23-QA/submit', ['version' => $draft['version']])
-            ->assertOk()->assertJsonPath('data.grandTotal', 5000000)->assertJsonPath('data.status', 'Siap Invoice');
+            ->assertOk()->assertJsonPath('data.grandTotal', 5000000)->assertJsonPath('data.status', 'Menunggu Verifikasi');
         $this->role('DIREKTUR');
-        $this->postJson('/api/orders/ORD-CAPS23-QA/approve')->assertConflict();
-        $this->assertDatabaseHas('sales_orders', ['order_number' => 'ORD-CAPS23-QA', 'status' => 'Siap Invoice', 'approved_at' => null]);
+        $this->postJson('/api/orders/ORD-CAPS23-QA/approve')->assertOk()->assertJsonPath('data.status', 'Siap Invoice');
+        $this->assertDatabaseHas('sales_orders', ['order_number' => 'ORD-CAPS23-QA', 'status' => 'Siap Invoice']);
     }
 
     public function test_stock_shortage_on_any_line_prevents_submission_of_the_entire_order(): void
     {
-        [$draft] = $this->draft();
+        $marketing = $this->role('MARKETING');
+        $customer = Customer::factory()->create(['name' => 'SMK Pengadaan QA Multi']);
+        Product::create(['sku' => 'CAPS23-LAPTOP', 'name' => 'Laptop QA', 'unit' => 'UNIT', 'category' => 'QA', 'stock' => 5]);
         Product::create(['sku' => 'CAPS23-MONITOR', 'name' => 'Monitor QA', 'unit' => 'PCS', 'category' => 'QA', 'stock' => 0]);
-        $order = SalesOrder::where('order_number', 'ORD-CAPS23-QA')->firstOrFail();
-        $saved = $this->putJson('/api/orders/ORD-CAPS23-QA', ['version' => $draft['version'], 'details' => $order->details,
-            'items' => [...$order->items, ['sku' => 'CAPS23-MONITOR', 'name' => 'Monitor QA', 'unit' => 'PCS', 'qty' => 1, 'price' => 100000]],
+        $saved = $this->putJson('/api/orders/ORD-CAPS23-SHORT', [
+            'version' => 0,
+            'details' => ['clientId' => $customer->id, 'clientName' => $customer->name, 'projectName' => 'Multi Baris QA', 'date' => '2026-11-20'],
+            'items' => [
+                ['sku' => 'CAPS23-LAPTOP', 'name' => 'Laptop QA', 'unit' => 'UNIT', 'qty' => 1, 'price' => 1_000_000],
+                ['sku' => 'CAPS23-MONITOR', 'name' => 'Monitor QA', 'unit' => 'PCS', 'qty' => 1, 'price' => 100_000],
+            ],
         ])->assertOk()->json('data');
-        $this->postJson('/api/orders/ORD-CAPS23-QA/submit', ['version' => $saved['version']])->assertUnprocessable()
+        $order = SalesOrder::where('order_number', 'ORD-CAPS23-SHORT')->firstOrFail();
+        $this->postJson('/api/orders/ORD-CAPS23-SHORT/submit', ['version' => $saved['version']])->assertUnprocessable()
             ->assertJsonValidationErrors('items')->assertJsonPath('errors.items.0', 'Stok kurang: Monitor QA (1 PCS).');
         $this->assertSame('Draft', $order->fresh()->status);
         $this->assertNull($order->fresh()->submitted_by);
@@ -190,5 +211,55 @@ class Caps23ApprovalCasesTest extends TestCase
         Product::where('sku', 'CAPS23-LAPTOP')->update(['hpp' => $hpp]);
         $response = $this->getJson('/api/orders')->assertOk()->assertJsonStructure(['data' => [['stockReadiness' => ['items' => [['estimatedUnitCost']]]]]]);
         $this->assertSame($expected, $response->json('data.0.stockReadiness.items.0.estimatedUnitCost'));
+    }
+
+    public function test_director_can_return_pending_order_for_revision_with_required_notes_and_marketing_can_resubmit(): void
+    {
+        [$draft, $marketing] = $this->draft(price: 5_000_000);
+        $submitted = $this->postJson('/api/orders/ORD-CAPS23-QA/submit', ['version' => $draft['version']])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'Menunggu Verifikasi')
+            ->json('data');
+
+        $this->role('FINANCE');
+        $this->postJson('/api/orders/ORD-CAPS23-QA/revise', ['notes' => 'Tidak berwenang'])->assertForbidden();
+
+        $director = $this->role('DIREKTUR');
+        $this->postJson('/api/orders/ORD-CAPS23-QA/revise', ['notes' => '   '])->assertUnprocessable();
+
+        $revised = $this->postJson('/api/orders/ORD-CAPS23-QA/revise', [
+            'notes' => 'Sesuaikan harga penawaran agar margin minimal 15%.',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'Draft')
+            ->assertJsonPath('data.revisionNotes', 'Sesuaikan harga penawaran agar margin minimal 15%.')
+            ->assertJsonPath('data.revisionRequestedBy', $director->name)
+            ->json('data');
+
+        $this->assertSame('Dikembalikan Direktur untuk Revisi', collect($revised['timeline'])->last()['stage']);
+
+        $this->role('FINANCE');
+        $this->postJson('/api/orders/ORD-CAPS23-QA/invoice', ['invoiceDate' => '2026-11-20', 'dueDate' => '2026-11-27'])->assertConflict();
+
+        Sanctum::actingAs($marketing);
+        $orderModel = SalesOrder::where('order_number', 'ORD-CAPS23-QA')->firstOrFail();
+        $updated = $this->putJson('/api/orders/ORD-CAPS23-QA', [
+            'version' => $revised['version'],
+            'details' => $orderModel->details,
+            'items' => [['sku' => 'CAPS23-LAPTOP', 'name' => 'Laptop Laboratorium QA', 'unit' => 'PCS', 'qty' => 1, 'price' => 5_500_000]],
+        ])->assertOk()->json('data');
+
+        $this->postJson('/api/orders/ORD-CAPS23-QA/submit', ['version' => $updated['version']])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'Menunggu Verifikasi');
+
+        Sanctum::actingAs($director);
+        $approved = $this->postJson('/api/orders/ORD-CAPS23-QA/approve', ['notes' => 'Margin telah sesuai dan disetujui.'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'Siap Invoice')
+            ->json('data');
+
+        $stages = collect($approved['timeline'])->pluck('stage')->all();
+        $this->assertContains('Dikembalikan Direktur untuk Revisi', $stages);
+        $this->assertContains('Disetujui Direktur', $stages);
     }
 }

@@ -3,311 +3,321 @@
     <template #header>
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 class="text-2xl font-semibold text-slate-900 tracking-tight">Dashboard Keuangan & Finansial</h1>
+          <h1 class="text-2xl font-semibold text-slate-900 tracking-tight">Dashboard keuangan</h1>
           <p class="text-sm text-slate-500 mt-1">
-            Pengelolaan invoice penagihan, arus kas pembayaran tagihan, dan rekonsiliasi piutang usaha.
+            Pantau invoice, penerimaan pembayaran, dan piutang instansi.
           </p>
         </div>
         <div class="flex items-center gap-2">
           <Link
             href="/finance/payments"
-            class="inline-flex items-center gap-2 px-4 py-2 bg-alpharo-500 hover:bg-alpharo-600 text-white font-semibold rounded-lg text-xs shadow-xs transition-colors"
+            class="ui-btn ui-btn-primary"
           >
             <CreditCard class="w-4 h-4" />
-            <span>Pencatatan Pembayaran</span>
+            <span>Kelola pembayaran</span>
           </Link>
         </div>
       </div>
     </template>
 
-    <!-- KPIS FOR FINANCE: 4 PRIMARY KPIS ACTION-ORIENTED -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-      <KpiCard
-        title="Realisasi Kas Masuk"
-        :value="totalPaymentValue"
-        :is-currency="true"
-        subtitle="Akumulasi dana diterima"
-        :icon-component="Wallet"
-        icon-variant="blue"
-      />
-      <KpiCard
-        title="Total Piutang Berjalan"
-        :value="totalReceivableValue"
-        :is-currency="true"
-        :subtitle="`${unpaidCount + partialCount} invoice belum lunas`"
-        :icon-component="DollarSign"
-        icon-variant="blue"
-      />
-      <KpiCard
-        title="Tagihan Jatuh Tempo"
-        :value="overdueCount"
-        unit="Invoice"
-        :subtitle="overdueCount > 0 ? 'Perlu follow-up penagihan' : 'Semua pembayaran tepat waktu'"
-        :icon-component="AlertCircle"
-        icon-variant="blue"
-        :trend="overdueCount > 0 ? 'Perlu Tindakan' : 'Aman'"
-        :trend-positive="overdueCount === 0"
-      />
-      <KpiCard
-        title="Kebutuhan Gudang Pending"
-        :value="pendingWarehouseRequests.length"
-        unit="Pengajuan"
-        :subtitle="pendingWarehouseRequests.length > 0 ? 'Menunggu pemilihan supplier & PO' : 'Semua pengadaan tertangani'"
-        :icon-component="Building"
-        icon-variant="blue"
-      />
-    </div>
-
-    <!-- ACTION BANNER: PESANAN SIAP INVOICE DARI MARKETING / DIREKTUR -->
-    <div
-      v-if="readyOrders.length > 0"
-      class="mb-6 p-4 bg-linear-to-r from-emerald-50 via-teal-50/60 to-emerald-50 border border-emerald-300 rounded-xl shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
-    >
-      <div class="flex items-center gap-3">
-        <span class="p-2 bg-emerald-600 text-white rounded-lg shrink-0">
-          <Receipt class="w-5 h-5" />
-        </span>
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span class="font-semibold text-emerald-950 text-sm">
-              {{ readyOrders.length }} Pesanan Menunggu Penerbitan Invoice Resmi
-            </span>
-          </div>
-          <p class="text-emerald-800 text-[11px] mt-0.5">
-            Pesanan dari Marketing telah memenuhi verifikasi. Silakan terbitkan berkas invoice tagihan untuk rekanan kontraktor.
-          </p>
-        </div>
+    <div class="ui-page-stack min-w-0">
+      <!-- KPIS FOR FINANCE -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard
+          title="Realisasi kas masuk"
+          :value="totalPaymentValue"
+          :is-currency="true"
+          subtitle="Akumulasi dana diterima"
+          :icon-component="Wallet"
+          icon-variant="green"
+        />
+        <KpiCard
+          title="Total piutang berjalan"
+          :value="totalReceivableValue"
+          :is-currency="true"
+          :subtitle="`${unpaidCount} invoice belum lunas`"
+          :icon-component="DollarSign"
+          icon-variant="blue"
+        />
+        <KpiCard
+          title="Tagihan jatuh tempo"
+          :value="overdueCount"
+          unit="Invoice"
+          :subtitle="overdueCount > 0 ? 'Perlu tindak lanjut' : 'Tidak ada tunggakan'"
+          :icon-component="AlertCircle"
+          icon-variant="rose"
+          :trend="overdueCount > 0 ? 'Perlu Tindakan' : 'Aman'"
+          :trend-positive="overdueCount === 0"
+        />
+        <KpiCard
+          title="Pengajuan gudang menunggu"
+          :value="pendingWarehouseRequests.length"
+          unit="Pengajuan"
+          :subtitle="pendingWarehouseRequests.length > 0 ? 'Menunggu pemilihan supplier & PO' : 'Semua pengadaan tertangani'"
+          :icon-component="Building"
+          icon-variant="amber"
+        />
       </div>
 
-      <Link
-        href="/finance/invoices"
-        class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-semibold rounded-lg text-xs shadow-2xs transition-colors shrink-0 cursor-pointer"
+      <!-- ACTION STRIP: PESANAN SIAP INVOICE -->
+      <div
+        v-if="readyOrders.length > 0"
+        class="p-4 bg-white border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3"
       >
-        <span>Lihat & Terbitkan Invoice</span>
-        <ChevronRight class="w-4 h-4" />
-      </Link>
-    </div>
-
-    <!-- ACTION BANNER: PENGAJUAN BARANG GUDANG MENUNGGU SUPPLIER -->
-    <div
-      v-if="pendingWarehouseRequests.length > 0"
-      class="mb-6 p-4 bg-linear-to-r from-amber-50 via-orange-50/60 to-amber-50 border border-amber-300 rounded-xl shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
-    >
-      <div class="flex items-center gap-3">
-        <span class="p-2 bg-amber-500 text-white rounded-lg shrink-0">
-          <Building class="w-5 h-5" />
-        </span>
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
-            <span class="font-semibold text-amber-950 text-sm">
-              {{ pendingWarehouseRequests.length }} Pengajuan Kebutuhan Gudang Menunggu Pemilihan Supplier
-            </span>
+        <div class="flex items-start gap-3">
+          <Receipt class="w-5 h-5 text-alpharo-600 shrink-0 mt-0.5" />
+          <div>
+            <h2 class="font-semibold text-slate-900 text-base">
+              {{ readyOrders.length }} pesanan siap diterbitkan invoice
+            </h2>
+            <p class="text-slate-600 text-[13px] mt-0.5">
+              Stok dan persetujuan pesanan untuk instansi / rekanan sudah lengkap.
+            </p>
           </div>
-          <p class="text-amber-800 text-[11px] mt-0.5">
-            Tim gudang telah mengajukan kebutuhan barang yang perlu dibeli ke vendor rekanan. Silakan pilih supplier dan terbitkan PO.
-          </p>
         </div>
+
+        <Link
+          href="/finance/invoices"
+          class="ui-btn ui-btn-tonal ui-btn-sm shrink-0"
+        >
+          <span>Buka antrean invoice</span>
+          <ChevronRight class="w-4 h-4" />
+        </Link>
       </div>
 
-      <Link
-        href="/finance/purchases"
-        class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-alpharo-600 hover:bg-alpharo-700 active:bg-alpharo-800 text-white font-semibold rounded-lg text-xs shadow-2xs transition-colors shrink-0"
+      <!-- ACTION STRIP: PENGAJUAN BARANG GUDANG -->
+      <div
+        v-if="pendingWarehouseRequests.length > 0"
+        class="p-4 bg-white border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3"
       >
-        <span>Pilih Supplier & Beli</span>
-        <ChevronRight class="w-4 h-4" />
-      </Link>
-    </div>
+        <div class="flex items-start gap-3">
+          <Building class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <h2 class="font-semibold text-slate-900 text-base">
+              Pilih supplier untuk pengajuan gudang
+            </h2>
+            <p class="text-slate-600 text-[13px] mt-0.5">
+              Terbitkan PO berdasarkan daftar barang yang diajukan gudang.
+            </p>
+          </div>
+        </div>
 
-    <!-- MAIN TWO-COLUMN DASHBOARD SECTIONS -->
-    <div class="dashboard-workspace min-w-0 flex flex-col gap-4 sm:gap-5">
-      <div class="ui-panel bg-white rounded-xl border border-slate-200/90 p-5 shadow-xs">
-          <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-            <div>
-              <h3 class="font-semibold text-slate-900 text-sm">Invoice Tagihan Terbaru</h3>
-              <p class="text-xs text-slate-500">Daftar berkas tagihan yang diterbitkan ke rekanan kontraktor</p>
+        <Link
+          href="/finance/purchases"
+          class="ui-btn ui-btn-secondary ui-btn-sm shrink-0"
+        >
+          <span>Buka pengadaan</span>
+          <ChevronRight class="w-4 h-4" />
+        </Link>
+      </div>
+
+      <!-- MAIN DASHBOARD SECTIONS -->
+      <div class="dashboard-workspace min-w-0 flex flex-col gap-5">
+        <div class="ui-panel bg-white rounded-xl border border-slate-200 p-4 sm:p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
+              <div>
+                <h2 class="font-semibold text-slate-900 text-base">Invoice terbaru</h2>
+                <p class="text-[13px] text-slate-500 mt-0.5">Tagihan yang diterbitkan untuk instansi / rekanan.</p>
+              </div>
+              <Link href="/finance/invoices" class="ui-btn ui-btn-ghost ui-btn-sm shrink-0">
+                Semua invoice <ChevronRight class="w-3.5 h-3.5" />
+              </Link>
             </div>
-            <Link href="/finance/invoices" class="text-xs font-semibold text-alpharo-500 hover:underline flex items-center gap-1">
-              Semua Invoice <ChevronRight class="w-3.5 h-3.5" />
-            </Link>
+
+            <div class="overflow-x-auto xl:max-h-[26rem] xl:overflow-y-auto overscroll-auto">
+              <table class="ui-table-wide ui-table w-full text-left text-[13px] border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-xs">
+                    <th class="py-2.5 px-4">No. Invoice</th>
+                    <th class="py-2.5 px-4">Instansi / Pelanggan</th>
+                    <th class="py-2.5 px-4 text-right">Nilai Total</th>
+                    <th class="py-2.5 px-4 text-right">Sisa Tagihan</th>
+                    <th class="py-2.5 px-4 text-center">Status</th>
+                    <th class="py-2.5 px-4 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  <tr v-for="inv in issuedInvoices.slice(0, 4)" :key="inv.id" class="hover:bg-slate-50/60 transition-colors">
+                    <td class="py-3 px-4 font-mono font-semibold text-slate-900">{{ inv.invoiceNumber }}</td>
+                    <td class="py-3 px-4 font-medium text-slate-800">{{ inv.clientName }}</td>
+                    <td class="py-3 px-4 text-right tabular-nums font-semibold text-slate-900 whitespace-nowrap">
+                      Rp {{ Number(inv.totalAmount || 0).toLocaleString('id-ID') }}
+                    </td>
+                    <td class="py-3 px-4 text-right tabular-nums text-rose-700 font-semibold whitespace-nowrap">
+                      Rp {{ Number(inv.remainingAmount || 0).toLocaleString('id-ID') }}
+                    </td>
+                    <td class="py-3 px-4 text-center"><StatusBadge :status="inv.status" /></td>
+                    <td class="py-3 px-4 text-right whitespace-nowrap">
+                      <Link
+                        :href="`/finance/payments?search=${encodeURIComponent(inv.invoiceNumber || '')}`"
+                        class="ui-btn ui-btn-tonal ui-btn-sm"
+                      >
+                        Kelola pembayaran
+                      </Link>
+                    </td>
+                  </tr>
+                  <tr v-if="issuedInvoices.length === 0">
+                    <td colspan="6" class="py-6 text-center text-slate-500 text-[13px]">Belum ada invoice yang diterbitkan.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
 
-          <div class="overflow-x-auto xl:max-h-[26rem] xl:overflow-y-auto overscroll-auto">
-            <table class="ui-table-wide ui-table w-full text-left text-xs border-collapse">
-              <thead>
-                <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[11px]">
-                  <th class="py-2.5 px-3">No. Invoice</th>
-                  <th class="py-2.5 px-3">Client</th>
-                  <th class="py-2.5 px-3 text-right">Nilai Total</th>
-                  <th class="py-2.5 px-3 text-right">Sisa Tagihan</th>
-                  <th class="py-2.5 px-3 text-center">Status</th>
-                  <th class="py-2.5 px-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100">
-                <tr v-for="inv in issuedInvoices.slice(0, 4)" :key="inv.id" class="hover:bg-slate-50/60 transition-colors">
-                  <td class="py-3 px-3 font-mono font-semibold text-slate-900">{{ inv.invoiceNumber }}</td>
-                  <td class="py-3 px-3 font-medium text-slate-800">{{ inv.clientName }}</td>
-                  <td class="py-3 px-3 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">
-                    Rp {{ Number(inv.totalAmount || 0).toLocaleString('id-ID') }}
-                  </td>
-                  <td class="py-3 px-3 text-right font-mono text-rose-600 font-semibold whitespace-nowrap">
+        <div class="ui-panel bg-white rounded-xl border border-slate-200 p-4 sm:p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
+              <div>
+                <h2 class="font-semibold text-slate-900 text-base">Penerimaan pembayaran terbaru</h2>
+                <p class="text-[13px] text-slate-500 mt-0.5">Pembayaran invoice yang sudah tercatat lunas.</p>
+              </div>
+              <Link href="/finance/payments" class="ui-btn ui-btn-ghost ui-btn-sm shrink-0">
+                Semua pembayaran <ChevronRight class="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div class="overflow-x-auto xl:max-h-[26rem] xl:overflow-y-auto overscroll-auto">
+              <table class="ui-table-wide ui-table w-full text-left text-[13px] border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-xs">
+                    <th class="py-2.5 px-4">Referensi pembayaran</th>
+                    <th class="py-2.5 px-4">No. Invoice</th>
+                    <th class="py-2.5 px-4">Instansi / Pelanggan</th>
+                    <th class="py-2.5 px-4 text-right">Jumlah Diterima</th>
+                    <th class="py-2.5 px-4">Metode</th>
+                    <th class="py-2.5 px-4 text-center">Status</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  <tr v-for="pay in verifiedPayments.slice(0, 5)" :key="pay.id" class="hover:bg-slate-50/60 transition-colors">
+                    <td class="py-3 px-4 font-mono font-semibold text-slate-900">{{ pay.providerOrderId }}</td>
+                    <td class="py-3 px-4 font-mono text-slate-700">{{ pay.invoiceNumber }}</td>
+                    <td class="py-3 px-4 font-medium text-slate-800">{{ pay.clientName }}</td>
+                    <td class="py-3 px-4 text-right tabular-nums font-semibold text-slate-900 whitespace-nowrap">
+                      Rp {{ Number(pay.amount || 0).toLocaleString('id-ID') }}
+                    </td>
+                    <td class="py-3 px-4 text-slate-600">{{ pay.paymentMethod }}<template v-if="pay.vaBank"> · {{ pay.vaBank }}</template></td>
+                    <td class="py-3 px-4 text-center"><StatusBadge status="Lunas" /></td>
+                  </tr>
+                  <tr v-if="verifiedPayments.length === 0">
+                    <td colspan="6" class="py-6 text-center text-slate-500 text-[13px]">
+                      Belum ada pelunasan invoice yang tercatat.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+        <div class="ui-panel bg-white rounded-xl border border-slate-200 p-4 sm:p-5">
+            <h2 class="font-semibold text-slate-900 text-base mb-3 pb-2.5 border-b border-slate-100">
+              Piutang instansi
+            </h2>
+            <p v-if="outstandingInvoices.length === 0" class="py-4 text-center text-[13px] text-slate-500">Tidak ada sisa piutang.</p>
+
+            <div class="divide-y divide-slate-100 text-[13px] xl:max-h-80 xl:overflow-y-auto overscroll-auto">
+              <div
+                v-for="inv in outstandingInvoices"
+                :key="inv.id"
+                class="py-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+              >
+                <div class="min-w-0 flex-1">
+                  <span class="font-semibold text-slate-900 block">{{ inv.clientName }}</span>
+                  <span class="font-mono text-xs text-slate-500">{{ inv.invoiceNumber }} &bull; {{ inv.orderNumber }}</span>
+                </div>
+                <div class="shrink-0 sm:text-right">
+                  <span class="tabular-nums font-semibold text-rose-700 block">
                     Rp {{ Number(inv.remainingAmount || 0).toLocaleString('id-ID') }}
-                  </td>
-                  <td class="py-3 px-3 text-center"><StatusBadge plain :status="inv.status" /></td>
-                  <td class="py-3 px-3 text-right whitespace-nowrap">
-                    <Link
-                      href="/finance/payments"
-                      class="px-2.5 py-1 bg-alpharo-500 hover:bg-alpharo-600 text-white rounded font-semibold text-[11px]"
-                    >
-                      Bayar
-                    </Link>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-      <div class="ui-panel bg-white rounded-xl border border-slate-200/90 p-5 shadow-xs">
-          <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-            <div>
-              <h3 class="font-semibold text-slate-900 text-sm">Penerimaan Pembayaran Terbaru</h3>
-              <p class="text-xs text-slate-500">Riwayat transfer pembayaran tagihan invoice yang telah dicatat</p>
-            </div>
-            <Link href="/finance/payments" class="text-xs font-semibold text-alpharo-500 hover:underline flex items-center gap-1">
-              Semua Pembayaran <ChevronRight class="w-3.5 h-3.5" />
-            </Link>
-          </div>
-
-          <div class="overflow-x-auto xl:max-h-[26rem] xl:overflow-y-auto overscroll-auto">
-            <table class="ui-table-wide ui-table w-full text-left text-xs border-collapse">
-              <thead>
-                <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[11px]">
-                  <th class="py-2.5 px-3">No. Kwitansi</th>
-                  <th class="py-2.5 px-3">Client</th>
-                  <th class="py-2.5 px-3">Jenis Bayar</th>
-                  <th class="py-2.5 px-3 text-right">Jumlah Diterima</th>
-                  <th class="py-2.5 px-3">Metode</th>
-                  <th class="py-2.5 px-3 text-center">Status</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100">
-                <tr v-for="pay in store.payments.slice(0, 4)" :key="pay.id" class="hover:bg-slate-50/60 transition-colors">
-                  <td class="py-3 px-3 font-mono font-semibold text-slate-900">{{ pay.paymentNumber }}</td>
-                  <td class="py-3 px-3 font-medium text-slate-800">{{ pay.clientName }}</td>
-                  <td class="py-3 px-3">
-                    <span class="font-medium text-slate-800">{{ pay.paymentType }}</span>
-                  </td>
-                  <td class="py-3 px-3 text-right font-mono font-semibold text-emerald-600 whitespace-nowrap">
-                    Rp {{ Number(pay.amount || 0).toLocaleString('id-ID') }}
-                  </td>
-                  <td class="py-3 px-3 text-slate-600">{{ pay.paymentMethod }}</td>
-                  <td class="py-3 px-3 text-center"><StatusBadge plain status="Lunas" /></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-      <div class="ui-panel bg-white rounded-xl border border-slate-200/90 p-5 shadow-xs">
-          <h3 class="font-semibold text-slate-900 text-sm mb-3 pb-2 border-b border-slate-100">
-            Ringkasan Tagihan Piutang Mitra
-          </h3>
-
-          <div class="divide-y divide-slate-100 text-xs xl:max-h-80 xl:overflow-y-auto overscroll-auto">
-            <div
-              v-for="inv in issuedInvoices.filter(i => (i.remainingAmount || 0) > 0)"
-              :key="inv.id"
-              class="py-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
-            >
-              <div class="min-w-0 flex-1">
-                <span class="font-semibold text-slate-900 block">{{ inv.clientName }}</span>
-                <span class="font-mono text-[11px] text-slate-400">{{ inv.invoiceNumber }} &bull; {{ inv.orderNumber }}</span>
-              </div>
-              <div class="shrink-0 text-right">
-                <span class="font-mono font-semibold text-rose-600 block">
-                  Rp {{ Number(inv.remainingAmount || 0).toLocaleString('id-ID') }}
-                </span>
-                <span class="text-[11px] text-slate-400">Dari Rp {{ Number(inv.totalAmount || 0).toLocaleString('id-ID') }}</span>
+                  </span>
+                  <span class="text-xs text-slate-500">Dari Rp {{ Number(inv.totalAmount || 0).toLocaleString('id-ID') }}</span>
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-      <div class="ui-panel bg-white rounded-xl border border-slate-200/90 p-5 shadow-xs">
-          <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
-            <div class="flex items-center gap-2">
-              <AlertCircle class="w-4 h-4 text-rose-500" />
-              <h3 class="font-semibold text-slate-900 text-sm">Invoice Mendekati / Jatuh Tempo</h3>
+        <div class="ui-panel bg-white rounded-xl border border-slate-200 p-4 sm:p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2.5 border-b border-slate-100">
+              <div class="flex items-center gap-2">
+                <AlertCircle class="w-4 h-4 text-rose-700" />
+                <h2 class="font-semibold text-slate-900 text-base">Invoice jatuh tempo</h2>
+              </div>
+              <Link href="/finance/invoices" class="ui-btn ui-btn-ghost ui-btn-sm shrink-0">
+                Lihat piutang <ChevronRight aria-hidden="true" class="w-4 h-4" />
+              </Link>
             </div>
-            <Link href="/finance/receivables" class="text-xs text-alpharo-500 font-semibold hover:underline">
-              Piutang →
-            </Link>
+
+            <div class="divide-y divide-slate-100 text-[13px] xl:max-h-80 xl:overflow-y-auto overscroll-auto">
+              <div
+                v-for="inv in dueInvoices"
+                :key="inv.id"
+                class="py-3 flex items-start justify-between gap-4"
+              >
+                <div class="min-w-0 flex-1">
+                  <span class="font-mono font-semibold text-slate-900 block">{{ inv.invoiceNumber }}</span>
+                  <span class="font-medium text-slate-800">{{ inv.clientName }}</span>
+                  <span class="block text-xs text-rose-700 mt-0.5">Jatuh Tempo: {{ inv.dueDate }}</span>
+                </div>
+                <div class="shrink-0 text-right">
+                  <span class="tabular-nums font-semibold text-slate-900 block">
+                    Rp {{ Number(inv.remainingAmount || 0).toLocaleString('id-ID') }}
+                  </span>
+                  <StatusBadge :status="inv.status" />
+                </div>
+              </div>
+
+              <div v-if="dueInvoices.length === 0" class="p-4 text-center text-slate-500 text-xs">
+                Tidak ada invoice yang melewati masa jatuh tempo.
+              </div>
+            </div>
           </div>
 
-          <div class="divide-y divide-slate-100 text-xs xl:max-h-80 xl:overflow-y-auto overscroll-auto">
-            <div
-              v-for="inv in dueInvoices"
-              :key="inv.id"
-              class="py-3 flex items-start justify-between gap-4"
-            >
-              <div class="min-w-0 flex-1">
-                <span class="font-mono font-semibold text-slate-900 block">{{ inv.invoiceNumber }}</span>
-                <span class="font-medium text-slate-800">{{ inv.clientName }}</span>
-                <span class="block text-[11px] text-rose-600 mt-0.5">Jatuh Tempo: {{ inv.dueDate }}</span>
-              </div>
-              <div class="shrink-0 text-right">
-                <span class="font-mono font-semibold text-slate-900 block">
-                  Rp {{ Number(inv.remainingAmount || 0).toLocaleString('id-ID') }}
-                </span>
-                <StatusBadge plain :status="inv.status" />
-              </div>
-            </div>
-
-            <div v-if="dueInvoices.length === 0" class="p-4 text-center text-slate-400">
-              ✓ Tidak ada invoice yang melewati masa jatuh tempo.
-            </div>
-          </div>
-        </div>
-
-      <ActivityLogCard class="dashboard-activity" />
+        <ActivityLogCard class="dashboard-activity" />
+      </div>
     </div>
   </AppLayout>
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import AppLayout from '../../components/layout/AppLayout.vue';
 import KpiCard from '../../components/common/KpiCard.vue';
 import ActivityLogCard from '../../components/common/ActivityLogCard.vue';
 import StatusBadge from '../../components/common/StatusBadge.vue';
 import { store, storeActions, readyInvoiceOrders as readyOrders, issuedInvoices } from '../../stores/mockData';
+import { paymentWorkflow } from '../../services/paymentWorkflow';
 import {
   ChevronRight,
   AlertCircle,
   CreditCard,
-  FileText,
-  Clock,
-  CheckCircle2,
   Receipt,
   Wallet,
   DollarSign,
   Building,
 } from 'lucide-vue-next';
 
-onMounted(() => {
-  storeActions.loadOrders();
+const verifiedPayments = ref([]);
+const totalRecordedPayments = ref(0);
+
+onMounted(async () => {
+  await Promise.all([
+    storeActions.loadOrders(),
+    paymentWorkflow.list({ status: 'paid' })
+      .then((res) => {
+        verifiedPayments.value = res.data || [];
+        totalRecordedPayments.value = Number(res.meta?.totalPaidAmount || 0);
+      })
+      .catch(() => {
+        verifiedPayments.value = [];
+      }),
+  ]);
 });
 
-const unpaidCount = computed(() => issuedInvoices.value.filter((i) => i.status === 'Belum Dibayar').length);
-const overdueCount = computed(() => issuedInvoices.value.filter((i) => i.status === 'Jatuh Tempo').length);
-const partialCount = computed(() => issuedInvoices.value.filter((i) => i.status === 'Sebagian' || i.status === 'Sebagian / Termin').length);
-const paidCount = computed(() => issuedInvoices.value.filter((i) => i.status === 'Lunas').length);
+const todayIso = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta' }).format(new Date());
+const isOverdue = (inv) => inv.status !== 'Lunas' && Number(inv.remainingAmount || 0) > 0 && (inv.status === 'Jatuh Tempo' || (inv.dueDate && inv.dueDate < todayIso));
 
-const totalInvoiceValue = computed(() => issuedInvoices.value.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0));
-const totalPaymentValue = computed(() => store.payments.reduce((sum, p) => sum + Number(p.amount || 0), 0));
+const unpaidCount = computed(() => issuedInvoices.value.filter((i) => i.status !== 'Lunas' && Number(i.remainingAmount || 0) > 0).length);
+const overdueCount = computed(() => issuedInvoices.value.filter(isOverdue).length);
+
+const totalPaymentValue = computed(() => totalRecordedPayments.value || issuedInvoices.value.reduce((sum, i) => sum + Number(i.paidAmount || 0), 0));
 const totalReceivableValue = computed(() => issuedInvoices.value.reduce((sum, i) => sum + Number(i.remainingAmount || 0), 0));
 
 const pendingWarehouseRequests = computed(() => {
@@ -316,5 +326,6 @@ const pendingWarehouseRequests = computed(() => {
   );
 });
 
-const dueInvoices = computed(() => issuedInvoices.value.filter((i) => i.status === 'Jatuh Tempo' || ((i.status === 'Sebagian' || i.status === 'Sebagian / Termin') && i.remainingAmount > 0)));
+const outstandingInvoices = computed(() => issuedInvoices.value.filter(inv => (inv.remainingAmount || 0) > 0));
+const dueInvoices = computed(() => issuedInvoices.value.filter(isOverdue));
 </script>

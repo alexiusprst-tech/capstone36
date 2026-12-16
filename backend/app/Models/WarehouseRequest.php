@@ -73,7 +73,12 @@ class WarehouseRequest extends Model
 
     public function toArray(): array
     {
-        return [...parent::toArray(), 'order_number' => $this->order?->order_number,
-            'requirements_changed' => ! $this->order || $this->order_items_hash !== self::itemsHash($this->order->items)];
+        $hasOrderLink = $this->sales_order_id !== null;
+
+        return [
+            ...parent::toArray(),
+            'order_number' => $this->order?->order_number,
+            'requirements_changed' => $hasOrderLink && (! $this->order || $this->order_items_hash !== self::itemsHash($this->order->items)),
+        ];
     }
 }
