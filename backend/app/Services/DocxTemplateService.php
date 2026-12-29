@@ -33,16 +33,17 @@ class DocxTemplateService
         }
 
         // Folder penyimpanan hasil dokumen per order
-        $relativeDir = 'generated_docs/orders/'.Str::slug($orderNumber);
+        $slugOrder = Str::slug($orderNumber) ?: 'order';
+        $relativeDir = 'generated_docs/orders/'.$slugOrder;
         $absoluteDir = storage_path('app/'.$relativeDir);
 
         if (! File::exists($absoluteDir)) {
             File::makeDirectory($absoluteDir, 0755, true);
         }
 
-        $cleanDocType = Str::slug($template->code);
-        $timestamp = date('Ymd_His');
-        $fileName = "{$cleanDocType}_{$orderNumber}_{$timestamp}.docx";
+        $cleanDocType = Str::slug($template->code) ?: 'doc';
+        $timestamp = now(config('app.business_timezone', 'Asia/Jakarta'))->format('Ymd_His');
+        $fileName = "{$cleanDocType}_{$slugOrder}_{$timestamp}.docx";
         $targetRelativePath = "{$relativeDir}/{$fileName}";
         $targetAbsolutePath = "{$absoluteDir}/{$fileName}";
 
@@ -89,9 +90,49 @@ class DocxTemplateService
             throw new \RuntimeException("Gagal membuka file docx untuk rendering: {$docxFilePath}");
         }
 
+        unset($variables['pph'], $variables['pph_rate'], $variables['nilai_setelah_pph'], $variables['ppn_rate']);
+
+        $rawSubtotal = null;
+        if (isset($variables['subtotal']) && is_numeric($variables['subtotal'])) {
+            $rawSubtotal = (float) $variables['subtotal'];
+        } elseif (isset($variables['jumlah_total']) && is_numeric($variables['jumlah_total'])) {
+            $rawSubtotal = (float) $variables['jumlah_total'];
+        } elseif (! empty($variables['items']) && is_array($variables['items'])) {
+            $rawSubtotal = array_reduce($variables['items'], static function (float $carry, mixed $item): float {
+                if (! is_array($item)) {
+                    return $carry;
+                }
+                $qty = (float) ($item['quantity'] ?? $item['qty'] ?? 0);
+                $price = (float) ($item['price'] ?? $item['harga'] ?? 0);
+
+                return $carry + ($qty * $price);
+            }, 0.0);
+        }
+
+        if ($rawSubtotal !== null) {
+            $totals = SalesTax::totals((int) round($rawSubtotal * 100));
+            $contentHelper = app(SpjDocumentContent::class);
+            $variables['subtotal'] ??= $contentHelper->money($totals['subtotal']);
+            $variables['jumlah_total'] ??= $contentHelper->money($totals['subtotal']);
+            $variables['ppn'] ??= $contentHelper->money($totals['tax']);
+            $variables['total_pembayaran'] ??= $contentHelper->money($totals['grand_total']);
+            $variables['grand_total'] ??= $contentHelper->money($totals['grand_total']);
+            $variables['terbilang'] ??= $contentHelper->words($totals['grand_total']);
+        }
+
         $documentXml = $zip->getFromName('word/document.xml');
 
         if ($documentXml !== false) {
+            $documentXml = preg_replace('/<w:p\b[^>]*>(?:(?!<\/w:p>).)*?\bPPH\s*:(?:(?!<\/w:p>).)*?<\/w:p>/isu', '', $documentXml) ?? $documentXml;
+
+            $variables['NOMOR_DOKUMEN'] ??= $variables['nomor_surat'] ?? $variables['nomor_po'] ?? $variables['nomor_faktur'] ?? $variables['nomor_spk'] ?? $variables['nomor_surat_jalan'] ?? '';
+            $variables['NAMA_SATUAN_PENDIDIKAN'] ??= $variables['nama_sekolah'] ?? $variables['nama_klien'] ?? $variables['nama_client'] ?? $variables['nama_penerima'] ?? '';
+            $variables['ALAMAT_SATUAN_PENDIDIKAN'] ??= $variables['alamat_sekolah'] ?? $variables['alamat_klien'] ?? $variables['alamat_client'] ?? $variables['alamat_tujuan'] ?? '';
+            $variables['TANGGAL_PANJANG'] ??= $variables['tanggal'] ?? $variables['tanggal_po'] ?? $variables['tanggal_faktur'] ?? $variables['tanggal_spk'] ?? '';
+            $variables['KOTA_TANGGAL'] ??= ! empty($variables['TANGGAL_PANJANG']) ? 'Jakarta, '.$variables['TANGGAL_PANJANG'] : '';
+            $variables['NAMA_KEPALA_SEKOLAH'] ??= $variables['nama_kepala_sekolah'] ?? $variables['pic_client'] ?? '';
+            $variables['NIP_KEPALA_SEKOLAH'] ??= ! empty($variables['nip_kepala_sekolah']) ? 'NIP. '.$variables['nip_kepala_sekolah'] : '';
+
             foreach ($variables as $key => $val) {
                 if (is_array($val) || is_object($val)) {
                     continue;
@@ -99,7 +140,6 @@ class DocxTemplateService
 
                 $escapedVal = htmlspecialchars((string) $val, ENT_XML1, 'UTF-8');
 
-                // Dukung format ${variable}, {{variable}}, dan $variable
                 $patterns = [
                     '${'.$key.'}',
                     '{{'.$key.'}}',
@@ -112,9 +152,8 @@ class DocxTemplateService
                 }
             }
 
-            // Bersihkan sisa-sisa titik/dots template
-            $documentXml = preg_replace('/<w:t>[\s\.\…]{2,}<\/w:t>/u', '<w:t></w:t>', $documentXml);
-            $documentXml = preg_replace('/[\.…]{3,}/u', '', $documentXml);
+            // Bersihkan placeholder yang belum terisi agar dokumen arsip tetap bersih
+            $documentXml = preg_replace('/\{\{[A-Z0-9_]+\}\}/u', '-', $documentXml) ?? $documentXml;
 
             $zip->addFromString('word/document.xml', $documentXml);
         }

@@ -1,5 +1,5 @@
 <template>
-  <div :class="['select-none', vertical ? 'flex flex-col items-center text-center gap-3' : 'flex items-center gap-3']">
+  <div :class="['select-none shrink-0', vertical ? 'flex flex-col items-center text-center gap-3' : 'flex items-center gap-3']">
     <!-- Real Emblem Image from assets/logo.png / public/images/logo.png -->
     <div :class="[sizeClasses.emblem, 'relative flex items-center justify-center shrink-0']">
       <img
@@ -20,7 +20,7 @@
       </span>
       <span
         v-if="showTagline"
-        :class="[taglineColorClass, sizeClasses.taglineText, 'font-semibold uppercase tracking-wider mt-1 block']"
+        :class="[taglineColorClass, sizeClasses.taglineText, 'font-medium uppercase tracking-wider mt-1 block whitespace-nowrap']"
       >
         Supplier & Contractor
       </span>
@@ -45,7 +45,7 @@ const sizeClasses = computed(() => {
     return {
       emblem: 'w-7 h-7',
       titleText: 'text-xs',
-      taglineText: 'text-[9px]',
+      taglineText: 'text-xs',
     };
   }
   if (props.size === 'lg') {
@@ -66,7 +66,7 @@ const sizeClasses = computed(() => {
   return {
     emblem: 'w-10 h-10',
     titleText: 'text-sm',
-    taglineText: 'text-[10px]',
+    taglineText: 'text-xs',
   };
 });
 
@@ -75,6 +75,6 @@ const textColorClass = computed(() => {
 });
 
 const taglineColorClass = computed(() => {
-  return props.theme === 'dark' ? 'text-slate-500' : 'text-blue-200/90';
+  return props.theme === 'dark' ? 'text-slate-500' : 'text-alpharo-100';
 });
 </script>

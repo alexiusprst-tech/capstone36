@@ -3,112 +3,86 @@
     <template #header>
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Data Client Rekanan</h1>
+          <h1 class="text-2xl font-semibold text-slate-900 tracking-tight">Data Client Rekanan</h1>
           <p class="text-sm text-slate-500 mt-1">
             Database customer sekolah, instansi, dan pemegang kontrak proyek terintegrasi.
           </p>
         </div>
-        <router-link
-          to="/marketing/clients/create"
-          class="inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold rounded-lg text-sm shadow-xs transition-colors"
+        <Link
+          href="/marketing/clients/create"
+          class="ui-btn ui-btn-primary"
         >
           <Plus class="w-4 h-4" />
           <span>Tambah Client Baru</span>
-        </router-link>
+        </Link>
       </div>
     </template>
 
-    <!-- SEARCH & FILTER BAR -->
-    <div class="bg-white p-4 rounded-xl border border-slate-200/90 mb-5 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-2xs">
-      <div class="relative w-full sm:w-88">
-        <Search class="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-        <input
-          v-model="searchQuery"
-          type="text"
-          placeholder="Cari ID, nama customer, alamat, kontak, email..."
-          class="w-full pl-9 pr-3.5 py-2 text-xs rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 text-slate-800"
-        />
-      </div>
-
-      <div class="flex items-center gap-3 w-full sm:w-auto">
-        <select
-          v-model="cityFilter"
-          class="text-xs px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600"
-        >
-          <option value="">Semua Kota</option>
-          <option v-for="c in availableCities" :key="c" :value="c">{{ c }}</option>
-        </select>
-
-        <button
-          v-if="searchQuery || cityFilter"
-          type="button"
-          class="text-xs text-rose-600 hover:text-rose-700 font-semibold px-2 py-1"
-          @click="resetFilters"
-        >
-          Reset Filter
-        </button>
-      </div>
+    <div v-if="clientSync.error" role="alert" class="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+      <p>{{ clientSync.error }}</p>
+      <button type="button" class="mt-2 font-semibold underline" @click="storeActions.loadClients()">Muat ulang customer</button>
     </div>
+    <!-- DATA TABLE CONTAINER (UNIFIED HEADER FILTER + TABLE, ANTI BOX-IN-BOX) -->
+    <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
+      <div class="px-4 py-3 bg-slate-50/70 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-sm font-semibold text-slate-900">Daftar Customer</h2>
+          <span class="ui-count">{{ totalItems }}</span>
+          <button
+            v-if="searchQuery.trim() || cityFilter"
+            type="button"
+            class="ml-1 text-xs font-medium text-alpharo-600 hover:text-alpharo-700 hover:underline cursor-pointer"
+            @click="resetFilters"
+          >
+            Reset filter
+          </button>
+        </div>
 
-    <!-- DATA TABLE CONTAINER WITH TOP GREEN ACCENT -->
-    <div class="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden border-t-4 border-t-emerald-600">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto">
+          <div class="relative flex-1 sm:w-72 lg:w-80">
+            <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              v-model="searchQuery"
+              type="text"
+              aria-label="Cari ID, nama customer, alamat, kontak, atau email"
+              placeholder="Cari ID, nama customer, alamat, kontak, email..."
+              class="w-full min-h-[36px] pl-9 pr-8 py-1.5 text-[13px] rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600 text-slate-800"
+            />
+            <button
+              v-if="searchQuery"
+              type="button"
+              aria-label="Hapus pencarian customer"
+              class="ui-icon-btn ui-btn-ghost absolute right-0.5 top-1/2 -translate-y-1/2"
+              @click="searchQuery = ''"
+            >
+              <X class="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <select
+            v-model="cityFilter"
+            aria-label="Filter kota customer"
+            class="min-h-[36px] text-[13px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
+          >
+            <option value="">Semua Kota</option>
+            <option v-for="c in availableCities" :key="c" :value="c">{{ c }}</option>
+          </select>
+        </div>
+      </div>
       <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs border-collapse">
+        <table class="ui-table-wide ui-table w-full text-left text-[13px] border-collapse">
           <thead>
-            <tr class="bg-slate-50/80 border-b border-slate-200 text-slate-700 font-semibold text-[11px] tracking-normal select-none">
-              <th class="py-3 px-4 cursor-pointer hover:bg-slate-100/60" @click="sortBy('code')">
-                <div class="flex items-center gap-1">
-                  <span>ID</span>
-                  <span class="text-[10px] text-slate-400">
-                    {{ sortCol === 'code' ? (sortAsc ? '▲' : '▼') : '▲' }}
-                  </span>
-                </div>
-              </th>
-              <th class="py-3 px-4 cursor-pointer hover:bg-slate-100/60" @click="sortBy('name')">
-                <div class="flex items-center gap-1">
-                  <span>Nama Customer</span>
-                  <span class="text-[10px] text-slate-400">
-                    {{ sortCol === 'name' ? (sortAsc ? '▲' : '▼') : '⇅' }}
-                  </span>
-                </div>
-              </th>
-              <th class="py-3 px-4">
-                <span>Alamat</span>
-              </th>
-              <th class="py-3 px-4 cursor-pointer hover:bg-slate-100/60" @click="sortBy('city')">
-                <div class="flex items-center gap-1">
-                  <span>Kota</span>
-                  <span class="text-[10px] text-slate-400">
-                    {{ sortCol === 'city' ? (sortAsc ? '▲' : '▼') : '⇅' }}
-                  </span>
-                </div>
-              </th>
-              <th class="py-3 px-4 cursor-pointer hover:bg-slate-100/60" @click="sortBy('contactPerson')">
-                <div class="flex items-center gap-1">
-                  <span>Contact Person</span>
-                  <span class="text-[10px] text-slate-400">
-                    {{ sortCol === 'contactPerson' ? (sortAsc ? '▲' : '▼') : '⇅' }}
-                  </span>
-                </div>
-              </th>
-              <th class="py-3 px-4 cursor-pointer hover:bg-slate-100/60" @click="sortBy('phone')">
-                <div class="flex items-center gap-1">
-                  <span>No HP</span>
-                  <span class="text-[10px] text-slate-400">
-                    {{ sortCol === 'phone' ? (sortAsc ? '▲' : '▼') : '⇅' }}
-                  </span>
-                </div>
-              </th>
-              <th class="py-3 px-4 cursor-pointer hover:bg-slate-100/60" @click="sortBy('email')">
-                <div class="flex items-center gap-1">
-                  <span>Email</span>
-                  <span class="text-[10px] text-slate-400">
-                    {{ sortCol === 'email' ? (sortAsc ? '▲' : '▼') : '⇅' }}
-                  </span>
-                </div>
-              </th>
-              <th class="py-3 px-4 text-center">
-                <span>Aksi</span>
+            <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold text-xs select-none">
+              <th v-for="column in clientColumns" :key="column.label" scope="col"
+                class="px-4" :class="{ 'text-center': column.label === 'Aksi' }"
+                :aria-sort="column.key === sortCol ? (sortAsc ? 'ascending' : 'descending') : undefined">
+                <button v-if="column.key" type="button" class="ui-btn ui-btn-ghost ui-btn-sm whitespace-nowrap"
+                  @click="sortBy(column.key)">
+                  {{ column.label }}
+                  <component :is="column.key !== sortCol ? ArrowUpDown : sortAsc ? ArrowUp : ArrowDown"
+                    aria-hidden="true" class="h-3.5 w-3.5" />
+                </button>
+                <span v-else>{{ column.label }}</span>
               </th>
             </tr>
           </thead>
@@ -118,79 +92,63 @@
               :key="client.id"
               class="hover:bg-slate-50/70 transition-colors"
             >
-              <!-- ID -->
-              <td class="py-3.5 px-4 font-bold text-[#1e40af] font-mono whitespace-nowrap">
+              <td class="py-3.5 px-4 font-semibold text-alpharo-700 font-mono whitespace-nowrap">
                 {{ client.code }}
               </td>
-
-              <!-- Nama Customer -->
               <td class="py-3.5 px-4 text-slate-800 font-medium whitespace-nowrap">
                 {{ client.name }}
               </td>
-
-              <!-- Alamat -->
-              <td class="py-3.5 px-4 text-slate-600 max-w-md leading-relaxed text-[11px]">
+              <td class="py-3.5 px-4 text-slate-600 max-w-md leading-relaxed text-xs">
                 {{ client.address }}
               </td>
-
-              <!-- Kota -->
-              <td class="py-3.5 px-4 text-slate-700 font-medium uppercase whitespace-nowrap text-xs">
+              <td class="py-3.5 px-4 text-slate-700 font-medium whitespace-nowrap text-[13px]">
                 {{ client.city }}
               </td>
-
-              <!-- Contact Person -->
-              <td class="py-3.5 px-4 text-slate-700 whitespace-nowrap text-xs">
+              <td class="py-3.5 px-4 text-slate-700 whitespace-nowrap text-[13px]">
                 {{ client.contactPerson }}
               </td>
-
-              <!-- No HP -->
-              <td class="py-3.5 px-4 text-slate-700 font-mono whitespace-nowrap text-xs">
+              <td class="py-3.5 px-4 text-slate-700 font-mono whitespace-nowrap text-[13px]">
                 {{ client.phone }}
               </td>
-
-              <!-- Email -->
-              <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap text-xs">
+              <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap text-[13px]">
                 {{ client.email }}
               </td>
-
-              <!-- Aksi -->
               <td class="py-3.5 px-4 text-center whitespace-nowrap">
-                <div class="flex items-center justify-center gap-1.5">
-                  <!-- Yellow/Amber Edit Button -->
+                <div class="flex flex-wrap items-center justify-center gap-1.5">
                   <button
                     type="button"
-                    class="p-1.5 bg-[#eab308] hover:bg-[#ca8a04] text-white rounded shadow-2xs transition-colors"
+                    class="ui-icon-btn ui-btn-ghost"
                     title="Edit Customer"
+                    :aria-label="`Edit customer ${client.name}`"
                     @click="goToEdit(client)"
                   >
-                    <Edit3 class="w-3.5 h-3.5" />
+                    <Edit3 class="w-4 h-4" />
                   </button>
 
-                  <!-- Red Delete Button -->
                   <button
                     type="button"
-                    class="p-1.5 bg-[#ef4444] hover:bg-[#dc2626] text-white rounded shadow-2xs transition-colors"
+                    class="ui-icon-btn ui-btn-danger-ghost"
                     title="Hapus Customer"
+                    :aria-label="`Hapus customer ${client.name}`"
                     @click="confirmDelete(client)"
                   >
-                    <Trash2 class="w-3.5 h-3.5" />
+                    <Trash2 class="w-4 h-4" />
                   </button>
                 </div>
               </td>
             </tr>
 
             <tr v-if="filteredClients.length === 0">
-              <td colspan="8" class="py-12 text-center text-slate-400">
+              <td colspan="8" class="py-12 text-center text-slate-500"><div class="ui-empty-state">
                 Tidak ada data customer yang cocok dengan pencarian.
-              </td>
+              </div></td>
             </tr>
           </tbody>
         </table>
       </div>
 
-      <!-- PAGINATION FOOTER (MATCHING SCREENSHOT 3) -->
+      <!-- PAGINATION FOOTER -->
       <div class="p-4 bg-white border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
-        <!-- Left: Menampilkan 1 - 10 dari 16 data -->
         <div>
           <span>
             Menampilkan
@@ -203,34 +161,32 @@
           </span>
         </div>
 
-        <!-- Right: First | Prev | 1 | 2 | Next | Last | [10 data v] -->
         <div class="flex items-center gap-1.5 flex-wrap">
           <button
             type="button"
             :disabled="currentPage === 1"
-            class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium"
+            class="ui-btn ui-btn-secondary ui-btn-sm"
             @click="currentPage = 1"
           >
-            First
+            Pertama
           </button>
           <button
             type="button"
             :disabled="currentPage === 1"
-            class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium"
+            class="ui-btn ui-btn-secondary ui-btn-sm"
             @click="currentPage--"
           >
-            Prev
+            Sebelumnya
           </button>
 
           <button
-            v-for="page in totalPages"
+            v-for="page in displayedPages"
             :key="page"
             type="button"
+            :aria-current="page === currentPage ? 'page' : undefined"
             :class="[
-              'px-3 py-1 rounded font-semibold transition-colors',
-              page === currentPage
-                ? 'bg-[#1e40af] text-white'
-                : 'border border-slate-300 text-slate-700 hover:bg-slate-50',
+              'ui-btn ui-btn-sm',
+              page === currentPage ? 'ui-btn-primary' : 'ui-btn-secondary',
             ]"
             @click="currentPage = page"
           >
@@ -239,26 +195,27 @@
 
           <button
             type="button"
-            :disabled="currentPage === totalPages || totalPages === 0"
-            class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium"
+            :disabled="currentPage >= totalPages || totalPages === 0"
+            class="ui-btn ui-btn-secondary ui-btn-sm"
             @click="currentPage++"
           >
-            Next
-          </button>
-          <button
-            type="button"
-            :disabled="currentPage === totalPages || totalPages === 0"
-            class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium"
-            @click="currentPage = totalPages"
-          >
-            Last
+            Berikutnya
           </button>
 
-          <!-- Per Page Select Dropdown -->
-          <div class="ml-2">
+          <button
+            type="button"
+            :disabled="currentPage >= totalPages || totalPages === 0"
+            class="ui-btn ui-btn-secondary ui-btn-sm"
+            @click="currentPage = totalPages"
+          >
+            Akhir
+          </button>
+
+          <div class="ml-1">
             <select
               v-model="itemsPerPage"
-              class="px-2.5 py-1 text-xs rounded border border-slate-300 bg-white text-slate-700 font-medium focus:outline-hidden focus:ring-1 focus:ring-slate-400"
+              aria-label="Jumlah data per halaman"
+              class="px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white text-slate-700 font-medium focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20"
               @change="currentPage = 1"
             >
               <option :value="5">5 data</option>
@@ -279,27 +236,28 @@
       size="sm"
     >
       <div v-if="clientToDelete" class="space-y-4">
-        <p class="text-xs text-slate-600">
+        <p class="text-[13px] text-slate-600">
           Apakah Anda yakin ingin menghapus data customer
-          <strong class="font-bold text-slate-900">{{ clientToDelete.code }} - {{ clientToDelete.name }}</strong>?
+          <strong class="font-semibold text-slate-900">{{ clientToDelete.code }} - {{ clientToDelete.name }}</strong>?
         </p>
 
-        <div class="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 flex items-start gap-2">
-          <AlertCircle class="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
-          <span>Data yang dihapus tidak dapat dipulihkan kembali.</span>
-        </div>
+        <p class="text-xs text-rose-700 flex items-start gap-2">
+          <AlertCircle class="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <span>Customer yang masih dipakai pesanan tidak dapat dihapus.</span>
+        </p>
 
         <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
           <button
             type="button"
-            class="px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg"
+            class="ui-btn ui-btn-secondary"
             @click="deleteModalOpen = false"
           >
             Batal
           </button>
           <button
             type="button"
-            class="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-xs"
+            class="ui-btn ui-btn-danger"
+            :disabled="deleting"
             @click="executeDelete"
           >
             Ya, Hapus Customer
@@ -311,21 +269,36 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
-import { useRouter } from 'vue-router';
+import { ref, computed, onMounted, watch } from 'vue';
+import { useRouter } from '../../navigation';
 import AppLayout from '../../components/layout/AppLayout.vue';
 import Modal from '../../components/common/Modal.vue';
-import { store, storeActions } from '../../stores/mockData';
+import { store, storeActions, clientSync } from '../../stores/mockData';
 import { useToast } from '../../services/toast';
-import { Search, Plus, Edit3, Trash2, AlertCircle } from 'lucide-vue-next';
+import { orderError } from '../../services/orderWorkflow';
+import { Search, X, Plus, Edit3, Trash2, AlertCircle, ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-vue-next';
 
 const router = useRouter();
 const toast = useToast();
 
+onMounted(() => storeActions.loadClients());
 const searchQuery = ref('');
 const cityFilter = ref('');
+watch([searchQuery, cityFilter], () => {
+  currentPage.value = 1;
+});
 
 // Sorting
+const clientColumns = [
+  { key: 'code', label: 'ID' },
+  { key: 'name', label: 'Nama Customer' },
+  { label: 'Alamat' },
+  { key: 'city', label: 'Kota' },
+  { key: 'contactPerson', label: 'PIC / Kontak' },
+  { key: 'phone', label: 'No HP' },
+  { key: 'email', label: 'Email' },
+  { label: 'Aksi' },
+];
 const sortCol = ref('code');
 const sortAsc = ref(true);
 
@@ -398,8 +371,18 @@ const filteredClients = computed(() => {
 
 const totalItems = computed(() => filteredClients.value.length);
 const totalPages = computed(() => Math.ceil(totalItems.value / itemsPerPage.value) || 1);
+const displayedPages = computed(() => {
+  const total = totalPages.value;
+  const cur = currentPage.value;
+  let start = Math.max(1, cur - 2);
+  let end = Math.min(total, start + 4);
+  if (end - start < 4) start = Math.max(1, end - 4);
+  const pages = [];
+  for (let i = start; i <= end; i++) pages.push(i);
+  return pages;
+});
 
-const startItemIndex = computed(() => (currentPage.value - 1) * itemsPerPage.value + 1);
+const startItemIndex = computed(() => totalItems.value ? (currentPage.value - 1) * itemsPerPage.value + 1 : 0);
 const endItemIndex = computed(() => Math.min(currentPage.value * itemsPerPage.value, totalItems.value));
 
 const paginatedClients = computed(() => {
@@ -416,9 +399,13 @@ const confirmDelete = (client) => {
   deleteModalOpen.value = true;
 };
 
-const executeDelete = () => {
+const deleting = ref(false);
+const executeDelete = async () => {
+  if (deleting.value) return;
+  deleting.value = true;
+  try {
   if (clientToDelete.value) {
-    storeActions.deleteClient(clientToDelete.value.id);
+    await storeActions.deleteClient(clientToDelete.value.id);
     toast.success(`Customer ${clientToDelete.value.code} (${clientToDelete.value.name}) berhasil dihapus.`);
     deleteModalOpen.value = false;
     clientToDelete.value = null;
@@ -426,5 +413,6 @@ const executeDelete = () => {
       currentPage.value = totalPages.value;
     }
   }
+  } catch (error) { toast.error(orderError(error)); } finally { deleting.value = false; }
 };
 </script>

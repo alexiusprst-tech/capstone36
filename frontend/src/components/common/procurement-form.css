@@ -1,0 +1,254 @@
+.procurement-form {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--color-slate-200);
+  border-radius: 12px;
+  background: var(--color-white);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--color-slate-900) 4%, transparent);
+  color: var(--color-slate-800);
+}
+
+.procurement-form .procurement-section {
+  position: relative;
+  min-width: 0;
+  padding: 0;
+  margin-bottom: 20px;
+}
+
+.procurement-form .procurement-section + .procurement-section {
+  padding-top: 20px;
+  border-top: 1px solid var(--color-slate-200);
+}
+
+.procurement-form .procurement-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-slate-900);
+}
+
+.procurement-form .procurement-heading svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: var(--color-alpharo-600);
+}
+
+.procurement-form label,
+.procurement-form .procurement-label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-slate-700);
+}
+
+.procurement-form :is(input, select, textarea) {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  border: 1px solid var(--color-slate-300);
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: var(--color-white);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--color-slate-800);
+}
+
+.procurement-form :is(input, textarea)[readonly] {
+  background: var(--color-slate-50);
+  border-color: var(--color-slate-200);
+  color: var(--color-slate-700);
+}
+
+.procurement-form .procurement-control {
+  display: flex;
+  min-width: 0;
+  align-items: stretch;
+}
+
+.procurement-form .procurement-control :is(input, select) {
+  flex: 1;
+  width: 0;
+}
+
+.procurement-form .procurement-control :is(input, select):not(:last-child) {
+  border-radius: 8px 0 0 8px;
+}
+
+.procurement-form .procurement-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  min-height: 38px;
+  border: 1px solid var(--color-slate-300);
+  margin-left: -1px;
+  background: var(--color-white);
+  color: var(--color-alpharo-600);
+  transition: background-color 0.15s;
+}
+
+.procurement-form .procurement-icon-button:hover:not(:disabled) {
+  background: var(--color-alpharo-50);
+}
+
+.procurement-form .procurement-icon-button:last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.procurement-form .procurement-icon-button svg {
+  width: 15px;
+  height: 15px;
+}
+
+.procurement-form .procurement-icon-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.procurement-form .procurement-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+}
+
+.procurement-form .procurement-table th {
+  padding: 8px 10px;
+  background: var(--color-slate-50);
+  border-top: 1px solid var(--color-slate-200);
+  border-bottom: 1px solid var(--color-slate-200);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-slate-600);
+}
+
+.procurement-form .procurement-table td {
+  padding: 10px;
+  border-bottom: 1px solid var(--color-slate-100);
+  vertical-align: top;
+}
+
+.procurement-form .procurement-table input {
+  text-align: right;
+}
+
+.procurement-form .procurement-table input[readonly] {
+  text-align: left;
+}
+
+.procurement-form .procurement-table td[data-label='Jumlah'] input[readonly] {
+  text-align: right;
+}
+
+.procurement-form .procurement-summary {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--color-slate-50);
+  font-size: 13px;
+}
+
+.procurement-form .procurement-summary > div {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) minmax(150px, 1.5fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.procurement-form .procurement-summary dt {
+  color: var(--color-slate-600);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.procurement-form .procurement-summary dd {
+  min-width: 0;
+  margin: 0;
+  text-align: right;
+}
+
+.procurement-form .procurement-summary output {
+  display: block;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-slate-900);
+  overflow-wrap: anywhere;
+}
+
+.procurement-form .procurement-summary input {
+  text-align: right;
+}
+
+@media (max-width: 1023px) {
+  .procurement-form .procurement-table,
+  .procurement-form .procurement-table tbody {
+    display: block;
+    min-width: 0;
+  }
+
+  .procurement-form .procurement-table colgroup,
+  .procurement-form .procurement-table thead {
+    display: none;
+  }
+
+  .procurement-form .procurement-table tbody tr {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--color-slate-200);
+  }
+
+  .procurement-form .procurement-table td {
+    display: block;
+    min-width: 0;
+    padding: 2px 0;
+    border: 0;
+  }
+
+  .procurement-form .procurement-table td[data-wide] {
+    grid-column: 1 / -1;
+  }
+
+  .procurement-form .procurement-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-slate-600);
+  }
+}
+
+@media (max-width: 639px) {
+  .procurement-form {
+    padding: 14px;
+  }
+
+  .procurement-form :is(input, select, textarea) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .procurement-form .procurement-icon-button {
+    width: 44px;
+    min-height: 44px;
+  }
+
+  .procurement-form .procurement-summary > div {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  }
+}

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\DocumentTemplate;
 use App\Models\OrderDocument;
+use App\Models\SalesOrder;
 use App\Services\DocxTemplateService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -54,7 +55,7 @@ class OrderDocumentController extends Controller
         $request->validate([
             'template_id' => ['required_without:template_code', 'nullable', 'exists:document_templates,id'],
             'template_code' => ['required_without:template_id', 'nullable', 'exists:document_templates,code'],
-            'order_number' => ['required', 'string', 'max:100'],
+            'order_number' => ['required', 'string', 'max:80', 'regex:/^[A-Za-z0-9-]+$/'],
             'doc_number' => ['nullable', 'string', 'max:100'],
             'variables' => ['required', 'array'],
         ]);
@@ -63,7 +64,14 @@ class OrderDocumentController extends Controller
             ? DocumentTemplate::findOrFail($request->input('template_id'))
             : DocumentTemplate::where('code', $request->input('template_code'))->firstOrFail();
 
+        abort_unless((bool) $template->is_active, 422, 'Template dokumen sedang dinonaktifkan dan tidak dapat digunakan.');
+
         $userId = $request->user()?->id;
+        $order = SalesOrder::where('order_number', $request->input('order_number'))->first();
+        abort_if($order && $order->status === 'Ditolak', 409, 'Dokumen tidak dapat dibuat untuk pesanan yang telah ditolak.');
+        if (in_array(strtoupper($template->category), ['FAKTUR', 'INVOICE'], true)) {
+            abort_unless($order?->isApprovedForInvoice(), 409, 'Pesanan belum mendapat persetujuan valid untuk invoice.');
+        }
 
         $doc = $this->templateService->generate(
             template: $template,
@@ -107,25 +115,30 @@ class OrderDocumentController extends Controller
     public function uploadScan(Request $request): JsonResponse
     {
         $request->validate([
-            'order_number' => ['required', 'string'],
-            'doc_type' => ['required', 'string'],
-            'title' => ['required', 'string'],
+            'order_number' => ['required', 'string', 'max:80', 'exists:sales_orders,order_number'],
+            'doc_type' => ['required', 'string', 'max:100'],
+            'title' => ['required', 'string', 'max:255'],
             'file' => ['required', 'file', 'mimes:pdf,docx,jpg,jpeg,png', 'max:20480'], // Max 20MB
-            'doc_number' => ['nullable', 'string'],
-            'notes' => ['nullable', 'string'],
+            'doc_number' => ['nullable', 'string', 'max:100'],
+            'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
         $orderNumber = $request->input('order_number');
+        $order = SalesOrder::where('order_number', $orderNumber)->firstOrFail();
+        abort_if($order->status === 'Ditolak', 409, 'Scan dokumen tidak dapat diunggah pada pesanan yang telah ditolak.');
         $file = $request->file('file');
-        $relativeDir = 'generated_docs/orders/'.Str::slug($orderNumber);
+        $slugOrder = Str::slug($orderNumber);
+        $relativeDir = 'generated_docs/orders/'.$slugOrder;
         $absoluteDir = storage_path('app/'.$relativeDir);
 
         if (! File::exists($absoluteDir)) {
             File::makeDirectory($absoluteDir, 0755, true);
         }
 
-        $extension = $file->getClientOriginalExtension();
-        $safeName = Str::slug($request->input('doc_type'))."_{$orderNumber}_".time().".{$extension}";
+        $extension = strtolower((string) ($file->guessExtension() ?: $file->extension() ?: 'bin'));
+        $fileSize = (int) ($file->getSize() ?: 0);
+        $mimeType = $file->getMimeType() ?: 'application/octet-stream';
+        $safeName = Str::slug($request->input('doc_type'))."_{$slugOrder}_".Str::uuid().".{$extension}";
         $file->move($absoluteDir, $safeName);
 
         $doc = OrderDocument::create([
@@ -135,8 +148,8 @@ class OrderDocumentController extends Controller
             'title' => $request->input('title'),
             'file_path' => "{$relativeDir}/{$safeName}",
             'file_name' => $safeName,
-            'file_size' => $file->getSize(),
-            'mime_type' => $file->getClientMimeType() ?: 'application/octet-stream',
+            'file_size' => $fileSize,
+            'mime_type' => $mimeType,
             'status' => 'SIGNED',
             'generated_by' => $request->user()?->id,
             'notes' => $request->input('notes', 'Arsip scan basah diunggah manual.'),
@@ -152,8 +165,9 @@ class OrderDocumentController extends Controller
     /**
      * Hapus berkas arsip dokumen.
      */
-    public function destroy(int $id): JsonResponse
+    public function destroy(Request $request, int $id): JsonResponse
     {
+        abort_unless(strtoupper((string) $request->user()?->role) === 'ADMINISTRASI', 403, 'Hanya Administrasi yang dapat menghapus arsip dokumen.');
         $doc = OrderDocument::findOrFail($id);
 
         if (file_exists($doc->full_path)) {

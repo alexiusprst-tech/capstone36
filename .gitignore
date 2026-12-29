@@ -7,6 +7,7 @@
 *.env
 *.env.*
 !*.env.example
+!*.production.example
 
 # Dependencies
 node_modules/
@@ -47,18 +48,86 @@ backend/database/*.sqlite*
 .phpunit.cache/
 coverage/
 
-# IDE & OS files
+# IDE, AI Agent Skills & OS files
 .DS_Store
 Thumbs.db
 .idea/
 .vscode/
 .agents/
 **/.agents/
+.adal/
+.aider-desk/
+.augment/
+.autohand/
+.bob/
+.claude/
+.codeartsdoer/
+.codebuddy/
+.codemaker/
+.codestudio/
+.commandcode/
+.continue/
+.cortex/
+.crush/
+.devin/
+.forge/
+.github/skills/
+.goose/
+.grok/
+.hermes/
+.iflow/
+.inferencesh/
+.jazz/
+.junie/
+.kimchi/
+.kiro/
+.kode/
+.lingma/
+.mcpjam/
+.minimax/
+.moxby/
+.mux/
+.neovate/
+.ona/
+.openhands/
+.pochi/
+.posit/
+.qoder/
+.qwen/
+.reasonix/
+.roo/
+.rovodev/
+.tabnine/
+.terramind/
+.tinycloud/
+.trae/
+.vibe/
+.windsurf/
+.zcode/
+.zencoder/
+data/skills/
+skills/
+skills-lock.json
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
 
-# Temporary exports/dumps
+# Temporary exports/dumps & runtime artifacts
+__pycache__/
+*.pyc
 data_barang_*.xlsx
+storage/backups/
+backend/storage/app/backups/
+backend/storage/app/temp/
+scratch/
+frontend/.ui-review/
+docs/testing/playwright-results.json
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/

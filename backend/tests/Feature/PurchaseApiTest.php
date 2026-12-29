@@ -3,16 +3,21 @@
 namespace Tests\Feature;
 
 use App\Models\Product;
-use App\Models\WarehouseRequest;
+use App\Models\PurchaseTransaction;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
+use Tests\Support\ProcurementFixture;
 use Tests\TestCase;
 
 class PurchaseApiTest extends TestCase
 {
+    use ProcurementFixture;
     use RefreshDatabase;
 
     public function test_can_list_and_create_suppliers(): void
     {
+        Sanctum::actingAs(User::factory()->create(['role' => 'FINANCE']));
         $response = $this->postJson('/api/suppliers', [
             'name' => 'PT Mitra Komputer Jaya',
             'phone' => '021-1234567',
@@ -31,7 +36,12 @@ class PurchaseApiTest extends TestCase
 
     public function test_can_create_and_list_warehouse_request(): void
     {
+        Sanctum::actingAs(User::factory()->create(['role' => 'WAREHOUSE']));
+        $fixture = $this->linkedRequest([['sku' => 'A00001770', 'name' => 'Barang uji', 'qty' => 100, 'unit' => 'UNIT']]);
+        $orderId = $fixture->sales_order_id;
+        $fixture->delete();
         $response = $this->postJson('/api/warehouse/requests', [
+            'sales_order_id' => $orderId,
             'project_id' => 'PR00001',
             'project_name' => 'pengadaan komputer sekolah (SMA NEGRI 2 BOGOR)',
             'purpose' => 'Kebutuhan pengadaan 100 komputer lab sekolah',
@@ -57,8 +67,9 @@ class PurchaseApiTest extends TestCase
             ->assertJsonPath('success', true);
     }
 
-    public function test_can_create_purchase_transaction_and_update_request_and_stock(): void
+    public function test_purchase_receipt_updates_request_and_stock_exactly_once(): void
     {
+        Sanctum::actingAs(User::factory()->create(['role' => 'FINANCE']));
         $prod = Product::create([
             'sku' => 'A00001770',
             'name' => 'Pemeliharaan Komputer Note Book/ Laptop',
@@ -71,26 +82,7 @@ class PurchaseApiTest extends TestCase
             'status' => 'Habis',
         ]);
 
-        $req = WarehouseRequest::create([
-            'request_code' => 'REQ-2026-001',
-            'request_date' => '2026-10-14',
-            'project_id' => 'PR00001',
-            'project_name' => 'pengadaan komputer sekolah (SMA NEGRI 2 BOGOR)',
-            'purpose' => 'Kebutuhan 100 komputer',
-            'requested_by' => 'Agus Santoso',
-            'status' => 'MENUNGGU_FINANCE',
-            'total_est_cost' => 10000000,
-            'items' => [
-                [
-                    'sku' => 'A00001770',
-                    'name' => 'Pemeliharaan Komputer Note Book/ Laptop',
-                    'qty' => 100,
-                    'unit' => 'UNIT',
-                    'est_price' => 100000,
-                    'subtotal' => 10000000,
-                ],
-            ],
-        ]);
+        $req = $this->linkedRequest([['sku' => 'A00001770', 'name' => $prod->name, 'qty' => 100, 'unit' => 'UNIT', 'est_price' => 100000]], 'PT Synnex Metrodata Indonesia');
 
         $purchaseData = [
             'purchase_code' => 'PB20261014114148',
@@ -124,14 +116,51 @@ class PurchaseApiTest extends TestCase
 
         $response->assertStatus(201)
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.purchase_code', 'PB20261014114148');
+            ->assertJsonPath('data.purchase_code', 'PB20261014114148')
+            ->assertJsonPath('data.payment_method', 'Transfer');
 
-        // Check request status updated
+        $purchaseId = $response->json('data.id');
+
+        // Creating a PO starts procurement but does not increase physical stock.
         $this->assertEquals('DIPROSES_PEMBELIAN', $req->fresh()->status);
+        $this->assertEquals('PB20261014114148', $req->fresh()->purchase_code);
+        $this->assertEquals(0, $prod->fresh()->stock);
 
-        // Check product stock increased and last buy price updated
-        $prodFresh = $prod->fresh();
-        $this->assertEquals(100, $prodFresh->stock);
-        $this->assertEquals(100000, (float) $prodFresh->last_buy_price);
+        $this->assertEquals(100000, (float) $prod->fresh()->last_buy_price);
+        $this->assertEquals(100000, (float) $prod->fresh()->hpp);
+
+        $poModel = PurchaseTransaction::findOrFail($purchaseId);
+        $poModel->update([
+            'supplier_progress' => [
+                'supplier_status' => 'Dikirim ke Gudang CV',
+                'delivery_info' => ['shipping_status' => 'Menuju Alamat Gudang CV Alpharo (Out for Delivery)'],
+            ],
+        ]);
+
+        Sanctum::actingAs(User::factory()->create(['role' => 'WAREHOUSE']));
+        $receiptPayload = ['version' => 1, 'idempotency_key' => 'ae4b75aa-1145-4e1e-9ea6-21c7d3d61da6', 'items' => [['line_index' => 0, 'accepted_qty' => 100, 'rejected_qty' => 0]], 'notes' => 'Barang diterima dan diperiksa oleh Warehouse.'];
+        $receipt = $this->postJson("/api/purchases/{$purchaseId}/receive", $receiptPayload);
+
+        $receipt->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.purchase.status', 'DITERIMA_GUDANG')
+            ->assertJsonPath('data.items_received.0.sku', 'A00001770')
+            ->assertJsonPath('data.items_received.0.qty_received', 100)
+            ->assertJsonPath('data.items_received.0.current_stock', 100);
+
+        $this->assertEquals('SELESAI', $req->fresh()->status);
+        $this->assertEquals(100, $prod->fresh()->stock);
+        $this->assertEquals('Tersedia', $prod->fresh()->status);
+
+        $inventory = $this->getJson('/api/products?search=A00001770');
+        $inventory->assertOk()
+            ->assertJsonPath('data.0.stock', 100);
+
+        // Replaying the receipt must not add the same shipment to stock twice.
+        $this->postJson("/api/purchases/{$purchaseId}/receive", $receiptPayload)
+            ->assertOk()
+            ->assertJsonPath('data.purchase.status', 'DITERIMA_GUDANG');
+
+        $this->assertEquals(100, $prod->fresh()->stock);
     }
 }

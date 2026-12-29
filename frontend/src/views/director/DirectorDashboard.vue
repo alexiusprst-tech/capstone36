@@ -3,409 +3,443 @@
     <template #header>
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Executive Dashboard Direktur</h1>
+          <h1 class="text-2xl font-semibold text-slate-900 tracking-tight">Dashboard Eksekutif Direktur</h1>
           <p class="text-sm text-slate-500 mt-1">
-            Pusat verifikasi, approval wewenang eksekutif, dan monitoring lintas divisi perusahaan.
+            Ringkasan performa kontrak proyek, otorisasi persetujuan pesanan, realisasi kas, dan ikhtisar operasional 4 divisi.
           </p>
         </div>
-        <div class="flex items-center gap-3">
-          <router-link
-            to="/director/verification"
-            class="inline-flex items-center gap-2 px-4 py-2 bg-[#F5A623] hover:bg-amber-600 text-slate-900 font-bold rounded-lg text-sm shadow-xs transition-colors"
+        <div class="flex flex-wrap items-center gap-2.5">
+          <Link
+            href="/director/accounts"
+            class="ui-btn ui-btn-secondary"
           >
-            <FileCheck2 class="w-4 h-4 text-slate-900" />
-            <span>Pusat Verifikasi ({{ waitingOrders.length }})</span>
-          </router-link>
+            <Users class="w-4 h-4" />
+            <span>Pengelola Akun</span>
+          </Link>
+          <Link
+            href="/director/verification"
+            class="ui-btn ui-btn-primary"
+          >
+            <ShieldCheck class="w-4 h-4" />
+            <span>Approval Pesanan</span>
+            <span class="ui-count">
+              {{ waitingOrders.length }}
+            </span>
+          </Link>
         </div>
       </div>
     </template>
 
-    <!-- EXECUTIVE KPIS (11 KPIS SPECIFIED IN REQUIREMENTS) -->
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3 mb-6">
+    <!-- 4 NON-OVERLAPPING EXECUTIVE KPIS -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
       <KpiCard
-        title="Total Client"
-        :value="totalClients"
-        :icon-component="Users"
-        icon-variant="blue"
-      />
-      <KpiCard
-        title="Total Order"
-        :value="totalOrders"
-        :icon-component="ShoppingCart"
-        icon-variant="slate"
-      />
-      <KpiCard
-        title="Menunggu Verifikasi"
+        title="Menunggu Approval Direktur"
         :value="waitingOrders.length"
+        unit="Order"
         :icon-component="Clock"
         icon-variant="amber"
+        :subtitle="waitingOrders.length > 0 ? 'Memerlukan telaah margin & stok Direktur' : 'Seluruh pengajuan pesanan tuntas'"
+        :trend="waitingOrders.length > 0 ? 'Perlu Keputusan' : 'Tuntas'"
+        :trend-positive="waitingOrders.length === 0"
       />
+
       <KpiCard
-        title="Disetujui"
-        :value="approvedCount"
-        :icon-component="CheckCircle2"
-        icon-variant="emerald"
-      />
-      <KpiCard
-        title="Ditolak"
-        :value="rejectedCount"
-        :icon-component="AlertCircle"
-        icon-variant="rose"
-      />
-      <KpiCard
-        title="Diproses"
-        :value="inProcessCount"
-        :icon-component="Package"
-        icon-variant="blue"
-      />
-      <KpiCard
-        title="Selesai"
-        :value="completedCount"
-        :icon-component="CheckCircle2"
-        icon-variant="emerald"
-      />
-      <KpiCard
-        title="Total Nilai Order"
+        title="Nilai Kontrak Aktif (Omzet)"
         :value="totalOrderValue"
         :is-currency="true"
         :icon-component="DollarSign"
         icon-variant="blue"
+        :subtitle="`Akumulasi dari ${activeOrdersCount} pesanan proyek`"
       />
+
       <KpiCard
-        title="Invoice Belum Bayar"
-        :value="unpaidInvoicesCount"
-        :icon-component="Receipt"
-        icon-variant="amber"
-      />
-      <KpiCard
-        title="Total Pembayaran"
+        title="Realisasi Kas Masuk"
         :value="totalPaidValue"
         :is-currency="true"
         :icon-component="Wallet"
-        icon-variant="emerald"
+        icon-variant="green"
+        :subtitle="`${paidPercentage}% tertagih dari total invoice resmi`"
+        :trend="`${paidPercentage}% Lunas`"
+        :trend-positive="true"
       />
+
       <KpiCard
-        title="Total Piutang"
+        title="Piutang Pelanggan Berjalan"
         :value="totalReceivableValue"
         :is-currency="true"
         :icon-component="CreditCard"
         icon-variant="rose"
+        :subtitle="`${unpaidInvoicesCount} invoice aktif (${overdueInvoicesCount} jatuh tempo)`"
+        :trend="overdueInvoicesCount > 0 ? `${overdueInvoicesCount} Jatuh Tempo` : 'Terkendali'"
+        :trend-positive="overdueInvoicesCount === 0"
       />
     </div>
 
-    <!-- MAIN TWO-COLUMN MANAGEMENT SECTIONS -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <!-- LEFT 2 COLS: SECTION A (WAITING APPROVAL), SECTION B (ORDER STATUS), C/D/E MONITORING -->
-      <div class="lg:col-span-2 space-y-6">
-        <!-- SECTION A: ORDER WAITING APPROVAL -->
-        <div class="bg-white rounded-xl border border-slate-200/90 p-5 shadow-xs">
-          <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+    <!-- MAIN WORKSPACE (4 FLAT PANELS — ZERO NESTED BOXES) -->
+    <div class="dashboard-workspace min-w-0 flex flex-col gap-5">
+      <!-- PANEL 1: EXECUTIVE AUTHORIZATION QUEUE -->
+      <section aria-label="Antrean Otorisasi Eksekutif" class="ui-panel min-w-0 bg-white rounded-xl border border-slate-200 p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 mb-4 border-b border-slate-100">
+          <div>
             <div class="flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
-              <h3 class="font-bold text-slate-900 text-base">Antrean Order Menunggu Verifikasi & Approval</h3>
+              <span
+                class="w-2 h-2 rounded-full shrink-0"
+                :class="waitingOrders.length > 0 ? 'bg-amber-500' : 'bg-green-600'"
+              ></span>
+              <h2 class="font-semibold text-slate-900 text-base">Antrean Approval Pesanan</h2>
             </div>
-            <router-link
-              to="/director/verification"
-              class="text-xs font-bold text-alpharo-500 hover:underline flex items-center gap-1"
-            >
-              Lihat Detail Telaah <ChevronRight class="w-3.5 h-3.5" />
-            </router-link>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Seluruh pesanan dengan stok gudang teralokasi penuh yang menunggu persetujuan atau instruksi revisi Direktur sebelum masuk ke Finance.
+            </p>
           </div>
+          <Link
+            href="/director/verification"
+            class="text-xs font-semibold text-alpharo-600 hover:underline inline-flex items-center gap-1 shrink-0"
+          >
+            <span>Buka Approval Pesanan</span>
+            <ChevronRight class="w-3.5 h-3.5" />
+          </Link>
+        </div>
 
-          <div v-if="waitingOrders.length > 0" class="overflow-x-auto">
-            <table class="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[11px]">
-                  <th class="py-2.5 px-3">No. Order</th>
-                  <th class="py-2.5 px-3">Client</th>
-                  <th class="py-2.5 px-3">Diajukan Oleh</th>
-                  <th class="py-2.5 px-3 text-right">Nilai Transaksi</th>
-                  <th class="py-2.5 px-3 text-center">Aksi Cepat</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100">
-                <tr v-for="order in waitingOrders" :key="order.id" class="hover:bg-amber-50/30 transition-colors">
-                  <td class="py-3 px-3 font-mono font-bold text-slate-900">{{ order.orderNumber }}</td>
-                  <td class="py-3 px-3">
-                    <div class="font-bold text-slate-900">{{ order.clientName }}</div>
-                    <div class="text-[11px] text-slate-400">{{ order.projectName }}</div>
-                  </td>
-                  <td class="py-3 px-3 text-slate-600">{{ order.submittedBy }}</td>
-                  <td class="py-3 px-3 text-right font-mono font-bold text-slate-900">
-                    Rp {{ order.grandTotal.toLocaleString('id-ID') }}
-                  </td>
-                  <td class="py-3 px-3 text-center whitespace-nowrap">
-                    <div class="flex items-center justify-center gap-1.5">
-                      <button
-                        type="button"
-                        class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold text-[11px]"
-                        @click="handleQuickApprove(order)"
-                      >
-                        Approve
-                      </button>
-                      <button
-                        type="button"
-                        class="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded font-bold text-[11px]"
-                        @click="openRejectModal(order)"
-                      >
-                        Reject
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+        <div v-if="waitingOrders.length > 0" class="overflow-x-auto xl:max-h-[22rem] xl:overflow-y-auto overscroll-auto">
+          <table class="ui-table-wide ui-table w-full text-left text-[13px] border-collapse">
+            <thead>
+              <tr class="bg-slate-50/70 border-b border-slate-200 text-slate-600 font-semibold uppercase text-xs tracking-wider">
+                <th class="py-2.5 px-4 whitespace-nowrap">No. Order</th>
+                <th class="py-2.5 px-4">Instansi &amp; Proyek</th>
+                <th class="py-2.5 px-4 text-center whitespace-nowrap">Estimasi Margin</th>
+                <th class="py-2.5 px-4 text-right whitespace-nowrap">Nilai Kontrak</th>
+                <th class="py-2.5 px-4 text-center whitespace-nowrap">Kesiapan Stok</th>
+                <th class="py-2.5 px-4 text-right whitespace-nowrap">Aksi</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <tr
+                v-for="order in waitingOrders"
+                :key="order.id"
+                class="hover:bg-slate-50/60 transition-colors"
+              >
+                <td class="py-3 px-4 font-mono font-semibold text-slate-900 whitespace-nowrap">
+                  {{ order.orderNumber }}
+                </td>
+                <td class="py-3 px-4 min-w-[200px]">
+                  <span class="font-semibold text-slate-900 block">{{ order.clientName }}</span>
+                  <span class="text-xs text-slate-500 block truncate max-w-xs">{{ order.projectName || 'Pengadaan Barang & Jasa' }}</span>
+                </td>
+                <td class="py-3 px-4 text-center whitespace-nowrap text-xs font-semibold" :class="marginTextClass(order)">
+                  {{ marginSummaryLabel(order) }}
+                </td>
+                <td class="py-3 px-4 text-right font-mono tabular-nums font-semibold text-slate-900 whitespace-nowrap">
+                  Rp {{ Number(order.grandTotal || 0).toLocaleString('id-ID') }}
+                </td>
+                <td class="py-3 px-4 text-center whitespace-nowrap">
+                  <StatusBadge plain status="Tersedia" >Teralokasi Penuh</StatusBadge>
+                </td>
+                <td class="py-3 px-4 text-right whitespace-nowrap">
+                  <Link
+                    :href="`/director/verification?order=${encodeURIComponent(order.orderNumber)}`"
+                    class="text-xs font-semibold text-alpharo-600 hover:underline inline-flex items-center gap-1"
+                  >
+                    <span>Telaah &amp; Putuskan</span>
+                    <ChevronRight class="w-3.5 h-3.5" />
+                  </Link>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div v-else class="py-5 flex flex-col sm:flex-row items-center justify-center gap-2.5 text-slate-600">
+          <CheckCircle2 class="w-5 h-5 text-green-600 shrink-0" />
+          <div class="text-center sm:text-left">
+            <p class="text-[13px] font-semibold text-slate-800">Seluruh Pengajuan Pesanan Telah Ditelaah</p>
+            <p class="text-xs text-slate-500">Tidak ada pesanan yang tertunda pada antrean approval Direktur.</p>
           </div>
+        </div>
+      </section>
 
-          <div v-else class="p-8 text-center text-xs text-slate-400">
-            ✓ Semua pengajuan order telah diverifikasi. Tidak ada antrean yang tertunda.
+      <!-- PANEL 2: LIVE 4-DIVISION OPERATIONAL HEALTH MATRIX -->
+      <section aria-label="Pengawasan 4 Divisi Operasional" class="ui-panel min-w-0 bg-white rounded-xl border border-slate-200 p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 mb-4 border-b border-slate-100">
+          <div>
+            <h2 class="font-semibold text-slate-900 text-base">Ikhtisar 4 Divisi Operasional</h2>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Ringkasan langsung lintas divisi pada alur Pemasaran, Keuangan, Administrasi 15 Dokumen SPJ, serta Gudang &amp; Armada.
+            </p>
           </div>
         </div>
 
-        <!-- SECTIONS C, D, E: MINI MONITORING OVERVIEW (WAREHOUSE, DOCUMENT, FINANCE) -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <!-- C. WAREHOUSE MONITORING -->
-          <div class="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs">
-            <div class="flex items-center justify-between pb-2 mb-3 border-b border-slate-100">
-              <h4 class="font-bold text-xs uppercase text-slate-800 tracking-wider">Warehouse</h4>
-              <router-link to="/director/warehouse" class="text-[11px] text-alpharo-500 font-bold hover:underline">
-                Buka →
-              </router-link>
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+          <!-- DIVISI 1: MARKETING -->
+          <div class="py-3 sm:py-0 sm:px-4 first:pt-0 sm:first:pl-0 last:pb-0 sm:last:pr-0">
+            <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-100">
+              <h3 class="font-semibold text-[13px] text-slate-800 flex items-center gap-1.5">
+                <ShoppingCart class="w-4 h-4 text-alpharo-600" />
+                <span>Marketing</span>
+              </h3>
             </div>
-            <div class="space-y-2 text-xs">
-              <div class="flex justify-between">
-                <span class="text-slate-500">Stok Menipis / Habis:</span>
-                <span class="font-bold text-rose-600">{{ lowStockCount }} Item</span>
+            <dl class="space-y-2 text-[13px]">
+              <div class="flex justify-between gap-2">
+                <dt class="text-slate-500">Draft / Penyiapan:</dt>
+                <dd class="font-mono font-semibold text-slate-800">{{ draftOrdersCount }} Order</dd>
               </div>
-              <div class="flex justify-between">
-                <span class="text-slate-500">Antrean Pemenuhan:</span>
-                <span class="font-bold text-slate-800">{{ store.warehouseFulfillments.length }} Order</span>
+              <div class="flex justify-between gap-2">
+                <dt class="text-slate-500">Siap / Menunggu Bayar:</dt>
+                <dd class="font-mono font-semibold text-alpharo-700">{{ billingStageOrdersCount }} Order</dd>
               </div>
-              <div class="flex justify-between">
-                <span class="text-slate-500">Armada Pengiriman:</span>
-                <span class="font-bold text-blue-600">{{ activeShipmentsCount }} OTW</span>
+              <div class="flex justify-between gap-2">
+                <dt class="text-slate-500">Lunas / Tuntas:</dt>
+                <dd class="font-mono font-semibold text-green-700">{{ settledOrdersCount }} Order</dd>
               </div>
-            </div>
+            </dl>
           </div>
 
-          <!-- D. DOCUMENT MONITORING -->
-          <div class="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs">
-            <div class="flex items-center justify-between pb-2 mb-3 border-b border-slate-100">
-              <h4 class="font-bold text-xs uppercase text-slate-800 tracking-wider">Administrasi</h4>
-              <router-link to="/director/administration" class="text-[11px] text-alpharo-500 font-bold hover:underline">
-                Buka →
-              </router-link>
+          <!-- DIVISI 2: FINANCE -->
+          <div class="py-3 sm:py-0 sm:px-4 first:pt-0 sm:first:pl-0 last:pb-0 sm:last:pr-0">
+            <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-100">
+              <h3 class="font-semibold text-[13px] text-slate-800 flex items-center gap-1.5">
+                <CreditCard class="w-4 h-4 text-alpharo-600" />
+                <span>Finance</span>
+              </h3>
             </div>
-            <div class="space-y-2 text-xs">
-              <div class="flex justify-between">
-                <span class="text-slate-500">Dokumen Lengkap:</span>
-                <span class="font-bold text-emerald-600">{{ completeDocsOrders }} Order</span>
+            <dl class="space-y-2 text-[13px]">
+              <div class="flex justify-between gap-2">
+                <dt class="text-slate-500">Invoice Lunas:</dt>
+                <dd class="font-mono font-semibold text-green-700">{{ paidInvoicesCount }} Berkas</dd>
               </div>
-              <div class="flex justify-between">
-                <span class="text-slate-500">Belum Lengkap:</span>
-                <span class="font-bold text-amber-600">{{ incompleteDocsOrders }} Order</span>
+              <div class="flex justify-between gap-2">
+                <dt class="text-slate-500">Belum Lunas / Tempo:</dt>
+                <dd :class="overdueInvoicesCount > 0 ? 'font-mono font-semibold text-rose-700' : 'font-mono font-semibold text-amber-700'">
+                  {{ unpaidInvoicesCount }} Berkas
+                </dd>
               </div>
-              <div class="flex justify-between">
-                <span class="text-slate-500">PO Diterbitkan:</span>
-                <span class="font-bold text-slate-800">{{ poCount }} Berkas</span>
+              <div class="flex justify-between gap-2">
+                <dt class="text-slate-500">PO Belanja Supplier:</dt>
+                <dd class="font-mono font-semibold text-slate-800">{{ activePurchasesCount }} PO</dd>
               </div>
-            </div>
+            </dl>
           </div>
 
-          <!-- E. FINANCE MONITORING -->
-          <div class="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs">
-            <div class="flex items-center justify-between pb-2 mb-3 border-b border-slate-100">
-              <h4 class="font-bold text-xs uppercase text-slate-800 tracking-wider">Finance</h4>
-              <router-link to="/director/finance" class="text-[11px] text-alpharo-500 font-bold hover:underline">
-                Buka →
-              </router-link>
+          <!-- DIVISI 3: ADMINISTRASI SPJ -->
+          <div class="py-3 sm:py-0 sm:px-4 xl:pt-0 sm:pt-3 first:pt-0 sm:first:pl-0 last:pb-0 sm:last:pr-0">
+            <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-100">
+              <h3 class="font-semibold text-[13px] text-slate-800 flex items-center gap-1.5">
+                <FileCheck2 class="w-4 h-4 text-alpharo-600" />
+                <span>Administrasi SPJ</span>
+              </h3>
             </div>
-            <div class="space-y-2 text-xs">
-              <div class="flex justify-between">
-                <span class="text-slate-500">Invoice Jatuh Tempo:</span>
-                <span class="font-bold text-rose-600">{{ overdueInvoicesCount }} Berkas</span>
+            <dl class="space-y-2 text-[13px]">
+              <div class="flex justify-between gap-2">
+                <dt class="text-slate-500">SPJ Lengkap (15/15):</dt>
+                <dd class="font-mono font-semibold text-green-700">{{ spjCompleteCount }} Proyek</dd>
               </div>
-              <div class="flex justify-between">
-                <span class="text-slate-500">Pembayaran Termin:</span>
-                <span class="font-bold text-amber-600">{{ partialInvoicesCount }} Berjalan</span>
+              <div class="flex justify-between gap-2">
+                <dt class="text-slate-500">Surat Jalan Final:</dt>
+                <dd class="font-mono font-semibold text-alpharo-700">{{ spjSuratJalanReadyCount }} Proyek</dd>
               </div>
-              <div class="flex justify-between">
-                <span class="text-slate-500">Invoice Lunas:</span>
-                <span class="font-bold text-emerald-600">{{ paidInvoicesCount }} Berkas</span>
+              <div class="flex justify-between gap-2">
+                <dt class="text-slate-500">Dalam Penyusunan:</dt>
+                <dd class="font-mono font-semibold text-amber-700">{{ spjInProgressCount }} Proyek</dd>
               </div>
+            </dl>
+          </div>
+
+          <!-- DIVISI 4: WAREHOUSE & ARMADA -->
+          <div class="py-3 sm:py-0 sm:px-4 xl:pt-0 sm:pt-3 first:pt-0 sm:first:pl-0 last:pb-0 sm:last:pr-0">
+            <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-100">
+              <h3 class="font-semibold text-[13px] text-slate-800 flex items-center gap-1.5">
+                <Truck class="w-4 h-4 text-alpharo-600" />
+                <span>Gudang &amp; Armada</span>
+              </h3>
+            </div>
+            <dl class="space-y-2 text-[13px]">
+              <div class="flex justify-between gap-2">
+                <dt class="text-slate-500">Siap / Sedang Kirim:</dt>
+                <dd class="font-mono font-semibold text-amber-700">{{ readyOrActiveShipmentsCount }} Armada</dd>
+              </div>
+              <div class="flex justify-between gap-2">
+                <dt class="text-slate-500">Tiba di Lokasi:</dt>
+                <dd class="font-mono font-semibold text-green-700">{{ arrivedShipmentsCount }} Pesanan</dd>
+              </div>
+              <div class="flex justify-between gap-2">
+                <dt class="text-slate-500">Stok Kritis / Habis:</dt>
+                <dd :class="lowStockCount > 0 ? 'font-mono font-semibold text-rose-700' : 'font-mono font-medium text-slate-600'">
+                  {{ lowStockCount }} SKU
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL 3: RECENT EXECUTIVE DECISIONS -->
+      <section aria-label="Riwayat Keputusan Eksekutif Terbaru" class="ui-panel min-w-0 bg-white rounded-xl border border-slate-200 p-5">
+        <div class="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100">
+          <div>
+            <h2 class="font-semibold text-slate-900 text-base">Keputusan Otorisasi Direktur Terbaru</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Rekam jejak persetujuan maupun pengembalian revisi pesanan kepada tim Marketing.</p>
+          </div>
+          <Link
+            href="/director/verification?tab=history"
+            class="text-xs font-semibold text-alpharo-600 hover:underline inline-flex items-center gap-1 shrink-0"
+          >
+            <span>Lihat Semua</span>
+            <ChevronRight class="w-3.5 h-3.5" />
+          </Link>
+        </div>
+
+        <div v-if="recentDecisions.length > 0" class="divide-y divide-slate-100">
+          <div
+            v-for="item in recentDecisions"
+            :key="item.key"
+            class="py-3 first:pt-0 last:pb-0 text-[13px] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+          >
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-mono font-semibold text-slate-900">{{ item.orderNumber }}</span>
+                <StatusBadge plain :status="item.decisionLabel" />
+                <span class="text-xs text-slate-500">· {{ item.displayDate }}</span>
+              </div>
+              <p class="font-medium text-slate-800 mt-0.5 truncate">{{ item.clientName }} — {{ item.projectName }}</p>
+              <p class="text-xs text-slate-600 italic mt-0.5 line-clamp-1">"{{ item.notes }}"</p>
+            </div>
+            <div class="sm:text-right shrink-0 font-mono tabular-nums font-semibold text-slate-900">
+              Rp {{ item.grandTotal.toLocaleString('id-ID') }}
             </div>
           </div>
         </div>
-      </div>
 
-      <!-- RIGHT 1 COL: F. RECENT ACTIVITIES & G. APPROVAL HISTORY -->
-      <div class="space-y-6">
-        <!-- G. APPROVAL HISTORY -->
-        <div class="bg-white rounded-xl border border-slate-200/90 p-5 shadow-xs">
-          <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
-            <h3 class="font-bold text-slate-900 text-sm">Riwayat Keputusan Approval</h3>
-            <span class="text-[10px] text-slate-400 font-mono">Log Direktur</span>
-          </div>
-          <div class="space-y-3">
-            <div
-              v-for="app in approvedOrRejectedOrders.slice(0, 4)"
-              :key="app.id"
-              class="p-2.5 rounded-lg border border-slate-100 bg-slate-50 text-xs"
-            >
-              <div class="flex items-center justify-between">
-                <span class="font-mono font-bold text-slate-900">{{ app.orderNumber }}</span>
-                <StatusBadge :status="app.status" />
-              </div>
-              <p class="font-medium text-slate-800 mt-1 line-clamp-1">{{ app.clientName }}</p>
-              <p class="text-[11px] text-slate-500 mt-0.5 line-clamp-2 italic">"{{ app.approvalNotes }}"</p>
-              <span class="text-[10px] text-slate-400 block mt-1">{{ app.approvalDate }}</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- F. RECENT ACTIVITIES -->
-        <div class="bg-white rounded-xl border border-slate-200/90 p-5 shadow-xs">
-          <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
-            <h3 class="font-bold text-slate-900 text-sm">Audit Aktivitas Sistem</h3>
-            <router-link to="/director/activities" class="text-xs text-alpharo-500 font-bold hover:underline">
-              Selengkapnya →
-            </router-link>
-          </div>
-          <div class="space-y-3">
-            <div
-              v-for="act in store.activityLogs.slice(0, 4)"
-              :key="act.id"
-              class="text-xs flex items-start gap-2"
-            >
-              <span class="w-1.5 h-1.5 rounded-full bg-alpharo-500 mt-1.5 shrink-0"></span>
-              <div class="min-w-0">
-                <p class="font-semibold text-slate-800 truncate">{{ act.action }}</p>
-                <p class="text-[11px] text-slate-500 truncate">{{ act.details }}</p>
-                <span class="text-[10px] text-slate-400">{{ act.timestamp }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- REJECT MODAL WITH MANDATORY REASON NOTES -->
-    <Modal
-      v-model="rejectModalOpen"
-      title="Tolak Pengajuan Order"
-      :subtitle="`Order: ${orderToReject?.orderNumber} (${orderToReject?.clientName})`"
-      size="md"
-    >
-      <div class="space-y-3">
-        <p class="text-xs text-slate-600">
-          Sesuai SOP Direksi, penolakan order <strong>wajib mencantumkan alasan tertulis</strong> (misal: kendala limit kredit, stok habis, atau spesifikasi tidak sesuai).
+        <p v-else class="py-4 text-center text-xs text-slate-500">
+          Belum ada riwayat keputusan otorisasi Direktur yang tercatat.
         </p>
-        <div>
-          <label class="block text-xs font-bold text-slate-700 uppercase mb-1">
-            Alasan Penolakan (Wajib Diisi) *
-          </label>
-          <textarea
-            v-model="rejectReason"
-            rows="3"
-            required
-            placeholder="Contoh: Stok material tidak mencukupi dan termin pembayaran melanggar batas kredit limit..."
-            class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-rose-500"
-          ></textarea>
-        </div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button
-            type="button"
-            class="px-3.5 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg"
-            @click="rejectModalOpen = false"
-          >
-            Batal
-          </button>
-          <button
-            type="button"
-            :disabled="!rejectReason.trim()"
-            class="px-4 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg disabled:opacity-50"
-            @click="executeReject"
-          >
-            Konfirmasi Tolak Order
-          </button>
-        </div>
-      </div>
-    </Modal>
+      </section>
+
+      <!-- PANEL 4: UNIFIED ACTIVITY LOG -->
+      <ActivityLogCard class="dashboard-activity" />
+    </div>
   </AppLayout>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { computed } from 'vue';
 import AppLayout from '../../components/layout/AppLayout.vue';
 import KpiCard from '../../components/common/KpiCard.vue';
+import ActivityLogCard from '../../components/common/ActivityLogCard.vue';
 import StatusBadge from '../../components/common/StatusBadge.vue';
-import Modal from '../../components/common/Modal.vue';
-import { store, storeActions } from '../../stores/mockData';
-import { useToast } from '../../services/toast';
+import { store } from '../../stores/mockData';
+import { warehouseShipmentState } from '../../services/warehouseShipmentService';
+import { useLiveRefresh } from '../../composables/useLiveRefresh';
+import {
+  directorExecutiveState,
+  refreshDirectorExecutiveData,
+  getAuthoritativeOrders,
+  computeOrderFinancials,
+  extractDirectorDecisions,
+  extractExecutiveInvoices,
+  summarizeSpjProject,
+} from '../../services/directorExecutiveService';
 
 import {
-  Users,
-  ShoppingCart,
   Clock,
   CheckCircle2,
-  AlertCircle,
-  Package,
   DollarSign,
-  Receipt,
   Wallet,
   CreditCard,
   ChevronRight,
   FileCheck2,
+  ShieldCheck,
+  Users,
+  ShoppingCart,
+  Truck,
 } from 'lucide-vue-next';
 
-const toast = useToast();
+useLiveRefresh(() => refreshDirectorExecutiveData({ silent: true }), { intervalMs: 15000 });
 
-const rejectModalOpen = ref(false);
-const orderToReject = ref(null);
-const rejectReason = ref('');
+const orders = computed(() => getAuthoritativeOrders());
+const activeOrders = computed(() => orders.value.filter(o => !['Ditolak', 'Dibatalkan'].includes(o.status)));
+const activeOrdersCount = computed(() => activeOrders.value.length);
 
-const totalClients = computed(() => store.clients.length);
-const totalOrders = computed(() => store.orders.length);
-const waitingOrders = computed(() => store.orders.filter((o) => o.status === 'Menunggu Verifikasi'));
-const approvedCount = computed(() => store.orders.filter((o) => o.status === 'Disetujui').length);
-const rejectedCount = computed(() => store.orders.filter((o) => o.status === 'Ditolak').length);
-const inProcessCount = computed(() => store.orders.filter((o) => o.status === 'Diproses').length);
-const completedCount = computed(() => store.orders.filter((o) => o.status === 'Selesai').length);
+const waitingOrders = computed(() =>
+  (store.orders || []).filter(o => o.serverManaged && o.status === 'Menunggu Verifikasi'),
+);
 
-const totalOrderValue = computed(() => store.orders.reduce((sum, o) => sum + o.grandTotal, 0));
-const unpaidInvoicesCount = computed(() => store.invoices.filter((i) => i.status !== 'Lunas').length);
-const totalPaidValue = computed(() => store.invoices.reduce((sum, i) => sum + i.paidAmount, 0));
-const totalReceivableValue = computed(() => store.invoices.reduce((sum, i) => sum + i.remainingAmount, 0));
+const totalOrderValue = computed(() =>
+  activeOrders.value.reduce((sum, o) => sum + Number(o.grandTotal || 0), 0),
+);
 
-const lowStockCount = computed(() => store.products.filter((p) => p.stock <= p.minStock).length);
-const activeShipmentsCount = computed(() => store.shipments.filter((s) => s.status === 'Sedang Dikirim').length);
+const invoices = computed(() =>
+  extractExecutiveInvoices(orders.value, directorExecutiveState.payments),
+);
 
-const completeDocsOrders = computed(() => store.orders.filter((o) => o.documents && Object.values(o.documents).every((d) => d.status === 'Lengkap')).length);
-const incompleteDocsOrders = computed(() => store.orders.length - completeDocsOrders.value);
-const poCount = computed(() => store.orders.filter((o) => o.documents?.po?.exists).length);
+const totalInvoiceValue = computed(() =>
+  invoices.value.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0),
+);
+const totalPaidValue = computed(() =>
+  invoices.value.reduce((sum, i) => sum + Number(i.paidAmount || 0), 0),
+);
+const totalReceivableValue = computed(() =>
+  invoices.value.reduce((sum, i) => sum + Number(i.remainingAmount || 0), 0),
+);
 
-const overdueInvoicesCount = computed(() => store.invoices.filter((i) => i.status === 'Jatuh Tempo').length);
-const partialInvoicesCount = computed(() => store.invoices.filter((i) => i.status === 'Sebagian / Termin').length);
-const paidInvoicesCount = computed(() => store.invoices.filter((i) => i.status === 'Lunas').length);
+const paidPercentage = computed(() => {
+  const denom = totalInvoiceValue.value || totalOrderValue.value || 0;
+  if (!denom) return 0;
+  return Math.min(100, Math.round((totalPaidValue.value / denom) * 100));
+});
 
-const approvedOrRejectedOrders = computed(() => store.orders.filter((o) => o.approvalDate));
+const paidInvoicesCount = computed(() => invoices.value.filter(i => i.status === 'Lunas').length);
+const unpaidInvoicesCount = computed(() => invoices.value.filter(i => i.status !== 'Lunas').length);
+const overdueInvoicesCount = computed(() => invoices.value.filter(i => i.isOverdue).length);
 
-const handleQuickApprove = (order) => {
-  storeActions.approveOrder(order.id, 'Disetujui langsung oleh Direktur via Executive Dashboard.');
-  toast.success(`Order ${order.orderNumber} berhasil disetujui.`);
-};
+const draftOrdersCount = computed(() =>
+  orders.value.filter(o => ['Draft', 'Diajukan Client'].includes(o.status)).length,
+);
+const billingStageOrdersCount = computed(() =>
+  orders.value.filter(o => ['Siap Invoice', 'Menunggu Pembayaran'].includes(o.status)).length,
+);
+const settledOrdersCount = computed(() =>
+  orders.value.filter(o => ['Lunas', 'Diproses', 'Dikirim', 'Selesai'].includes(o.status)).length,
+);
 
-const openRejectModal = (order) => {
-  orderToReject.value = order;
-  rejectReason.value = '';
-  rejectModalOpen.value = true;
-};
+const activePurchasesCount = computed(() =>
+  (directorExecutiveState.purchases || []).filter(p => p.status !== 'DIBATALKAN').length,
+);
 
-const executeReject = () => {
-  if (orderToReject.value && rejectReason.value.trim()) {
-    storeActions.rejectOrder(orderToReject.value.id, rejectReason.value.trim());
-    toast.error(`Order ${orderToReject.value.orderNumber} telah ditolak.`);
-    rejectModalOpen.value = false;
-  }
-};
+const spjSummaries = computed(() =>
+  (directorExecutiveState.spjProjects || []).map(summarizeSpjProject),
+);
+const spjCompleteCount = computed(() => spjSummaries.value.filter(p => p.isComplete).length);
+const spjSuratJalanReadyCount = computed(() => spjSummaries.value.filter(p => p.suratJalanFinal).length);
+const spjInProgressCount = computed(() => spjSummaries.value.filter(p => !p.isComplete).length);
+
+const readyOrActiveShipmentsCount = computed(() =>
+  Number(warehouseShipmentState.counts?.ready_to_ship || 0) + Number(warehouseShipmentState.counts?.shipped || 0),
+);
+const arrivedShipmentsCount = computed(() =>
+  Number(warehouseShipmentState.counts?.delivered || 0),
+);
+
+const catalogSource = computed(() =>
+  directorExecutiveState.products.length ? directorExecutiveState.products : (store.products || []),
+);
+const lowStockCount = computed(() =>
+  catalogSource.value.filter(p => Number(p.stock ?? 0) <= Number(p.min_stock ?? p.minStock ?? 0)).length,
+);
+
+const recentDecisions = computed(() =>
+  extractDirectorDecisions(orders.value).slice(0, 4),
+);
+
+function marginSummaryLabel(order) {
+  const fin = computeOrderFinancials(order, catalogSource.value);
+  return fin.grossMarginPct === null ? 'HPP Belum Diisi' : `${fin.grossMarginPct}%`;
+}
+
+function marginTextClass(order) {
+  const tone = computeOrderFinancials(order, catalogSource.value).marginTone;
+  if (tone === 'green') return 'text-green-700';
+  if (tone === 'amber') return 'text-amber-700';
+  if (tone === 'rose') return 'text-rose-700';
+  return 'text-slate-500';
+}
 </script>
