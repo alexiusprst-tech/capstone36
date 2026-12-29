@@ -83,71 +83,101 @@
       </div>
     </div>
 
-    <!-- COMPACT UNIFIED TOOLBAR (DIRECTION + GATEWAY SUMMARY + STATUS TABS + SEARCH) -->
-    <div class="ui-panel bg-white p-4 rounded-xl border border-slate-200 mb-5 space-y-3">
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-        <div role="group" aria-label="Arah pembayaran" class="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            :aria-pressed="paymentDirection === 'customer'"
-            :class="['ui-tab', paymentDirection === 'customer' ? 'ui-tab-active' : '']"
-            @click="switchDirection('customer')"
-          >
-            Tagihan Customer (Masuk)
-          </button>
-          <button
-            type="button"
-            :aria-pressed="paymentDirection === 'supplier'"
-            :class="['ui-tab', paymentDirection === 'supplier' ? 'ui-tab-active' : '']"
-            @click="switchDirection('supplier')"
-          >
-            Pembayaran PO Supplier (Keluar)
-          </button>
-        </div>
-
-        <div v-if="meta" class="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-          <span v-if="manualDemoEnabled">Mode simulasi bukti pembayaran ·</span>
-          <span v-else-if="meta.midtransConfigured">
-            Midtrans <strong class="text-slate-800">{{ meta.midtransEnvironment === 'production' ? 'Production' : 'Sandbox' }}</strong> (VA &amp; QRIS) ·
-          </span>
-          <span class="tabular-nums font-semibold text-slate-900">
-            Total lunas: Rp {{ Number(meta.totalPaidAmount || 0).toLocaleString('id-ID') }}
-          </span>
-        </div>
+    <!-- DIRECTION SWITCHER & GATEWAY SUMMARY (FLAT, ANTI BOX-IN-BOX) -->
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-3">
+      <div role="group" aria-label="Arah pembayaran" class="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200/90 self-start">
+        <button
+          type="button"
+          :aria-pressed="paymentDirection === 'customer'"
+          :class="[
+            'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer',
+            paymentDirection === 'customer'
+              ? 'bg-white text-slate-900 font-semibold shadow-2xs'
+              : 'text-slate-600 font-medium hover:text-slate-900',
+          ]"
+          @click="switchDirection('customer')"
+        >
+          <span>Tagihan Customer (Masuk)</span>
+          <span class="ui-count">{{ directionCounts.customer }}</span>
+        </button>
+        <button
+          type="button"
+          :aria-pressed="paymentDirection === 'supplier'"
+          :class="[
+            'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer',
+            paymentDirection === 'supplier'
+              ? 'bg-white text-slate-900 font-semibold shadow-2xs'
+              : 'text-slate-600 font-medium hover:text-slate-900',
+          ]"
+          @click="switchDirection('supplier')"
+        >
+          <span>Pembayaran PO Supplier (Keluar)</span>
+          <span class="ui-count">{{ directionCounts.supplier }}</span>
+        </button>
       </div>
 
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div role="group" aria-label="Status pembayaran" class="flex flex-wrap items-center gap-1.5">
+      <div v-if="meta" class="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+        <span v-if="manualDemoEnabled">Mode simulasi bukti pembayaran ·</span>
+        <span v-else-if="meta.midtransConfigured">
+          Midtrans <strong class="text-slate-800">{{ meta.midtransEnvironment === 'production' ? 'Production' : 'Sandbox' }}</strong> (VA &amp; QRIS) ·
+        </span>
+        <span class="tabular-nums font-semibold text-slate-900">
+          Total lunas: Rp {{ Number(meta.totalPaidAmount || 0).toLocaleString('id-ID') }}
+        </span>
+      </div>
+    </div>
+
+    <!-- STATUS TABS (MARKETING TAB STANDARD: FULL-WIDTH WRAP, NO OUTER CARD) -->
+    <div role="group" aria-label="Status pembayaran" class="flex flex-wrap items-center gap-x-2 gap-y-2.5 mb-4">
+      <button
+        v-for="tab in statusTabs"
+        :key="tab.value"
+        type="button"
+        :aria-pressed="activeStatus === tab.value"
+        :class="['ui-tab', activeStatus === tab.value ? 'ui-tab-active' : '']"
+        @click="setStatusFilter(tab.value)"
+      >
+        <span>{{ tab.label }}</span>
+        <span class="ui-count">{{ tab.count }}</span>
+      </button>
+    </div>
+
+    <!-- PAYMENTS TABLE -->
+    <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
+      <div class="px-4 py-3 bg-slate-50/70 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="font-semibold text-slate-900 text-sm">Riwayat Transaksi &amp; Instruksi Pembayaran</h2>
+          <span class="ui-count">{{ payments.length }}</span>
           <button
-            v-for="tab in statusTabs"
-            :key="tab.value"
+            v-if="activeStatus || searchQuery.trim()"
             type="button"
-            :aria-pressed="activeStatus === tab.value"
-            :class="['ui-tab', activeStatus === tab.value ? 'ui-tab-active' : '']"
-            @click="setStatusFilter(tab.value)"
+            class="ml-1 text-xs font-medium text-alpharo-600 hover:text-alpharo-700 hover:underline cursor-pointer"
+            @click="activeStatus = ''; searchQuery = ''; loadPayments()"
           >
-            {{ tab.label }} ({{ tab.count }})
+            Reset filter
           </button>
         </div>
-        <div class="relative w-full sm:w-64 shrink-0">
-          <Search class="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
+
+        <div class="relative w-full sm:w-72 lg:w-80 shrink-0">
+          <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             v-model="searchQuery"
             type="text"
             aria-label="Cari nomor invoice, order, atau nomor Virtual Account"
             placeholder="Cari invoice, order, VA..."
-            class="w-full pl-9 pr-3 py-2 text-[13px] rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
+            class="w-full pl-9 pr-8 py-1.5 min-h-[36px] text-[13px] rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
             @input="debouncedLoad"
           />
+          <button
+            v-if="searchQuery"
+            type="button"
+            aria-label="Hapus pencarian pembayaran"
+            class="ui-icon-btn ui-btn-ghost absolute right-0.5 top-1/2 -translate-y-1/2"
+            @click="searchQuery = ''; loadPayments()"
+          >
+            <X class="w-3.5 h-3.5" />
+          </button>
         </div>
-      </div>
-    </div>
-
-    <!-- PAYMENTS TABLE -->
-    <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
-      <div class="px-5 py-3.5 bg-slate-50/70 border-b border-slate-200 flex items-center justify-between text-xs">
-        <h2 class="font-semibold text-slate-900 text-sm">Riwayat Transaksi &amp; Instruksi Pembayaran</h2>
-        <span class="text-slate-500">{{ payments.length }} Percobaan / Transaksi</span>
       </div>
 
       <div class="overflow-x-auto">
@@ -419,7 +449,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import AppLayout from '../../components/layout/AppLayout.vue';
 import StatusBadge from '../../components/common/StatusBadge.vue';
 import Modal from '../../components/common/Modal.vue';
@@ -430,7 +460,7 @@ import { paymentWorkflow } from '../../services/paymentWorkflow';
 import { purchaseWorkflow } from '../../services/purchaseWorkflow';
 import { orderError } from '../../services/orderWorkflow';
 import { useToast } from '../../services/toast';
-import { Plus, RefreshCw, Search } from 'lucide-vue-next';
+import { Plus, RefreshCw, Search, X } from 'lucide-vue-next';
 import { computeNetCashflow } from '../../utils/financeSummary';
 
 const toast = useToast();
@@ -443,6 +473,7 @@ const payments = ref([]);
 const meta = ref(null);
 const cashInTotal = ref(0);
 const cashOutTotal = ref(0);
+const directionCounts = ref({ customer: 0, supplier: 0 });
 const cashflowSummary = computed(() => computeNetCashflow(cashInTotal.value, cashOutTotal.value));
 const paymentDirection = ref('customer');
 const manualDemoEnabled = computed(() => meta.value?.manualDemoEnabled === true);
@@ -506,8 +537,10 @@ async function loadPayments() {
     meta.value = res.meta || null;
     if (paymentDirection.value === 'supplier') {
       cashOutTotal.value = Number(res.meta?.totalPaidAmount || 0);
+      if (res.meta?.counts?.all !== undefined) directionCounts.value.supplier = Number(res.meta.counts.all);
     } else {
       cashInTotal.value = Number(res.meta?.totalPaidAmount || 0);
+      if (res.meta?.counts?.all !== undefined) directionCounts.value.customer = Number(res.meta.counts.all);
     }
   } catch (error) {
     if (request === listRequest) toast.error('Gagal memuat daftar pembayaran: ' + orderError(error));
@@ -534,8 +567,10 @@ async function loadCounterpartSummary() {
       : await purchaseWorkflow.listPayments({});
     if (paymentDirection.value === 'supplier') {
       cashInTotal.value = Number(other?.meta?.totalPaidAmount || 0);
+      if (other?.meta?.counts?.all !== undefined) directionCounts.value.customer = Number(other.meta.counts.all);
     } else {
       cashOutTotal.value = Number(other?.meta?.totalPaidAmount || 0);
+      if (other?.meta?.counts?.all !== undefined) directionCounts.value.supplier = Number(other.meta.counts.all);
     }
   } catch { /* Keep last known counterpart total. */ }
 }
@@ -669,5 +704,10 @@ onMounted(() => {
     searchQuery.value = initialSearch;
   }
   loadAll();
+});
+
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer);
+  listRequest++;
 });
 </script>

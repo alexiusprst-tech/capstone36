@@ -16,7 +16,7 @@ const emit = defineEmits(['submit', 'cancel', 'clear-error']);
 
 const purpose = ref(''), notes = ref(''), lines = ref([]), supplierId = ref('');
 const date = ref(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }));
-const payment = 'VA / QRIS';
+const payment = 'Transfer';
 const pickerOpen = ref(false), pickerSearch = ref(''), replaceSku = ref('');
 const localError = ref('');
 
@@ -166,7 +166,7 @@ function submit() {
 
     <div
       v-if="isOrderPrefilled"
-      class="mb-3 rounded-lg border border-alpharo-200 bg-alpharo-50/70 p-3 text-xs text-alpharo-900"
+      class="mb-4 rounded-lg border-l-4 border-alpharo-600 bg-alpharo-50/70 px-3.5 py-2.5 text-xs text-alpharo-900"
     >
       <p class="font-semibold">
         Pengadaan Otomatis untuk Pesanan {{ prefillOrder.order_number }}
@@ -179,7 +179,7 @@ function submit() {
 
     <section aria-labelledby="mr-header-title" class="procurement-section">
       <h3 id="mr-header-title" class="procurement-heading"><ClipboardList aria-hidden="true" />Header Pembelian</h3>
-      <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.6fr]">
+      <div class="grid min-w-0 gap-3.5 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.6fr]">
         <div class="min-w-0">
           <label for="mr-purchase-code">Kode Pembelian</label>
           <input id="mr-purchase-code" readonly placeholder="Otomatis setelah disimpan" title="Kode rencana pembelian dibuat server saat pengajuan disimpan. PO diterbitkan oleh Finance." />
@@ -203,30 +203,40 @@ function submit() {
 
     <section aria-labelledby="mr-items-title" class="procurement-section">
       <div class="procurement-heading justify-between">
-        <h3 id="mr-items-title" class="flex items-center gap-1"><List aria-hidden="true" />Detail Pembelian</h3>
+        <h3 id="mr-items-title" class="flex items-center gap-1.5"><List aria-hidden="true" />Detail Pembelian</h3>
         <button v-if="!isOrderPrefilled" type="button" :disabled="busy || !canAddMoreItems" class="ui-btn ui-btn-tonal ui-btn-sm disabled:opacity-40" @click="openItems()">
           <Plus class="h-3.5 w-3.5" />Tambah Barang
         </button>
       </div>
       <table class="procurement-table">
         <caption class="sr-only">Detail barang pengajuan kebutuhan</caption>
-        <colgroup><col class="w-[34%]" /><col class="w-[20%]" /><col class="w-[11%]" /><col class="w-[15%]" /><col class="w-[15%]" /><col class="w-[5%]" /></colgroup>
+        <colgroup>
+          <col :class="isOrderPrefilled ? 'w-[46%]' : 'w-[42%]'" />
+          <col class="w-[14%]" />
+          <col class="w-[20%]" />
+          <col class="w-[20%]" />
+          <col v-if="!isOrderPrefilled" class="w-[4%]" />
+        </colgroup>
         <thead>
           <tr>
             <th>Barang</th>
-            <th>Supplier</th>
-            <th>Jumlah</th>
-            <th>Estimasi Harga</th>
+            <th class="text-right">Jumlah</th>
+            <th class="text-right">Estimasi Harga</th>
             <th class="text-right">Subtotal</th>
-            <th><span class="sr-only">Hapus</span></th>
+            <th v-if="!isOrderPrefilled"><span class="sr-only">Hapus</span></th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="line in lines" :key="line.sku">
             <td data-label="Barang" data-wide>
-              <div class="procurement-control">
+              <div v-if="isOrderPrefilled" class="min-w-0">
+                <p class="font-medium text-slate-900 break-words" :title="`${line.sku} — ${line.name}`">
+                  {{ currentCatalogItem(line)?.name || line.name }}
+                </p>
+              </div>
+              <div v-else class="procurement-control">
                 <input :value="currentCatalogItem(line)?.name || line.name" :aria-label="`Barang ${line.sku}`" readonly :title="`${line.sku} — ${line.name}`" />
-                <button v-if="!isOrderPrefilled" type="button" :aria-label="`Pilih Barang ${line.sku}`" class="procurement-icon-button" :disabled="busy" @click="openItems(line.sku)">
+                <button type="button" :aria-label="`Pilih Barang ${line.sku}`" class="procurement-icon-button" :disabled="busy" @click="openItems(line.sku)">
                   <Search />
                 </button>
               </div>
@@ -235,9 +245,6 @@ function submit() {
                 <template v-if="line.max_shortage"> · <strong class="text-amber-800">Kurang: {{ line.max_shortage }}</strong></template>
               </p>
               <p v-if="lineIssue(line)" class="mt-1 text-xs text-amber-800">{{ lineIssue(line) }}</p>
-            </td>
-            <td data-label="Supplier" data-wide>
-              <input :value="selectedSupplier?.name || ''" :aria-label="`Supplier ${line.sku}`" readonly placeholder="Ikuti dropdown Supplier" />
             </td>
             <td data-label="Jumlah">
               <input
@@ -255,17 +262,17 @@ function submit() {
             <td data-label="Estimasi Harga">
               <input v-model.number="line.est_price" :aria-label="`Estimasi Harga ${line.sku}`" type="number" min="0" max="1000000000" step="0.01" required :disabled="busy" />
             </td>
-            <td data-label="Subtotal">
-              <output class="block min-h-[36px] break-words rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-right">{{ validLine(line) ? money(lineCents(line)) : 'Periksa nilai' }}</output>
+            <td data-label="Subtotal" class="text-right">
+              <output class="inline-block pt-2 font-medium tabular-nums text-slate-900">{{ validLine(line) ? money(lineCents(line)) : 'Periksa nilai' }}</output>
             </td>
-            <td class="!px-1 text-center">
-              <button v-if="!isOrderPrefilled" type="button" :aria-label="`Hapus Barang ${line.sku}`" :disabled="busy" class="ui-icon-btn ui-btn-danger-ghost disabled:opacity-40" @click="removeItem(line.sku)">
+            <td v-if="!isOrderPrefilled" class="!px-1 text-center">
+              <button type="button" :aria-label="`Hapus Barang ${line.sku}`" :disabled="busy" class="ui-icon-btn ui-btn-danger-ghost disabled:opacity-40" @click="removeItem(line.sku)">
                 <Trash2 class="h-4 w-4" />
               </button>
             </td>
           </tr>
           <tr v-if="!lines.length">
-            <td colspan="6" data-wide class="!py-5 text-center text-slate-500">
+            <td :colspan="isOrderPrefilled ? 4 : 5" data-wide class="!py-5 text-center text-slate-500">
               {{ activeProducts.length ? 'Klik Tambah Barang untuk memilih barang dari katalog gudang yang ingin diajukan.' : 'Belum ada barang terdaftar di katalog gudang. Tambahkan master barang terlebih dahulu.' }}
             </td>
           </tr>
@@ -275,8 +282,8 @@ function submit() {
 
     <section aria-labelledby="mr-summary-title" class="procurement-section">
       <h3 id="mr-summary-title" class="procurement-heading"><Calculator aria-hidden="true" />Total dan Pembayaran</h3>
-      <div class="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)]">
-        <div class="min-w-0 space-y-2">
+      <div class="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,360px)]">
+        <div class="min-w-0 space-y-3">
           <div>
             <label for="mr-purpose">Keperluan Pengadaan <span class="text-rose-500">*</span></label>
             <input id="mr-purpose" v-model="purpose" required maxlength="500" :disabled="busy" placeholder="Contoh: Pengisian stok gudang & pemenuhan kebutuhan barang" />
@@ -288,13 +295,22 @@ function submit() {
           <p class="text-xs text-slate-500">Nilai pengajuan menjadi acuan Finance saat menerbitkan PO (diskon pembelian ditetapkan oleh Finance). Stok fisik bertambah setelah barang diterima dan diperiksa oleh Gudang.</p>
         </div>
         <dl class="procurement-summary">
-          <div class="font-bold">
-            <dt class="!text-slate-800">Total Estimasi Pengadaan</dt>
-            <dd><output data-testid="mr-total-estimate" class="font-bold">{{ estimateReady ? money(subtotalCents) : 'Periksa isian barang' }}</output></dd>
+          <div class="border-b border-slate-200 pb-2.5">
+            <dt class="!font-semibold !text-slate-800">Total Estimasi Pengadaan</dt>
+            <dd><output data-testid="mr-total-estimate" class="font-bold text-alpharo-700">{{ estimateReady ? money(subtotalCents) : 'Periksa isian barang' }}</output></dd>
           </div>
           <div>
             <dt><label for="mr-payment" class="!mb-0">Metode Pembayaran</label></dt>
-            <dd><input id="mr-payment" :value="payment" readonly /></dd>
+            <dd>
+              <input
+                id="mr-payment"
+                :value="payment"
+                readonly
+                disabled
+                tabindex="-1"
+                class="!min-h-0 !border-0 !bg-transparent !p-0 !font-semibold !text-slate-900 !opacity-100 !cursor-default pointer-events-none select-none"
+              />
+            </dd>
           </div>
         </dl>
       </div>

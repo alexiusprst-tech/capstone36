@@ -26,7 +26,7 @@
           <label for="spj-suratpesananform-doc-date" class="mb-1 block font-medium text-slate-600">Tanggal</label>
           <input id="spj-suratpesananform-doc-date" type="text" v-model="suratPesananForm.doc_date" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-900" />
         </div>
-        <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-600">
+        <div class="rounded-lg bg-slate-50 px-3 py-2 text-slate-600">
           Kepada: <strong class="text-slate-900">{{ context.companyName }}</strong> (Cibubur, Jakarta Timur)
         </div>
       </div>
@@ -58,7 +58,7 @@
         <Printer class="h-4 w-4" /><span>Cetak Pesanan PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
-      <button type="button" class="ui-btn ui-btn-primary" @click="$emit('save', 'permintaan_penawaran')">Simpan</button>
+      <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'permintaan_penawaran')">Simpan</button>
     </div>
   </div>
 
@@ -95,7 +95,7 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3.5 sm:grid-cols-2">
+      <div class="grid grid-cols-1 gap-3 rounded-lg bg-slate-50/70 p-3.5 sm:grid-cols-2">
         <div>
           <span class="text-slate-500">Tanggal Negosiasi Rujukan:</span>
           <p class="font-semibold text-slate-800">{{ context.refs.negoDateLong }}</p>
@@ -135,7 +135,7 @@
           </table>
         </div>
 
-        <div role="region" aria-label="Ringkasan nilai dokumen" class="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 text-xs">
+        <div role="region" aria-label="Ringkasan nilai dokumen" class="rounded-lg bg-slate-50/70 p-3.5 text-xs">
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <span class="font-medium text-slate-500">Terbilang: </span>
@@ -181,7 +181,7 @@
         <Printer class="h-4 w-4" /><span>Cetak SPK PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
-      <button type="button" class="ui-btn ui-btn-primary" @click="$emit('save', 'spk')">Simpan</button>
+      <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'spk')">Simpan</button>
     </div>
   </div>
 
@@ -218,7 +218,7 @@
         </div>
       </div>
 
-      <div class="rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-2">
+      <div class="rounded-lg bg-slate-50/70 p-3.5 space-y-2">
         <p class="italic text-slate-700">{{ legalDate(hasilPemeriksaanForm.doc_date) }}, sesuai dengan:</p>
         <div class="grid gap-2 sm:grid-cols-2">
           <div>
@@ -282,7 +282,7 @@
         <Printer class="h-4 w-4" /><span>Cetak HP PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
-      <button type="button" class="ui-btn ui-btn-primary" @click="$emit('save', 'hasil_pemeriksaan')">Simpan</button>
+      <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'hasil_pemeriksaan')">Simpan</button>
     </div>
   </div>
 
@@ -320,13 +320,13 @@
       </p>
 
       <div class="grid gap-3 md:grid-cols-2">
-        <div class="rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-1">
+        <div class="rounded-lg bg-slate-50/70 p-3.5 space-y-1">
           <p class="text-xs font-bold uppercase tracking-wide text-alpharo-700">1. PIHAK PERTAMA (Yang Menyerahkan)</p>
           <p class="font-semibold text-slate-900">{{ context.signers.directorName }} — {{ context.signers.directorTitle }}</p>
           <p class="text-slate-700">{{ context.companyName }}</p>
-          <p class="text-slate-500">Ruko Cibubur Indah, Jl. Lapangan Tembak Blok No. 6, Jakarta Timur</p>
+          <p class="text-slate-500">Ruko Cibubur Indah Blok B No. 6, Jl. Lapangan Tembak, Jakarta Timur</p>
         </div>
-        <div class="rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-1">
+        <div class="rounded-lg bg-slate-50/70 p-3.5 space-y-1">
           <p class="text-xs font-bold uppercase tracking-wide text-green-700">2. PIHAK KEDUA (Yang Menerima)</p>
           <p class="font-semibold text-slate-900">{{ context.signers.picName }} — {{ context.signers.picTitle }}</p>
           <p class="text-slate-700">{{ context.school.displayName }}</p>
@@ -380,7 +380,7 @@
         <Printer class="h-4 w-4" /><span>Cetak BAST PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
-      <button type="button" class="ui-btn ui-btn-primary" @click="$emit('save', 'bast_sekolah')">Simpan</button>
+      <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'bast_sekolah')">Simpan</button>
     </div>
   </div>
 
@@ -416,13 +416,13 @@
       <p class="italic text-slate-700">{{ legalDate(bastCompanyForm.doc_date) }}, bertempat di <strong>{{ context.school.displayName }}</strong>:</p>
 
       <div class="grid gap-3 md:grid-cols-2">
-        <div class="rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-1">
+        <div class="rounded-lg bg-slate-50/70 p-3.5 space-y-1">
           <p class="text-xs font-bold uppercase tracking-wide text-green-700">PIHAK PERTAMA (Penerima Barang/Jasa)</p>
           <p class="font-semibold text-slate-900">{{ context.signers.picName }} — {{ context.signers.picTitle }}</p>
           <p class="text-slate-700">Bertindak untuk dan atas nama {{ context.school.displayName }}</p>
           <p class="text-slate-500">{{ context.school.address }}</p>
         </div>
-        <div class="rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-1">
+        <div class="rounded-lg bg-slate-50/70 p-3.5 space-y-1">
           <p class="text-xs font-bold uppercase tracking-wide text-alpharo-700">PIHAK KEDUA (Penyerah Barang/Jasa)</p>
           <p class="font-semibold text-slate-900">{{ context.signers.directorName }} — {{ context.signers.directorTitle }} {{ context.companyName }}</p>
           <p class="text-slate-700">Ruko Cibubur Indah Blok B No. 6, Jl. Lapangan Tembak, Jakarta Timur</p>
@@ -430,7 +430,7 @@
         </div>
       </div>
 
-      <div class="rounded-lg border border-slate-200 overflow-hidden">
+      <div class="rounded-lg border border-slate-200 overflow-x-auto">
         <table class="w-full text-left text-xs">
           <tbody class="divide-y divide-slate-200">
             <tr class="bg-slate-50 font-semibold text-slate-700"><td class="w-48 px-3 py-1.5">Uraian Kegiatan</td><td class="px-3 py-1.5">Keterangan pada Laporan BAST Perusahaan</td></tr>
@@ -466,7 +466,7 @@
         <Printer class="h-4 w-4" /><span>Cetak BAST PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
-      <button type="button" class="ui-btn ui-btn-primary" @click="$emit('save', 'bast_company')">Simpan</button>
+      <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'bast_company')">Simpan</button>
     </div>
   </div>
 </template>

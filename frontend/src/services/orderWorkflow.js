@@ -1,11 +1,32 @@
 import api from './api';
 
+const ALLOWED_CUSTOMER_PROFILE_FIELDS = [
+  'code', 'name', 'orgFullName', 'orgShortName', 'type', 'province', 'city',
+  'address', 'letterheadAddress', 'letterheadCity', 'orgPhone', 'phone', 'fax',
+  'website', 'email', 'postalCode', 'governmentName', 'educationOffice', 'logoDataUrl',
+];
+
+function sanitizeCustomerProfile(profile) {
+  if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return undefined;
+  return Object.fromEntries(
+    ALLOWED_CUSTOMER_PROFILE_FIELDS
+      .filter((key) => profile[key] !== undefined)
+      .map((key) => [key, profile[key]]),
+  );
+}
+
 export const orderWorkflow = {
   async list() { return (await api.get('/orders')).data.data; },
   async save(order) {
+    const details = { ...order };
+    if ('customerProfile' in details) {
+      const cleaned = sanitizeCustomerProfile(details.customerProfile);
+      if (cleaned) details.customerProfile = cleaned;
+      else delete details.customerProfile;
+    }
     return (await api.put(`/orders/${encodeURIComponent(order.orderNumber)}`, {
       version: order.serverManaged ? order.version : 0,
-      details: order,
+      details,
       items: order.items,
     })).data.data;
   },
@@ -16,6 +37,8 @@ export const orderWorkflow = {
   async stockCheck(order) { return (await api.post(`/orders/${encodeURIComponent(order.orderNumber)}/stock-check`)).data.data; },
   async approve(order, notes) { return (await api.post(`/orders/${encodeURIComponent(order.orderNumber)}/approve`, { notes })).data.data; },
   async revise(order, notes) { return (await api.post(`/orders/${encodeURIComponent(order.orderNumber)}/revise`, { notes })).data.data; },
+  async reject(order, notes) { return (await api.post(`/orders/${encodeURIComponent(order.orderNumber)}/reject`, { notes })).data.data; },
+  async remindMarketing(orderNumber, notes) { return (await api.post(`/orders/${encodeURIComponent(orderNumber)}/remind-marketing`, { notes })).data.data; },
   async invoice(order, { invoiceDate, dueDate, paymentType, terminCount }) {
     return (await api.post(`/orders/${encodeURIComponent(order.orderNumber)}/invoice`, { invoiceDate, dueDate, paymentType, terminCount })).data;
   },

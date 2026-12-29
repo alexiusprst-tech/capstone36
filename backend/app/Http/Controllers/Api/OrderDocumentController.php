@@ -55,7 +55,7 @@ class OrderDocumentController extends Controller
         $request->validate([
             'template_id' => ['required_without:template_code', 'nullable', 'exists:document_templates,id'],
             'template_code' => ['required_without:template_id', 'nullable', 'exists:document_templates,code'],
-            'order_number' => ['required', 'string', 'max:100'],
+            'order_number' => ['required', 'string', 'max:80', 'regex:/^[A-Za-z0-9-]+$/'],
             'doc_number' => ['nullable', 'string', 'max:100'],
             'variables' => ['required', 'array'],
         ]);
@@ -64,9 +64,12 @@ class OrderDocumentController extends Controller
             ? DocumentTemplate::findOrFail($request->input('template_id'))
             : DocumentTemplate::where('code', $request->input('template_code'))->firstOrFail();
 
+        abort_unless((bool) $template->is_active, 422, 'Template dokumen sedang dinonaktifkan dan tidak dapat digunakan.');
+
         $userId = $request->user()?->id;
+        $order = SalesOrder::where('order_number', $request->input('order_number'))->first();
+        abort_if($order && $order->status === 'Ditolak', 409, 'Dokumen tidak dapat dibuat untuk pesanan yang telah ditolak.');
         if (in_array(strtoupper($template->category), ['FAKTUR', 'INVOICE'], true)) {
-            $order = SalesOrder::where('order_number', $request->input('order_number'))->first();
             abort_unless($order?->isApprovedForInvoice(), 409, 'Pesanan belum mendapat persetujuan valid untuk invoice.');
         }
 
@@ -121,6 +124,8 @@ class OrderDocumentController extends Controller
         ]);
 
         $orderNumber = $request->input('order_number');
+        $order = SalesOrder::where('order_number', $orderNumber)->firstOrFail();
+        abort_if($order->status === 'Ditolak', 409, 'Scan dokumen tidak dapat diunggah pada pesanan yang telah ditolak.');
         $file = $request->file('file');
         $slugOrder = Str::slug($orderNumber);
         $relativeDir = 'generated_docs/orders/'.$slugOrder;

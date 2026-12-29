@@ -447,7 +447,7 @@
     <div class="doc-title">SURAT PESANAN</div>
     <div class="doc-sub">Nomor : {{ $content['number'] }}</div>
     <table style="margin-bottom:8pt;">
-        <tr><td style="width:56%"></td><td style="width:44%">Kepada<br>CV. ALPHARO ARTHA JAYA<br>Ruko Cibubur Indah Blok B.No. 6<br>Jl. Lapangan Tembak Cibubur –<br>Jakarta Timur<br>Di Tempat</td></tr>
+        <tr><td style="width:56%"></td><td style="width:44%">Kepada<br>CV. ALPHARO ARTHA JAYA<br>Ruko Cibubur Indah Blok B No. 6<br>Jl. Lapangan Tembak Cibubur –<br>Jakarta Timur<br>Di Tempat</td></tr>
     </table>
     <p style="text-align:justify;">{{ $content['narasi_pesanan'] }}</p>
     <table class="tbl-bdr" style="margin:6pt 0;">
@@ -626,7 +626,7 @@
         <tr><td style="width:28%">1. Nama</td><td style="width:2%">:</td><td>{{ $directorName }}</td></tr>
         <tr><td>Jabatan</td><td>:</td><td>{{ $directorTitle }}</td></tr>
         <tr><td>Nama Penyedia</td><td>:</td><td>CV. ALPHARO ARTHA JAYA</td></tr>
-        <tr><td>Alamat Penyedia</td><td>:</td><td>Ruko Cibubur Indah, Jl Lapangan Tembak Blok No. 6, Jakarta Timur</td></tr>
+        <tr><td>Alamat Penyedia</td><td>:</td><td>Ruko Cibubur Indah Blok B No. 6, Jl. Lapangan Tembak, Jakarta Timur</td></tr>
     </table>
     <p style="margin:2pt 0 6pt;">Sebagai pihak yang menyerahkan, selanjutnya disebut PIHAK PERTAMA</p>
     <table class="kv">

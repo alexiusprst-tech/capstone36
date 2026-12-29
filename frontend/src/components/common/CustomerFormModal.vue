@@ -127,18 +127,26 @@
                 </label>
                 <input
                   id="quick-customer-province"
-                  :value="form.province || 'DKI JAKARTA'"
+                  v-model="form.province"
+                  list="quick-province-options"
                   type="text"
-                  readonly
-                  class="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 bg-slate-100 text-slate-700 font-medium cursor-not-allowed select-none focus:outline-hidden"
+                  required
+                  placeholder="DKI JAKARTA"
+                  class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white text-slate-800 font-medium focus:outline-hidden focus:ring-2 focus:ring-alpharo-500/30 focus:border-alpharo-600"
+                  @change="onProvinceChange"
                 />
+                <datalist id="quick-province-options">
+                  <option value="DKI JAKARTA" />
+                  <option value="JAWA BARAT" />
+                  <option value="BANTEN" />
+                </datalist>
               </div>
 
               <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1" for="quick-customer-city">
                   Kota <span class="text-rose-500">*</span>
                 </label>
-                <select id="quick-customer-city"
+                <select v-if="isDkiProvince" id="quick-customer-city"
                   v-model="form.city"
                   required
                   class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-alpharo-500/30 focus:border-alpharo-600"
@@ -147,13 +155,21 @@
                   <option value="" disabled>Pilih kota</option>
                   <option v-for="c in cityOptions" :key="c" :value="c">{{ c }}</option>
                 </select>
+                <input v-else id="quick-customer-city"
+                  v-model="form.city"
+                  type="text"
+                  required
+                  placeholder="Contoh: KOTA BOGOR"
+                  class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-alpharo-500/30 focus:border-alpharo-600"
+                  @input="form.letterheadCity = form.city"
+                />
               </div>
 
               <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1" for="quick-customer-district">
                   Kecamatan <span class="text-rose-500">*</span>
                 </label>
-                <select id="quick-customer-district"
+                <select v-if="isDkiProvince" id="quick-customer-district"
                   v-model="form.district"
                   required
                   class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-alpharo-500/30 focus:border-alpharo-600"
@@ -162,13 +178,20 @@
                   <option value="" disabled>Pilih kecamatan</option>
                   <option v-for="d in districtOptions" :key="d" :value="d">{{ d }}</option>
                 </select>
+                <input v-else id="quick-customer-district"
+                  v-model="form.district"
+                  type="text"
+                  required
+                  placeholder="Contoh: Tanah Sareal"
+                  class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-alpharo-500/30 focus:border-alpharo-600"
+                />
               </div>
 
               <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1" for="quick-customer-subdistrict">
                   Kelurahan <span class="text-rose-500">*</span>
                 </label>
-                <select id="quick-customer-subdistrict"
+                <select v-if="isDkiProvince" id="quick-customer-subdistrict"
                   v-model="form.subdistrict"
                   required
                   class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-alpharo-500/30 focus:border-alpharo-600"
@@ -177,6 +200,13 @@
                   <option value="" disabled>Pilih kelurahan</option>
                   <option v-for="sd in subdistrictOptions" :key="sd" :value="sd">{{ sd }}</option>
                 </select>
+                <input v-else id="quick-customer-subdistrict"
+                  v-model="form.subdistrict"
+                  type="text"
+                  required
+                  placeholder="Contoh: Kedungbadak"
+                  class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-alpharo-500/30 focus:border-alpharo-600"
+                />
               </div>
 
               <div>
@@ -401,15 +431,34 @@ const identitySync = customerIdentitySync(form, expandSchoolName);
 const onNameInput = identitySync.nameChanged;
 const syncLetterheadAddress = identitySync.addressChanged;
 
-// Location options (DKI Jakarta Seeder: 5 Kota, 44 Kecamatan, 267 Kelurahan)
-const cityOptions = computed(() => KOTA_OPTIONS);
+// Location options (DKI Jakarta Seeder + non-DKI preservation)
+const isDkiProvince = computed(() => {
+  const prov = String(form.value.province || 'DKI JAKARTA').trim().toUpperCase();
+  return prov === '' || prov === 'DKI JAKARTA' || prov === 'DAERAH KHUSUS IBUKOTA JAKARTA';
+});
+
+const onProvinceChange = () => {
+  if (isDkiProvince.value && !KOTA_OPTIONS.includes(form.value.city)) {
+    form.value.city = KOTA_OPTIONS[0] || 'JAKARTA TIMUR';
+    onCityChange();
+  }
+};
+
+const cityOptions = computed(() => {
+  const curr = String(form.value.city || '').trim();
+  return curr && !KOTA_OPTIONS.includes(curr) ? [...KOTA_OPTIONS, curr] : KOTA_OPTIONS;
+});
 
 const districtOptions = computed(() => {
-  return getKecamatanList(form.value.city);
+  const base = getKecamatanList(form.value.city);
+  const curr = String(form.value.district || '').trim();
+  return curr && !base.includes(curr) ? [...base, curr] : base;
 });
 
 const subdistrictOptions = computed(() => {
-  return getKelurahanList(form.value.city, form.value.district);
+  const base = getKelurahanList(form.value.city, form.value.district);
+  const curr = String(form.value.subdistrict || '').trim();
+  return curr && !base.includes(curr) ? [...base, curr] : base;
 });
 
 const onCityChange = () => {

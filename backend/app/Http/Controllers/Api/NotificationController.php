@@ -3,11 +3,14 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\InvoicePaymentProof;
 use App\Models\PurchaseTransaction;
 use App\Models\SalesOrder;
+use App\Models\SalesOrderShipment;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Models\WarehouseRequest;
+use App\Services\SpjReadiness;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -163,22 +166,52 @@ class NotificationController extends Controller
             }
 
             $clientSubmitted = SalesOrder::query()
-                ->where('status', 'Diajukan Client')
+                ->where('status', 'Draft')
+                ->where('details->source', 'public_portal')
                 ->latest('updated_at')
                 ->limit(20)
                 ->get();
 
             foreach ($clientSubmitted as $order) {
+                if (! empty($order->details['stockReservedByMarketing'])) {
+                    continue;
+                }
                 $client = (string) ($order->details['clientName'] ?? 'Client Rekanan');
                 $items[] = [
                     'id' => "mkt-client-{$order->id}-v{$order->version}",
                     'role' => 'MARKETING',
-                    'category' => 'warehouse',
+                    'category' => 'order',
                     'title' => "Pengajuan Baru dari {$client}",
                     'message' => "Pesanan {$order->order_number} diajukan melalui Portal Publik dan perlu ditinjau Marketing.",
                     'link' => '/marketing/orders',
                     'time' => $this->formatTime($order->updated_at),
                     'sortAt' => optional($order->updated_at)->toIso8601String() ?? '',
+                ];
+            }
+
+            $remindedOrders = SalesOrder::query()
+                ->where('status', 'Menunggu Pembayaran')
+                ->whereNotNull('details->lastPaymentReminderAt')
+                ->latest('updated_at')
+                ->limit(20)
+                ->get();
+
+            foreach ($remindedOrders as $order) {
+                if ($order->isPaid()) {
+                    continue;
+                }
+                $reminderAt = (string) ($order->details['lastPaymentReminderAt'] ?? '');
+                $client = (string) ($order->details['clientName'] ?? 'Customer');
+                $note = (string) ($order->details['lastPaymentReminderNote'] ?? "Tindak lanjuti penagihan pesanan {$client}.");
+                $items[] = [
+                    'id' => "mkt-pay-remind-{$order->id}-".substr(md5($reminderAt), 0, 8),
+                    'role' => 'MARKETING',
+                    'category' => 'payment',
+                    'title' => "Pengingat Tagihan {$order->order_number}",
+                    'message' => $note,
+                    'link' => '/marketing/orders',
+                    'time' => $this->formatTime($reminderAt ?: $order->updated_at),
+                    'sortAt' => $reminderAt ?: (optional($order->updated_at)->toIso8601String() ?? ''),
                 ];
             }
         }
@@ -226,6 +259,7 @@ class NotificationController extends Controller
 
             $unpaidSupplierPos = PurchaseTransaction::query()
                 ->where('payment_status', 'UNPAID')
+                ->whereNotIn('status', ['DIBATALKAN', 'CANCELLED'])
                 ->whereNotNull('supplier_invoice_number')
                 ->latest('updated_at')
                 ->limit(20)
@@ -240,6 +274,56 @@ class NotificationController extends Controller
                     'category' => 'payment',
                     'title' => "Tagihan Supplier {$po->purchase_code}",
                     'message' => "Invoice supplier {$supplierLabel} sebesar Rp {$total} menunggu pelunasan Finance.",
+                    'link' => '/finance/purchases',
+                    'time' => $this->formatTime($po->updated_at),
+                    'sortAt' => optional($po->updated_at)->toIso8601String() ?? '',
+                ];
+            }
+
+            if (Schema::hasTable('invoice_payment_proofs')) {
+                $pendingCustomerProofs = InvoicePaymentProof::query()
+                    ->with('payment.order:id,order_number,details')
+                    ->where('status', 'pending')
+                    ->latest('id')
+                    ->limit(20)
+                    ->get();
+
+                foreach ($pendingCustomerProofs as $proof) {
+                    $order = $proof->payment?->order;
+                    $orderNumber = $order?->order_number ?? ($proof->payment?->invoice_number ?? 'Invoice');
+                    $client = (string) ($order?->details['clientName'] ?? 'Customer');
+                    $items[] = [
+                        'id' => "fin-cust-proof-{$proof->id}",
+                        'role' => 'FINANCE',
+                        'category' => 'payment',
+                        'title' => "Verifikasi Bukti Bayar {$orderNumber}",
+                        'message' => "{$client} mengunggah bukti pembayaran yang menunggu pemeriksaan Finance.",
+                        'link' => '/finance/payments',
+                        'time' => $this->formatTime($proof->created_at),
+                        'sortAt' => optional($proof->created_at)->toIso8601String() ?? '',
+                    ];
+                }
+            }
+
+            $followupPos = PurchaseTransaction::query()
+                ->whereNotIn('status', ['DITERIMA_GUDANG', 'DIBATALKAN', 'CANCELLED'])
+                ->where(function ($q) {
+                    $q->where('status', 'PERLU_TINDAK_LANJUT')
+                        ->orWhere('pending_followup', true);
+                })
+                ->latest('updated_at')
+                ->limit(20)
+                ->get();
+
+            foreach ($followupPos as $po) {
+                $supplierStatus = (string) ($po->supplier_progress['supplier_status'] ?? 'Perlu tindak lanjut');
+                $supplierLabel = $po->default_supplier ?: 'Supplier';
+                $items[] = [
+                    'id' => "fin-po-followup-{$po->id}-v{$po->progress_version}",
+                    'role' => 'FINANCE',
+                    'category' => 'procurement',
+                    'title' => "Tindak Lanjut PO {$po->purchase_code}",
+                    'message' => "PO {$supplierLabel} berstatus {$supplierStatus} dan menunggu tindak lanjut Finance.",
                     'link' => '/finance/purchases',
                     'time' => $this->formatTime($po->updated_at),
                     'sortAt' => optional($po->updated_at)->toIso8601String() ?? '',
@@ -270,7 +354,7 @@ class NotificationController extends Controller
                     'category' => 'shipment',
                     'title' => "Kiriman Supplier {$po->purchase_code}",
                     'message' => "{$supplierLabel} melaporkan status: {$supplierStatus}. Siap dilakukan pemeriksaan fisik.",
-                    'link' => '/warehouse/fulfillment?tab=receiving',
+                    'link' => '/warehouse/fulfillment?tab=inbound',
                     'time' => $this->formatTime($po->updated_at),
                     'sortAt' => optional($po->updated_at)->toIso8601String() ?? '',
                 ];
@@ -301,11 +385,19 @@ class NotificationController extends Controller
                 ];
             }
 
-            $readyShipOrders = SalesOrder::query()
-                ->where('status', 'Siap Kirim')
-                ->latest('updated_at')
-                ->limit(20)
-                ->get();
+            $readyShipQuery = SpjReadiness::paidOrders()
+                ->when(
+                    Schema::hasTable('sales_order_shipments'),
+                    fn ($q) => $q->whereNotIn('id', SalesOrderShipment::query()->select('sales_order_id'))
+                )
+                ->when(
+                    Schema::hasTable('spj_ready_bundles'),
+                    fn ($q) => $q->whereIn('id', DB::table('spj_ready_bundles')->select('sales_order_id'))
+                );
+
+            $readyShipOrders = Schema::hasTable('spj_ready_bundles')
+                ? $readyShipQuery->latest('updated_at')->limit(20)->get()
+                : collect();
 
             foreach ($readyShipOrders as $order) {
                 $client = (string) ($order->details['clientName'] ?? 'Customer');
@@ -323,8 +415,15 @@ class NotificationController extends Controller
         }
 
         if ($role === 'ADMINISTRASI') {
-            $paidOrders = SalesOrder::query()
-                ->whereIn('status', ['Lunas', 'Dibayar', 'Diproses'])
+            $paidOrders = SpjReadiness::paidOrders()
+                ->when(
+                    Schema::hasTable('sales_order_shipments'),
+                    fn ($q) => $q->whereNotIn('id', SalesOrderShipment::query()->select('sales_order_id'))
+                )
+                ->when(
+                    Schema::hasTable('spj_ready_bundles'),
+                    fn ($q) => $q->whereNotIn('id', DB::table('spj_ready_bundles')->select('sales_order_id'))
+                )
                 ->latest('updated_at')
                 ->limit(20)
                 ->get();
@@ -345,12 +444,15 @@ class NotificationController extends Controller
         }
 
         if ($role === 'SUPPLIER') {
-            $supplier = $user->supplier_id
-                ? Supplier::find($user->supplier_id)
-                : Supplier::whereRaw('LOWER(email) = ?', [strtolower((string) $user->email)])->first();
+            $supplier = Supplier::resolveForUser($user);
             if ($supplier) {
                 $incomingPos = PurchaseTransaction::query()
-                    ->where('supplier_id', $supplier->id)
+                    ->where(function ($q) use ($supplier) {
+                        $q->where('supplier_id', $supplier->id)
+                            ->orWhere(function ($q2) use ($supplier) {
+                                $q2->whereNull('supplier_id')->where('default_supplier', $supplier->name);
+                            });
+                    })
                     ->whereNotIn('status', ['DITERIMA_GUDANG', 'DIBATALKAN'])
                     ->latest('updated_at')
                     ->limit(50)

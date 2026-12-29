@@ -33,16 +33,17 @@ class DocxTemplateService
         }
 
         // Folder penyimpanan hasil dokumen per order
-        $relativeDir = 'generated_docs/orders/'.Str::slug($orderNumber);
+        $slugOrder = Str::slug($orderNumber) ?: 'order';
+        $relativeDir = 'generated_docs/orders/'.$slugOrder;
         $absoluteDir = storage_path('app/'.$relativeDir);
 
         if (! File::exists($absoluteDir)) {
             File::makeDirectory($absoluteDir, 0755, true);
         }
 
-        $cleanDocType = Str::slug($template->code);
+        $cleanDocType = Str::slug($template->code) ?: 'doc';
         $timestamp = now(config('app.business_timezone', 'Asia/Jakarta'))->format('Ymd_His');
-        $fileName = "{$cleanDocType}_{$orderNumber}_{$timestamp}.docx";
+        $fileName = "{$cleanDocType}_{$slugOrder}_{$timestamp}.docx";
         $targetRelativePath = "{$relativeDir}/{$fileName}";
         $targetAbsolutePath = "{$absoluteDir}/{$fileName}";
 

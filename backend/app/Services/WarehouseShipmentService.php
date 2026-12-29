@@ -44,18 +44,33 @@ class WarehouseShipmentService
         $shippedOrderIds = $shipments->pluck('sales_order_id')->flip();
         $unshippedOrders = $paidOrders->reject(fn (SalesOrder $order) => isset($shippedOrderIds[$order->id]))->values();
 
-        $allOrderNumbers = $paidOrders->pluck('order_number')
-            ->merge($shipments->map(fn (SalesOrderShipment $s) => $s->salesOrder?->order_number))
+        $unshippedOrderNumbers = $unshippedOrders->pluck('order_number')->filter()->unique()->values();
+        $shippedOrderNumbers = $shipments->toBase()
+            ->map(fn (SalesOrderShipment $s) => $s->salesOrder?->order_number)
             ->filter()
+            ->diff($unshippedOrderNumbers)
             ->unique()
             ->values();
 
-        $projectsByOrder = $allOrderNumbers->isNotEmpty()
-            ? SpjProject::with('documents')
-                ->whereIn('metadata->source_order_number', $allOrderNumbers)
-                ->get()
-                ->keyBy(fn (SpjProject $p) => (string) ($p->metadata['source_order_number'] ?? ''))
-            : collect();
+        $projectsByOrder = collect();
+        if ($unshippedOrderNumbers->isNotEmpty()) {
+            $projectsByOrder = $projectsByOrder->merge(
+                SpjProject::with('documents')
+                    ->whereIn('metadata->source_order_number', $unshippedOrderNumbers)
+                    ->get()
+                    ->toBase()
+                    ->keyBy(fn (SpjProject $p) => (string) ($p->metadata['source_order_number'] ?? ''))
+            );
+        }
+        if ($shippedOrderNumbers->isNotEmpty()) {
+            $projectsByOrder = $projectsByOrder->merge(
+                SpjProject::with(['documents' => fn ($q) => $q->where('doc_key', 'surat_jalan')])
+                    ->whereIn('metadata->source_order_number', $shippedOrderNumbers)
+                    ->get()
+                    ->toBase()
+                    ->keyBy(fn (SpjProject $p) => (string) ($p->metadata['source_order_number'] ?? ''))
+            );
+        }
 
         $stockSummaries = $unshippedOrders->isNotEmpty()
             ? $this->inventory->summaries($unshippedOrders)
@@ -188,6 +203,17 @@ class WarehouseShipmentService
                 ->get()
                 ->keyBy('sku');
 
+            $committedOtherAllocations = $products->isNotEmpty()
+                ? DB::table('sales_order_allocations')
+                    ->join('sales_orders', 'sales_orders.id', '=', 'sales_order_allocations.sales_order_id')
+                    ->whereIn('sales_order_allocations.product_id', $products->pluck('id'))
+                    ->where('sales_order_allocations.sales_order_id', '!=', $order->id)
+                    ->whereNotIn('sales_orders.status', ['Draft', 'Ditolak'])
+                    ->groupBy('sales_order_allocations.product_id')
+                    ->selectRaw('sales_order_allocations.product_id as product_id, SUM(sales_order_allocations.qty) as allocated')
+                    ->pluck('allocated', 'product_id')
+                : collect();
+
             foreach ($neededBySku as $sku => $requiredQty) {
                 /** @var Product|null $product */
                 $product = $products->get($sku);
@@ -196,9 +222,11 @@ class WarehouseShipmentService
                         'items' => "SKU barang {$sku} tidak ditemukan di katalog aktif.",
                     ]);
                 }
-                if ((int) $product->stock < $requiredQty) {
+                $reservedForOthers = (int) ($committedOtherAllocations[$product->id] ?? 0);
+                $usablePhysicalStock = max(0, (int) $product->stock - $reservedForOthers);
+                if ($usablePhysicalStock < $requiredQty) {
                     throw ValidationException::withMessages([
-                        'items' => "Stok fisik {$product->name} ({$product->sku}) tidak mencukupi: tersedia {$product->stock}, dibutuhkan {$requiredQty}.",
+                        'items' => "Stok fisik {$product->name} ({$product->sku}) tidak mencukupi: tersedia bebas {$usablePhysicalStock}, dibutuhkan {$requiredQty}.",
                     ]);
                 }
             }

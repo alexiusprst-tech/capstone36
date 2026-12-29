@@ -29,9 +29,12 @@ class SessionController extends Controller
         $user = Auth::guard('web')->user();
 
         // Keep bearer authentication for the existing transaction API consumers.
+        $ttlMinutes = (int) config('sanctum.expiration', 720);
+        $expiresAt = $ttlMinutes > 0 ? now()->addMinutes($ttlMinutes) : null;
+
         return response()->json([
-            'user' => $user->only('id', 'name', 'email', 'role', 'must_change_password'),
-            'token' => $user->createToken('web-api')->plainTextToken,
+            'user' => $user->only('id', 'name', 'email', 'role', 'must_change_password', 'customer_id', 'supplier_id'),
+            'token' => $user->createToken('web-api', ['*'], $expiresAt)->plainTextToken,
         ]);
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\FiltersMidtransPayments;
 use App\Http\Controllers\Controller;
 use App\Models\PurchasePayment;
 use App\Models\PurchasePaymentProof;
@@ -15,6 +16,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PurchasePaymentController extends Controller
 {
+    use FiltersMidtransPayments;
+
     public function __construct(
         private PurchasePaymentService $payments,
         private MidtransClient $midtrans,
@@ -53,14 +56,11 @@ class PurchasePaymentController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        PurchasePayment::where('status', 'pending')
-            ->whereNotNull('expires_at')
-            ->where('expires_at', '<=', now())
-            ->update(['status' => 'expired']);
-
+        $now = now();
         $status = strtolower((string) $request->query('status', ''));
         $search = trim((string) $request->query('search', ''));
         $role = strtoupper((string) $request->user()->role);
+        $canViewPaymentTokens = in_array($role, ['FINANCE', 'SUPPLIER'], true);
 
         $base = PurchasePayment::query();
         if ($role === 'SUPPLIER') {
@@ -81,7 +81,7 @@ class PurchasePaymentController extends Controller
             ->latest('id');
 
         if (in_array($role, ['FINANCE', 'SUPPLIER', 'DIREKTUR'], true)) {
-            $query->addSelect([
+            $query->select('purchase_payments.*')->addSelect([
                 'proof_status' => PurchasePaymentProof::select('status')
                     ->whereColumn('purchase_payment_id', 'purchase_payments.id')
                     ->latest('id')
@@ -89,11 +89,7 @@ class PurchasePaymentController extends Controller
             ]);
         }
 
-        if ($status === 'failed') {
-            $query->whereIn('status', ['failed', 'cancelled']);
-        } elseif (in_array($status, ['paid', 'pending', 'expired', 'cancelled'], true)) {
-            $query->where('status', $status);
-        }
+        $this->applyEffectivePaymentStatusFilter($query, $status, $now);
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
                 $q->where('purchase_code', 'like', "%{$search}%")
@@ -105,27 +101,19 @@ class PurchasePaymentController extends Controller
         }
 
         $rows = $query->limit(200)->get()->map(fn (PurchasePayment $p) => [
-            ...$this->payments->present($p),
+            ...$this->presentForRole($p, $canViewPaymentTokens),
             'proofStatus' => $p->proof_status ?? null,
         ])->values();
-        $all = (clone $base)->select(['status', 'amount'])->get();
 
         return response()->json([
             'success' => true,
             'data' => $rows,
-            'meta' => [
-                'manualDemoEnabled' => $this->payments->manualDemoEnabled(),
-                'midtransConfigured' => $this->midtrans->isConfigured(),
-                'midtransEnvironment' => config('services.midtrans.is_production') ? 'production' : 'sandbox',
-                'totalPaidAmount' => (int) $all->where('status', 'paid')->sum('amount'),
-                'counts' => [
-                    'all' => $all->count(),
-                    'paid' => $all->where('status', 'paid')->count(),
-                    'pending' => $all->where('status', 'pending')->count(),
-                    'expired' => $all->where('status', 'expired')->count(),
-                    'failed' => $all->whereIn('status', ['failed', 'cancelled'])->count(),
-                ],
-            ],
+            'meta' => $this->buildPaymentListMeta(
+                $base,
+                $now,
+                $this->payments->manualDemoEnabled(),
+                $this->midtrans,
+            ),
         ]);
     }
 
@@ -138,13 +126,14 @@ class PurchasePaymentController extends Controller
         if ($role === 'SUPPLIER') {
             $this->assertSupplierOwnsPurchase($request, $purchase);
         }
+        $canViewPaymentTokens = in_array($role, ['FINANCE', 'SUPPLIER'], true);
 
         $latest = $this->payments->latestForPurchase($purchase);
         $attempts = PurchasePayment::where('purchase_transaction_id', $purchase->id)
             ->with('proofs.reviewer:id,name')
             ->latest('id')
             ->get()
-            ->map(fn (PurchasePayment $p) => $this->payments->present($p))
+            ->map(fn (PurchasePayment $p) => $this->presentForRole($p, $canViewPaymentTokens))
             ->values();
 
         $canSeeProof = in_array($role, ['FINANCE', 'SUPPLIER', 'DIREKTUR'], true);
@@ -152,7 +141,7 @@ class PurchasePaymentController extends Controller
         return response()->json([
             'success' => true,
             'data' => [
-                'latest' => $latest ? $this->payments->present($latest) : null,
+                'latest' => $latest ? $this->presentForRole($latest, $canViewPaymentTokens) : null,
                 'attempts' => $attempts,
                 'proof' => $canSeeProof ? $this->payments->latestProof($purchase) : null,
                 'isPaid' => $purchase->isPaid(),
@@ -204,12 +193,15 @@ class PurchasePaymentController extends Controller
 
         $proof = $this->payments->submitProof($purchase, (int) $data['payment_id'], $file, $request->user());
 
+        $freshPurchase = $purchase->fresh('receipts.lines');
+        $freshPurchase?->setAttribute('proof_status', $proof->status);
+
         return response()->json([
             'success' => true,
             'message' => 'Bukti pembayaran berhasil dikirim dan menunggu pemeriksaan Supplier.',
             'data' => [
                 'proof' => $proof->summary(),
-                'purchase' => $purchase->fresh('receipts.lines'),
+                'purchase' => $freshPurchase,
             ],
         ], 201);
     }
@@ -249,11 +241,14 @@ class PurchasePaymentController extends Controller
             (int) $data['amount'],
         );
 
+        $freshPurchase = $purchase->fresh('receipts.lines');
+        $freshPurchase?->setAttribute('proof_status', 'approved');
+
         return response()->json([
             'success' => true,
             'message' => 'Bukti pembayaran Finance disetujui dan tagihan PO tercatat LUNAS.',
             'data' => $this->payments->present($payment),
-            'purchase' => $purchase->fresh('receipts.lines'),
+            'purchase' => $freshPurchase,
         ]);
     }
 
@@ -271,11 +266,14 @@ class PurchasePaymentController extends Controller
 
         $rejected = $this->payments->rejectProof($purchase, $proof, $request->user(), trim($data['reason']));
 
+        $freshPurchase = $purchase->fresh('receipts.lines');
+        $freshPurchase?->setAttribute('proof_status', $rejected->status);
+
         return response()->json([
             'success' => true,
             'message' => 'Bukti pembayaran dikembalikan kepada Finance untuk diperbaiki.',
             'data' => $rejected->summary(),
-            'purchase' => $purchase->fresh('receipts.lines'),
+            'purchase' => $freshPurchase,
         ]);
     }
 
@@ -327,5 +325,21 @@ class PurchasePaymentController extends Controller
             403,
             'PO ini bukan milik Supplier Anda.'
         );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function presentForRole(PurchasePayment $payment, bool $canViewPaymentTokens): array
+    {
+        $presented = $this->payments->present($payment);
+        if (! $canViewPaymentTokens && ($presented['status'] ?? null) === 'pending') {
+            $presented['vaNumber'] = null;
+            $presented['qrisUrl'] = null;
+            $presented['qrisString'] = null;
+            $presented['simulatorUrl'] = null;
+        }
+
+        return $presented;
     }
 }

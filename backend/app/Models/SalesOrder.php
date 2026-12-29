@@ -20,15 +20,25 @@ class SalesOrder extends Model
         ];
     }
 
+    public const DIRECTOR_APPROVAL_THRESHOLD = 5_000_000;
+
     public function getRouteKeyName(): string
     {
         return 'order_number';
     }
 
+    public function requiresDirectorApproval(): bool
+    {
+        return (int) $this->grand_total >= self::DIRECTOR_APPROVAL_THRESHOLD;
+    }
+
     public function isApprovedForInvoice(): bool
     {
+        $directorSatisfied = ! $this->requiresDirectorApproval()
+            || ($this->approved_by !== null && $this->approved_at !== null);
+
         return $this->submitted_at !== null
-            && $this->approved_at !== null
+            && $directorSatisfied
             && in_array($this->status, ['Siap Invoice', 'Menunggu Pembayaran', 'Lunas', 'Selesai'], true);
     }
 

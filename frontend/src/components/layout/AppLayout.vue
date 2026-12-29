@@ -3,7 +3,6 @@
     @keydown.esc="dismissNotifications"
     @click="closeOutsidePopover">
     <a href="#page-content" class="skip-link">Lewati ke konten</a>
-    <ToastContainer />
     <div v-if="mobileSidebarOpen" class="fixed inset-0 z-40 bg-slate-950/30 backdrop-blur-xs lg:hidden" @click="mobileSidebarOpen = false"></div>
 
     <aside id="app-sidebar" ref="sidebar" tabindex="-1" :role="mobileSidebarOpen ? 'dialog' : undefined" :aria-modal="mobileSidebarOpen || undefined" :data-collapsed="sidebarCollapsed" :class="[
@@ -64,8 +63,8 @@
             </button>
             <div v-if="notificationOpen" id="notification-panel" class="ui-popover notification-popover absolute right-0 mt-3 w-80 sm:w-96 bg-white rounded-xl border border-slate-200 z-50 overflow-hidden">
               <div class="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2"><p class="text-sm font-semibold text-slate-900">Notifikasi</p><span class="bg-alpharo-50 text-alpharo-700 text-xs font-medium px-2 py-0.5 rounded-md border border-alpharo-200">{{ unreadCount }} Baru</span></div>
-                <div class="flex items-center gap-3"><button v-if="unreadCount > 0" type="button" class="text-xs text-alpharo-600 hover:underline font-medium" @click="markAllAsRead">Tandai Dibaca</button><Link :href="getNotificationRoute()" class="text-xs text-slate-500 hover:text-alpharo-600" @click="notificationOpen = false">Lihat Semua</Link></div>
+                <div class="flex items-center gap-2"><p class="text-sm font-semibold text-slate-900">Notifikasi</p><span class="ui-count">{{ unreadCount }}</span></div>
+                <div class="flex items-center gap-3"><button v-if="unreadCount > 0" type="button" class="text-xs text-rose-600 hover:text-rose-700 hover:underline font-medium cursor-pointer" @click="markAllAsRead">Tandai Dibaca</button><Link :href="getNotificationRoute()" class="text-xs text-slate-500 hover:text-alpharo-600" @click="notificationOpen = false">Lihat Semua</Link></div>
               </div>
               <div class="max-h-96 overflow-y-auto divide-y divide-slate-100">
                 <button v-for="notif in roleNotifications.slice(0, 8)" :key="notif.id" type="button" :class="[notif.isRead ? 'bg-white' : 'bg-alpharo-50/40', 'w-full text-left p-4 hover:bg-slate-50 transition-colors']" @click="handleNotificationClick(notif)">
@@ -86,7 +85,7 @@
         </p>
         <slot></slot>
       </main>
-      <footer class="app-footer mt-auto px-4 sm:px-6 lg:px-8 py-4 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2"><span>&copy; 2026 CV Alpharo Artha Jaya — Sistem Informasi Terintegrasi Enterprise</span><div class="flex items-center gap-3"><span>Versi pengembangan</span><span>·</span><span class="flex items-center gap-1.5" :class="orderSync.error ? 'text-amber-700' : 'text-slate-600'"><span class="w-1.5 h-1.5 rounded-full" :class="orderSync.error ? 'bg-amber-500' : 'bg-green-600'"></span>{{ orderSync.error ? 'Sinkronisasi terganggu' : 'Sesi aktif' }}</span></div></footer>
+      <footer class="app-footer mt-auto px-4 sm:px-6 lg:px-8 py-4 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2"><span>&copy; 2026 CV Alpharo Artha Jaya — Sistem Informasi Terintegrasi Enterprise</span><div class="flex items-center gap-3"><span>Sistem Operasional Terintegrasi</span><span>·</span><span class="flex items-center gap-1.5" :class="orderSync.error ? 'text-amber-700' : 'text-slate-600'"><span class="w-1.5 h-1.5 rounded-full" :class="orderSync.error ? 'bg-amber-500' : 'bg-green-600'"></span>{{ orderSync.error ? 'Sinkronisasi terganggu' : 'Sesi aktif' }}</span></div></footer>
     </div>
   </div>
 </template>
@@ -95,14 +94,14 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { onRealtimeNotification } from '../../services/realtime';
 import { useRouter, useRoute } from '../../navigation';
-import { store, storeActions, orderSync } from '../../stores/mockData';
+import { store, storeActions, orderSync, issuedInvoices } from '../../stores/mockData';
 import { warehouseShipmentService, warehouseShipmentState } from '../../services/warehouseShipmentService';
 import { useDialog } from '../../composables/useDialog';
 import { useToast } from '../../services/toast';
-import { fetchServerNotifications } from '../../services/notifications';
+import { fetchServerNotifications, markNotificationsRead } from '../../services/notifications';
 import { logout } from '../../services/session';
 import { getNotificationRouteForRole, getProfileRouteForRole } from '../../utils/roleRoutes';
-import ToastContainer from '../common/ToastContainer.vue';
+import { isInvoiceOverdue } from '../../utils/financeSummary';
 import AlpharoLogo from '../common/AlpharoLogo.vue';
 
 // Lucide Icons
@@ -154,8 +153,10 @@ function dismissNotifications() {
 const isBellPulsing = ref(false);
 let unsubscribeRealtime = null;
 let orderRefreshTimer = null;
+let bellPulseTimer = null;
 const refreshOrders = () => {
   if (document.visibilityState === 'visible' && ['FINANCE', 'SUPPLIER', 'WAREHOUSE'].includes(store.currentUser?.role)) storeActions.loadPurchases().catch(() => {});
+  if (document.visibilityState === 'visible' && ['FINANCE', 'WAREHOUSE'].includes(store.currentUser?.role)) storeActions.loadWarehouseRequests().catch(() => {});
   if (document.visibilityState === 'visible' && ['WAREHOUSE', 'DIREKTUR'].includes(store.currentUser?.role)) warehouseShipmentService.fetchShipments().catch(() => {});
   if (document.visibilityState === 'visible' && store.currentUser?.role && store.currentUser.role !== 'CLIENT') fetchServerNotifications();
   if (!orderSync.busy && document.visibilityState === 'visible') storeActions.loadOrders();
@@ -170,7 +171,8 @@ onMounted(() => {
   unsubscribeRealtime = onRealtimeNotification((notif, isTarget) => {
     if (isTarget) {
       isBellPulsing.value = true;
-      setTimeout(() => {
+      if (bellPulseTimer) window.clearTimeout(bellPulseTimer);
+      bellPulseTimer = window.setTimeout(() => {
         isBellPulsing.value = false;
       }, 4500);
     }
@@ -181,6 +183,7 @@ onUnmounted(() => {
   desktopLayout.removeEventListener('change', closeMobileNavigation);
   window.removeEventListener('focus', refreshOrders);
   window.clearInterval(orderRefreshTimer);
+  if (bellPulseTimer) window.clearTimeout(bellPulseTimer);
   if (unsubscribeRealtime) unsubscribeRealtime();
 });
 
@@ -196,12 +199,18 @@ const pageTitle = computed(() => {
 
 // Role-Scoped Notifications
 const roleNotifications = computed(() => {
-  return store.notifications.filter((n) => n.role === store.currentUser.role || n.role === 'ALL');
+  const currentRole = store.currentUser.role;
+  return store.notifications.filter((n) =>
+    n.role === 'ALL' || (Array.isArray(n.role) ? n.role.includes(currentRole) : n.role === currentRole)
+  );
 });
 
 // Dynamic Role Activity Badge Counters
 const marketingPendingOrdersCount = computed(() => {
-  return (store.orders || []).filter((o) => o.status === 'Diajukan Client').length;
+  return (store.orders || []).filter((o) =>
+    o.status === 'Diajukan Client'
+    || (o.status === 'Draft' && ((o.source === 'public_portal' && !o.stockReservedByMarketing) || Boolean(o.revisionNotes)))
+  ).length;
 });
 
 const waitingApprovalCount = computed(() => {
@@ -209,14 +218,7 @@ const waitingApprovalCount = computed(() => {
 });
 
 const adminPendingSpjCount = computed(() => {
-  return (store.orders || []).filter((o) => {
-    if (o.status !== 'Disetujui' && o.status !== 'Diproses') return false;
-    const hasPo = o.documents?.po?.status === 'Final' || o.documents?.po?.status === 'Terbit';
-    const hasSj = o.documents?.suratJalan?.status === 'Final' || o.documents?.suratJalan?.status === 'Terbit';
-    const hasBast = o.documents?.bast?.status === 'Final' || o.documents?.bast?.status === 'Terbit';
-    const hasFaktur = o.documents?.faktur?.status === 'Final' || o.documents?.faktur?.status === 'Terbit';
-    return !(hasPo && hasSj && hasBast && hasFaktur);
-  }).length;
+  return (store.orders || []).filter((o) => o.status === 'Lunas').length;
 });
 
 const warehouseActionCount = computed(() => {
@@ -224,7 +226,8 @@ const warehouseActionCount = computed(() => {
     (r) => r.status === 'MENUNGGU_FINANCE' || r.status === 'Draft' || r.status === 'Menunggu Verifikasi'
   ).length;
   const incoming = (store.purchases || []).filter(
-    (p) => p.status === 'Dikirim Supplier' || p.delivery_info?.status === 'Dalam Pengiriman'
+    (p) => ['Dikirim ke Gudang CV', 'Barang Pengganti Dikirim'].includes(p.supplier_status)
+      && p.status !== 'DITERIMA_GUDANG' && p.status !== 'DIBATALKAN'
   ).length;
   const stockRequests = (store.orders || []).filter(
     (o) => o.serverManaged && o.status === 'Draft' && o.warehouseRequestedAt && !o.warehouseApprovedAt
@@ -241,7 +244,7 @@ const financePendingRequestsCount = computed(() => {
 
 const financeInvoiceBadgeCount = computed(() => {
   const readyCount = (store.orders || []).filter((o) => o.serverManaged && o.status === 'Siap Invoice').length;
-  const overdueCount = (store.invoices || []).filter((i) => i.status === 'Jatuh Tempo').length;
+  const overdueCount = (issuedInvoices.value || []).filter((i) => isInvoiceOverdue(i.dueDate, i.status)).length;
   return (readyCount + overdueCount) || null;
 });
 
@@ -312,8 +315,10 @@ const navGroups = computed(() => {
         title: 'Logistik & Persediaan',
         items: [
           { label: 'Katalog & Stok Barang', path: '/warehouse/products', icon: Boxes },
+          { label: 'Riwayat Mutasi Stok', path: '/warehouse/inventory', icon: Activity },
           { label: 'Pengadaan & Penerimaan', path: '/warehouse/fulfillment', icon: CheckCircle2, badge: warehouseActionCount.value || null },
           { label: 'Pengiriman Armada', path: '/warehouse/shipments', icon: Truck, badge: warehouseShipmentState.counts.ready_to_ship || null },
+          { label: 'Arsip Surat Jalan', path: '/warehouse/delivery-notes', icon: FileText },
         ],
       },
     ];
@@ -372,13 +377,16 @@ const getNotificationRoute = () => getNotificationRouteForRole(store.currentUser
 
 const getProfileRoute = () => getProfileRouteForRole(store.currentUser?.role);
 
-const markAllAsRead = () => {
-  roleNotifications.value.forEach((n) => { n.isRead = true; });
+const markAllAsRead = async () => {
+  const keys = roleNotifications.value.filter((n) => !n.isRead).map((n) => n.id);
+  await markNotificationsRead(keys);
   toast.success('Semua notifikasi telah ditandai dibaca.');
 };
 
 const handleNotificationClick = (notif) => {
-  notif.isRead = true;
+  if (!notif.isRead) {
+    void markNotificationsRead([notif.id]);
+  }
   notificationOpen.value = false;
   if (notif.link) {
     router.push(notif.link);

@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\SalesOrder;
 use App\Services\DocumentNumberGenerator;
 use App\Services\SpjLetterhead;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +34,26 @@ class CustomerController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $this->validateData($request);
-        $customer = Customer::create([...$this->attributes($data), 'code' => DocumentNumberGenerator::customerCode(), 'created_by' => $request->user()->id]);
+        $attempts = 0;
+        while (true) {
+            $attempts++;
+            try {
+                $customer = DB::transaction(function () use ($request, $data) {
+                    Customer::query()->orderByDesc('id')->limit(1)->lockForUpdate()->get();
+
+                    return Customer::create([
+                        ...$this->attributes($data),
+                        'code' => DocumentNumberGenerator::customerCode(),
+                        'created_by' => $request->user()->id,
+                    ]);
+                }, 3);
+                break;
+            } catch (UniqueConstraintViolationException $e) {
+                if ($attempts >= 3) {
+                    throw $e;
+                }
+            }
+        }
 
         return response()->json(['data' => $customer->fresh()->present()], 201);
     }
@@ -70,7 +90,13 @@ class CustomerController extends Controller
 
     private function find(string $identifier, bool $lock = false): Customer
     {
-        $query = Customer::where(fn ($q) => $q->where('id', $identifier)->orWhere('code', $identifier));
+        $query = Customer::where(function ($q) use ($identifier) {
+            if (ctype_digit($identifier)) {
+                $q->where('id', (int) $identifier)->orWhere('code', $identifier);
+            } else {
+                $q->where('code', $identifier);
+            }
+        });
 
         return ($lock ? $query->lockForUpdate() : $query)->firstOrFail();
     }

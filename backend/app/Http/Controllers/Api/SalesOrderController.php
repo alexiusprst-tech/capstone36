@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
+use App\Models\InvoiceDelivery;
 use App\Models\Product;
 use App\Models\PurchaseTransaction;
 use App\Models\SalesOrder;
+use App\Models\SpjProject;
 use App\Models\WarehouseRequest;
 use App\Services\CustomerPortalAccessService;
 use App\Services\DocumentNumberGenerator;
@@ -22,6 +24,8 @@ use App\Services\SpjProjectFromOrder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
@@ -49,6 +53,14 @@ class SalesOrderController extends Controller
     {
         $this->allow($request, ['MARKETING']);
         abort_unless(preg_match('/^[A-Za-z0-9-]{1,80}$/', $number), 422, 'Nomor pesanan tidak valid.');
+        $rawDetails = $request->input('details');
+        if (is_array($rawDetails) && array_key_exists('customerProfile', $rawDetails)) {
+            $rawProfile = $rawDetails['customerProfile'];
+            $rawDetails['customerProfile'] = is_array($rawProfile)
+                ? collect($rawProfile)->only(SpjLetterhead::FIELDS)->all()
+                : null;
+            $request->merge(['details' => $rawDetails]);
+        }
         $data = $request->validate([
             ...SpjLetterhead::rules('details.customerProfile'),
             'version' => ['required', 'integer', 'min:0'],
@@ -106,9 +118,16 @@ class SalesOrderController extends Controller
             };
             $before = ['details' => $stripHeavy($order->details ?? []), 'items' => $order->items, 'subtotal' => $order->subtotal, 'tax' => $order->tax, 'grandTotal' => $order->grand_total];
             $isExistingOrder = ! empty($order->items);
+            $isUnreviewedPortalOrder = ($order->details['source'] ?? null) === 'public_portal'
+                && empty($order->details['stockReservedByMarketing']);
+            $lastStage = collect($order->history)->last()['stage'] ?? null;
+            $isDirectorRevision = array_key_exists('directorRevisionPending', $order->details ?? [])
+                ? ! empty($order->details['directorRevisionPending'])
+                : ($order->status === 'Draft' && filled($order->approval_notes) && $lastStage === 'Dikembalikan Direktur untuk Revisi');
+            $canFullCatalogEdit = ! $isExistingOrder || $isUnreviewedPortalOrder || $isDirectorRevision;
             $catalog = Product::whereIn('sku', array_column($data['items'], 'sku'))->get()->keyBy(fn ($product) => strtolower($product->sku));
 
-            if ($isExistingOrder) {
+            if (! $canFullCatalogEdit) {
                 $existingItems = array_values($order->items);
                 abort_unless(count($data['items']) === count($existingItems), 422, 'Pada mode edit pesanan, hanya jumlah barang (qty) yang dapat diubah.');
                 $items = [];
@@ -132,12 +151,15 @@ class SalesOrderController extends Controller
                     $product = $catalog->get(strtolower($item['sku']));
                     abort_unless($product instanceof Product, 422, 'Semua barang pesanan wajib dipilih dari Master Katalog yang aktif (barang custom tidak diperbolehkan).');
                     abort_if(strcasecmp($product->unit, $item['unit']) !== 0, 422, 'Satuan pesanan harus mengikuti master barang.');
+                    $catalogPrice = (float) ($product->sell_price ?? 0);
+                    $price = $catalogPrice > 0 ? $catalogPrice : (float) $item['price'];
+                    $priceCents = (int) round($price * 100);
 
                     return [
                         'sku' => $product->sku, 'name' => $product->name, 'unit' => $product->unit,
                         'specs' => $item['specs'] ?? '',
-                        'qty' => (int) $item['qty'], 'price' => (float) $item['price'],
-                        'total' => (int) $item['qty'] * (int) round($item['price'] * 100) / 100,
+                        'qty' => (int) $item['qty'], 'price' => $price,
+                        'total' => (int) $item['qty'] * $priceCents / 100,
                     ];
                 })->all();
             }
@@ -152,19 +174,85 @@ class SalesOrderController extends Controller
                 $subtotalCents += $item['qty'] * (int) round($item['price'] * 100);
                 abort_if($subtotalCents > 100_000_000_000_000, 422, 'Nilai pesanan melebihi batas sistem.');
             }
+            $allowedDetailFields = [
+                'clientId', 'clientName', 'projectName', 'projectId', 'description', 'notes', 'date',
+                'address', 'contactPerson', 'phone', 'email',
+                'company', 'marketingName', 'namaKegiatan', 'rincianKegiatan', 'kodeRekening',
+                'nomorRekening', 'bankPenerima', 'tahunAnggaran', 'sumberDana', 'kategori',
+                'paguAnggaran', 'tglMulai', 'estimasiSelesai', 'penanggungJawabNama',
+                'penanggungJawabJabatan', 'penanggungJawabNip', 'kotaTandaTangan', 'docNumbers', 'customerProfile',
+            ];
+            if (isset($data['details']['docNumbers'])) {
+                $data['details']['docNumbers'] = self::sanitizeDocNumbers($data['details']['docNumbers']);
+            }
             if (! $isExistingOrder) {
-                $order->details = collect($data['details'])->only([
-                    'clientId', 'clientName', 'projectName', 'projectId', 'description', 'notes', 'date',
-                    'company', 'marketingName', 'namaKegiatan', 'rincianKegiatan', 'kodeRekening',
-                    'nomorRekening', 'bankPenerima', 'tahunAnggaran', 'sumberDana', 'kategori',
-                    'paguAnggaran', 'tglMulai', 'estimasiSelesai', 'penanggungJawabNama',
-                    'penanggungJawabJabatan', 'penanggungJawabNip', 'kotaTandaTangan', 'docNumbers', 'customerProfile',
-                ])->all();
+                $order->details = collect($data['details'])->only($allowedDetailFields)->all();
                 $order->customer_id = $customer->id;
                 $details = $order->details;
                 $details['clientId'] = $customer->id;
                 $details['clientName'] = $customer->name;
                 $details['customerProfile'] = [...collect($customer->present())->only(SpjLetterhead::FIELDS)->all(), ...($data['details']['customerProfile'] ?? []), 'code' => $customer->code, 'name' => $customer->name];
+                $order->details = $details;
+            } elseif ($canFullCatalogEdit) {
+                $lockedCustomer = $customer;
+                $customerChanged = (int) $order->customer_id !== (int) $lockedCustomer->id;
+                $existingDetails = $order->details ?? [];
+                $incomingDetails = collect($data['details'])->only($allowedDetailFields)->all();
+                $merged = [...$existingDetails, ...$incomingDetails];
+                $order->customer_id = $lockedCustomer->id;
+                $merged['clientId'] = $lockedCustomer->id;
+                $merged['clientName'] = $lockedCustomer->name;
+                if (! empty($existingDetails['projectId'])) {
+                    $merged['projectId'] = $existingDetails['projectId'];
+                }
+                $incomingProfile = is_array($data['details']['customerProfile'] ?? null) ? $data['details']['customerProfile'] : [];
+                $incomingProfileMatches = empty($incomingProfile['code'])
+                    || strcasecmp((string) $incomingProfile['code'], (string) $lockedCustomer->code) === 0;
+                if ($customerChanged) {
+                    $merged['address'] = $lockedCustomer->address ?? '';
+                    $merged['phone'] = $lockedCustomer->phone ?? '';
+                    $merged['email'] = $lockedCustomer->email ?? '';
+                    $merged['contactPerson'] = $lockedCustomer->contact_person ?? '';
+                    $merged['kotaTandaTangan'] = ($incomingDetails['kotaTandaTangan'] ?? null) ?: ($lockedCustomer->city ?? 'Jakarta Timur');
+                    $merged['penanggungJawabNama'] = ($incomingDetails['penanggungJawabNama'] ?? null) ?: ($lockedCustomer->contact_person ?? '');
+                }
+                $merged['customerProfile'] = [
+                    ...collect($lockedCustomer->present())->only(SpjLetterhead::FIELDS)->all(),
+                    ...($customerChanged ? [] : ($existingDetails['customerProfile'] ?? [])),
+                    ...(($customerChanged && ! $incomingProfileMatches) ? [] : $incomingProfile),
+                    'code' => $lockedCustomer->code,
+                    'name' => $lockedCustomer->name,
+                ];
+                if ($customerChanged) {
+                    $merged['customerProfile'] = [
+                        ...$merged['customerProfile'],
+                        ...collect($lockedCustomer->present())->only(SpjLetterhead::FIELDS)->all(),
+                        'code' => $lockedCustomer->code,
+                        'name' => $lockedCustomer->name,
+                    ];
+                }
+                if (($existingDetails['source'] ?? null) === 'public_portal') {
+                    $merged['source'] = 'public_portal';
+                    $merged['stockReservedByMarketing'] = true;
+                }
+                if ($isDirectorRevision) {
+                    $merged['directorRevisionPending'] = true;
+                }
+                $order->details = $merged;
+            } else {
+                $spjMetadataFields = [
+                    'description', 'notes', 'marketingName', 'namaKegiatan', 'rincianKegiatan',
+                    'kodeRekening', 'nomorRekening', 'bankPenerima', 'tahunAnggaran', 'sumberDana',
+                    'kategori', 'paguAnggaran', 'tglMulai', 'estimasiSelesai', 'penanggungJawabNama',
+                    'penanggungJawabJabatan', 'penanggungJawabNip', 'kotaTandaTangan', 'docNumbers',
+                ];
+                $details = [
+                    ...($order->details ?? []),
+                    ...collect($data['details'])->only($spjMetadataFields)->all(),
+                ];
+                if (($details['source'] ?? null) === 'public_portal' && empty($details['stockReservedByMarketing'])) {
+                    $details['stockReservedByMarketing'] = true;
+                }
                 $order->details = $details;
             }
             $order->items = $items;
@@ -199,6 +287,7 @@ class SalesOrderController extends Controller
             abort_unless($order->status === 'Draft', 409, 'Pesanan yang telah diajukan tidak dapat dihapus.');
             abort_if(WarehouseRequest::where('sales_order_id', $order->id)->exists(), 409, 'Pesanan memiliki riwayat pengadaan dan tidak dapat dihapus.');
             $this->inventory->release($order);
+            $this->cleanupUnbundledSpjProjects($order);
             $order->delete();
             $this->inventory->reallocateDrafts();
         });
@@ -216,10 +305,29 @@ class SalesOrderController extends Controller
             abort_unless($order->version === $data['version'], 409, 'Rincian pesanan berubah. Periksa ulang sebelum mengajukan.');
             abort_if($order->warehouse_requested_at !== null && $order->warehouse_approved_at === null, 409, 'Pesanan masih menunggu ACC kesiapan stok dari Warehouse sebelum dapat diajukan ke Direktur.');
             $this->inventory->assertReady($order);
-            $order->status = 'Menunggu Verifikasi';
+            $details = $order->details ?? [];
+            if (! empty($details['directorRevisionPending'])) {
+                $details['directorRevisionPending'] = false;
+                $order->details = $details;
+            }
+            $requiresDirector = $order->requiresDirectorApproval();
+            $order->status = $requiresDirector ? 'Menunggu Verifikasi' : 'Siap Invoice';
             $order->submitted_by = $request->user()->id;
             $order->submitted_at = now();
-            $this->record($order, $request, 'Pengajuan Persetujuan', 'Stok terpenuhi. Menunggu persetujuan Direktur sebelum invoice.');
+            if (! $requiresDirector) {
+                $order->approved_by = null;
+                $order->approved_at = null;
+                $order->approval_notes = null;
+            }
+            $this->record(
+                $order,
+                $request,
+                'Pengajuan Persetujuan',
+                $requiresDirector
+                    ? 'Stok terpenuhi. Nilai pesanan >= Rp 5.000.000 menunggu persetujuan Direktur sebelum invoice.'
+                    : 'Stok terpenuhi. Nilai pesanan di bawah Rp 5.000.000 langsung diteruskan ke Finance (Siap Invoice).'
+            );
+            app(SpjProjectFromOrder::class)->sync($order);
         });
     }
 
@@ -316,8 +424,138 @@ class SalesOrderController extends Controller
             $order->approved_by = null;
             $order->approved_at = null;
             $order->approval_notes = $notes;
+            $details = $order->details ?? [];
+            $details['directorRevisionPending'] = true;
+            if (($details['source'] ?? null) === 'public_portal' && empty($details['stockReservedByMarketing'])) {
+                $details['stockReservedByMarketing'] = true;
+            }
+            $order->details = $details;
             $this->inventory->allocate($order);
             $this->record($order, $request, 'Dikembalikan Direktur untuk Revisi', $notes);
+        });
+    }
+
+    public function reject(Request $request, SalesOrder $order): JsonResponse
+    {
+        $this->allow($request, ['MARKETING']);
+        $data = $request->validate(['notes' => ['nullable', 'string', 'max:2000']]);
+        $notes = trim((string) ($data['notes'] ?? '')) ?: 'Pengajuan pesanan ditolak oleh Marketing.';
+
+        return $this->transition($order, function ($order) use ($request, $notes) {
+            abort_unless($order->status === 'Draft', 409, 'Hanya pesanan berstatus Draft yang dapat ditolak oleh Marketing.');
+            $requests = WarehouseRequest::where('sales_order_id', $order->id)->lockForUpdate()->pluck('id');
+            abort_if(
+                $requests->isNotEmpty() && PurchaseTransaction::whereIn('warehouse_request_id', $requests)
+                    ->whereNotIn('status', ['DIBATALKAN', 'CANCELLED'])->exists(),
+                409,
+                'Pesanan yang sudah memiliki PO pengadaan aktif tidak dapat ditolak.'
+            );
+
+            if ($requests->isNotEmpty()) {
+                WarehouseRequest::whereIn('id', $requests)
+                    ->whereNotIn('status', ['SELESAI', 'DIBATALKAN'])
+                    ->update(['status' => 'DIBATALKAN', 'purchase_code' => null]);
+            }
+
+            $this->inventory->release($order);
+            $this->cleanupUnbundledSpjProjects($order);
+            $order->status = 'Ditolak';
+            $order->warehouse_requested_at = null;
+            $order->warehouse_approved_at = null;
+            $details = $order->details ?? [];
+            $details['directorRevisionPending'] = false;
+            $details['rejectionReason'] = $notes;
+            $details['rejectedAt'] = now()->toIso8601String();
+            $details['rejectedBy'] = $request->user()->name;
+            $order->details = $details;
+            $this->record($order, $request, 'Pesanan Ditolak Marketing', $notes);
+            $this->inventory->reallocateDrafts();
+        });
+    }
+
+    private function cleanupUnbundledSpjProjects(SalesOrder $order): void
+    {
+        if (! Schema::hasTable('spj_projects')) {
+            return;
+        }
+
+        $linkedProjects = SpjProject::query()
+            ->where(function ($q) use ($order) {
+                $q->where('metadata->source_order_number', $order->order_number);
+                if (! empty($order->details['projectId'])) {
+                    $q->orWhere('project_id', $order->details['projectId']);
+                }
+            })
+            ->lockForUpdate()
+            ->get();
+
+        $pathsToDelete = [];
+        foreach ($linkedProjects as $project) {
+            $hasBundle = Schema::hasTable('spj_ready_bundles')
+                && DB::table('spj_ready_bundles')->where('spj_project_id', $project->id)->exists();
+            if (! $hasBundle) {
+                foreach ($project->documents()->get(['file_path', 'source_file_path', 'form_data']) as $doc) {
+                    foreach ([$doc->file_path, $doc->source_file_path] as $relPath) {
+                        if (is_string($relPath) && trim($relPath) !== '') {
+                            $pathsToDelete[] = ltrim(str_replace('\\', '/', trim($relPath)), '/');
+                        }
+                    }
+                    $photos = is_array($doc->form_data['photos'] ?? null) ? $doc->form_data['photos'] : [];
+                    foreach ($photos as $photo) {
+                        $photoPath = is_array($photo) ? ($photo['path'] ?? null) : null;
+                        if (is_string($photoPath) && trim($photoPath) !== '') {
+                            $pathsToDelete[] = ltrim(str_replace('\\', '/', trim($photoPath)), '/');
+                        }
+                    }
+                }
+                $project->documents()->delete();
+                $project->delete();
+            }
+        }
+
+        if ($pathsToDelete !== []) {
+            $uniquePaths = array_values(array_unique($pathsToDelete));
+            DB::afterCommit(static function () use ($uniquePaths): void {
+                $storageRoot = realpath((string) config('spj.storage_root', storage_path('app')));
+                if ($storageRoot === false) {
+                    return;
+                }
+                foreach ($uniquePaths as $relPath) {
+                    if (str_contains($relPath, '..')) {
+                        continue;
+                    }
+                    $candidate = $storageRoot.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $relPath);
+                    if (is_file($candidate)) {
+                        $realFile = realpath($candidate);
+                        if ($realFile !== false && str_starts_with($realFile, $storageRoot.DIRECTORY_SEPARATOR)) {
+                            @unlink($realFile);
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    public function remindMarketing(Request $request, SalesOrder $order): JsonResponse
+    {
+        $this->allow($request, ['FINANCE']);
+        $data = $request->validate(['notes' => ['nullable', 'string', 'max:1000']]);
+
+        return $this->transition($order, function ($order) use ($request, $data) {
+            abort_if($order->invoice === null, 409, 'Invoice pesanan belum diterbitkan.');
+            abort_if($order->isPaid(), 409, 'Invoice pesanan sudah lunas.');
+
+            $invoiceNo = $order->invoice['invoiceNumber'] ?? $order->order_number;
+            $dueDate = $order->invoice['dueDate'] ?? '-';
+            $notes = trim((string) ($data['notes'] ?? ''))
+                ?: "Finance mengirimkan pengingat penagihan untuk invoice {$invoiceNo} (Jatuh tempo: {$dueDate}).";
+
+            $details = $order->details ?? [];
+            $details['lastPaymentReminderAt'] = now()->toIso8601String();
+            $details['lastPaymentReminderBy'] = $request->user()->name;
+            $details['lastPaymentReminderNote'] = $notes;
+            $order->details = $details;
+            $this->record($order, $request, 'Pengingat Pembayaran ke Marketing', $notes);
         });
     }
 
@@ -373,6 +611,52 @@ class SalesOrderController extends Controller
         return $response;
     }
 
+    private static function cleanDocNumber(?string $no): ?string
+    {
+        if ($no === null) {
+            return null;
+        }
+
+        return preg_replace_callback(
+            '/^server-(\d+)\//i',
+            static fn (array $m) => str_pad($m[1], 3, '0', STR_PAD_LEFT).'/',
+            trim($no)
+        );
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private static function sanitizeDocNumbers(mixed $docNumbers): ?array
+    {
+        if (! is_array($docNumbers)) {
+            return null;
+        }
+
+        return collect($docNumbers)->map(static fn ($val) => is_string($val) ? self::cleanDocNumber($val) : $val)->all();
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $invoice
+     * @return array<string, mixed>|null
+     */
+    private static function sanitizeInvoicePayload(?array $invoice): ?array
+    {
+        if ($invoice === null) {
+            return null;
+        }
+
+        if (isset($invoice['receipt']) && is_array($invoice['receipt'])) {
+            foreach (['number', 'salesInvoiceNumber'] as $key) {
+                if (isset($invoice['receipt'][$key]) && is_string($invoice['receipt'][$key])) {
+                    $invoice['receipt'][$key] = self::cleanDocNumber($invoice['receipt'][$key]);
+                }
+            }
+        }
+
+        return $invoice;
+    }
+
     private function invoiceDetails(SalesOrder $order): array
     {
         $details = $order->details;
@@ -381,7 +665,7 @@ class SalesOrderController extends Controller
             'orderNumber' => $order->order_number, 'clientId' => $order->customer_id, 'clientName' => $details['clientName'] ?? null,
             'projectId' => $details['projectId'] ?? null, 'projectName' => $details['projectName'] ?? null,
             'receipt' => [
-                'number' => $details['docNumbers']['kuitansi'] ?? null, 'salesInvoiceNumber' => $details['docNumbers']['faktur'] ?? null,
+                'number' => self::cleanDocNumber($details['docNumbers']['kuitansi'] ?? null), 'salesInvoiceNumber' => self::cleanDocNumber($details['docNumbers']['faktur'] ?? null),
                 'activity' => $details['namaKegiatan'] ?? null, 'activityDetail' => $details['rincianKegiatan'] ?? null,
                 'fundingSource' => $details['sumberDana'] ?? null, 'fiscalYear' => $details['tahunAnggaran'] ?? null,
             ],
@@ -402,14 +686,25 @@ class SalesOrderController extends Controller
 
         if (strtoupper((string) $request->user()?->role) === 'CLIENT') {
             $salesOrder->loadMissing('customer:id,email');
-            $ownsOrder = app(CustomerPortalAccessService::class)
-                ->isAuthenticatedCustomerOwner($request->user(), $salesOrder->customer_id, $salesOrder->customer);
+            $access = app(CustomerPortalAccessService::class);
+            $ownsOrder = $access->isAuthenticatedCustomerOwner($request->user(), $salesOrder->customer_id, $salesOrder->customer);
             abort_unless($ownsOrder, 403, 'Akses invoice tidak diizinkan.');
+            $hasDeliveries = Schema::hasTable('invoice_deliveries')
+                && InvoiceDelivery::where('sales_order_id', $salesOrder->id)->exists();
+            abort_if($hasDeliveries && ! $access->canExposeDeliveredInvoice($salesOrder), 403, 'Akses pengiriman invoice sudah dicabut atau kedaluwarsa.');
         }
 
         abort_unless($salesOrder->invoice !== null, 404, 'Invoice belum diterbitkan untuk pesanan ini.');
         // Invoices issued before CAPS-25 rely on the original, locked order details.
-        $invoice = $salesOrder->invoice + $this->invoiceDetails($salesOrder);
+        $baseDetails = $this->invoiceDetails($salesOrder);
+        $storedInvoice = self::sanitizeInvoicePayload($salesOrder->invoice) ?? [];
+        $invoice = [...$baseDetails, ...$storedInvoice];
+        if (isset($baseDetails['receipt']) || isset($storedInvoice['receipt'])) {
+            $invoice['receipt'] = [
+                ...($baseDetails['receipt'] ?? []),
+                ...(is_array($storedInvoice['receipt'] ?? null) ? $storedInvoice['receipt'] : []),
+            ];
+        }
 
         $format = $request->validate(['format' => ['sometimes', Rule::in(['pdf', 'docx'])]])['format'] ?? 'pdf';
         $invoice['invoiceNumber'] ??= $salesOrder->order_number;
@@ -464,14 +759,19 @@ class SalesOrderController extends Controller
         $stock['ready'] = $stock['status'] === 'Siap Diajukan';
 
         $lastRevision = collect($order->history)->last(fn ($event) => ($event['stage'] ?? null) === 'Dikembalikan Direktur untuk Revisi');
+        $details = $order->details ?? [];
+        if (isset($details['docNumbers'])) {
+            $details['docNumbers'] = self::sanitizeDocNumbers($details['docNumbers']);
+        }
 
-        return [...$order->details,
+        return [...$details,
             'clientId' => $order->customer_id,
             'id' => 'server-'.$order->id, 'serverId' => $order->id, 'serverManaged' => true, 'version' => $order->version,
             'orderNumber' => $order->order_number, 'status' => $order->status, 'items' => $order->items,
             'subtotal' => $order->subtotal, 'tax' => $order->tax, 'grandTotal' => $order->grand_total,
             'createdById' => $order->created_by, 'submittedById' => $order->submitted_by,
-            'submittedBy' => collect($order->history)->last(fn ($event) => $event['stage'] === 'Pengajuan Persetujuan')['user'] ?? null,
+            'submittedBy' => collect($order->history)->last(fn ($event) => $event['stage'] === 'Pengajuan Persetujuan')['user']
+                ?? ((($details['source'] ?? null) === 'public_portal') ? ($details['contactPerson'] ?? null) : null),
             'submittedAt' => $order->submitted_at?->toIso8601String(),
             'warehouseRequestedAt' => $order->warehouse_requested_at?->toIso8601String(),
             'warehouseRequestedById' => $order->warehouse_requested_by,
@@ -486,7 +786,7 @@ class SalesOrderController extends Controller
             'revisionNotes' => $order->status === 'Draft' ? ($lastRevision['notes'] ?? null) : null,
             'stockReadiness' => $stock,
             'procurement' => $procurement['requests'],
-            'approvalNotes' => $order->approval_notes, 'timeline' => $order->history, 'invoice' => $order->invoice,
+            'approvalNotes' => $order->approval_notes, 'timeline' => $order->history, 'invoice' => self::sanitizeInvoicePayload($order->invoice),
         ];
     }
 }

@@ -24,6 +24,15 @@
             {{ currentSupplier?.name || store.currentUser?.name || 'Mitra Supplier' }}
           </span>
 
+          <Link
+            href="/supplier/notifications"
+            class="ui-icon-btn ui-btn-ghost"
+            title="Notifikasi Supplier"
+            aria-label="Buka notifikasi supplier"
+          >
+            <Bell class="w-4 h-4" />
+          </Link>
+
           <!-- Logout Button -->
           <button
             type="button"
@@ -47,10 +56,10 @@
             <span class="px-2.5 py-0.5 bg-alpharo-50 text-alpharo-700 font-medium text-xs rounded-md border border-alpharo-200">
               Vendor Resmi CV Alpharo Artha Jaya
             </span>
-            <span class="text-xs text-slate-500 font-mono">Kode: {{ currentSupplier?.code || 'SUP00001' }}</span>
+            <span class="text-xs text-slate-500 font-mono">Kode: {{ currentSupplier?.code || '-' }}</span>
           </div>
           <h1 class="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight flex items-center gap-2">
-            <span>{{ currentSupplier?.name || 'PT Synnex Metrodata Indonesia' }}</span>
+            <span>{{ currentSupplier?.name || store.currentUser?.name || 'Mitra Supplier' }}</span>
             <CheckCircle class="w-5 h-5 text-green-600 shrink-0" title="Status Rekanan Aktif & Terverifikasi" />
           </h1>
           <p class="text-xs text-slate-500 mt-1 max-w-3xl leading-relaxed">
@@ -62,13 +71,11 @@
         <!-- Direct Contact Trigger -->
         <div class="flex items-center gap-2 shrink-0">
           <a
-            :href="'https://wa.me/' + cleanPhone(currentSupplier?.phone)"
-            target="_blank"
-            rel="noopener noreferrer"
+            href="mailto:finance@alpharo.co.id?subject=Koordinasi%20PO%20Supplier"
             class="ui-btn ui-btn-secondary"
           >
-            <MessageSquare class="w-4 h-4 text-alpharo-600" />
-            <span>Chat Finance Alpharo</span>
+            <Mail class="w-4 h-4 text-alpharo-600" />
+            <span>Hubungi Finance Alpharo</span>
           </a>
         </div>
       </div>
@@ -128,7 +135,7 @@
       </div>
 
       <!-- TABS NAVIGATION -->
-      <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Menu layanan supplier">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-2.5" role="group" aria-label="Menu layanan supplier">
         <button
           v-for="t in tabs"
           :key="t.key"
@@ -141,9 +148,8 @@
           <component :is="t.icon" class="w-4 h-4" />
           <span>{{ t.label }}</span>
           <span
-            v-if="t.badge !== undefined && t.badge > 0"
-            :class="activeTab === t.key ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'"
-            class="px-1.5 py-0.5 rounded-md text-xs font-semibold tabular-nums"
+            v-if="t.badge !== null && t.badge !== undefined"
+            class="ui-count"
           >
             {{ t.badge }}
           </span>
@@ -155,18 +161,44 @@
       <!-- ======================================================== -->
       <section v-if="activeTab === 'orders'" class="space-y-4">
         <section aria-label="Daftar pesanan supplier" class="ui-panel @container min-w-0 rounded-xl border border-slate-200 bg-white shadow-xs">
-          <header class="flex flex-col gap-3 border-b border-slate-200 p-4 @3xl:flex-row @3xl:items-center @3xl:justify-between @3xl:px-5">
-            <h2 class="flex items-center gap-2 text-base font-semibold text-slate-900">
-              Pesanan Masuk
-              <span class="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium tabular-nums text-slate-600">{{ filteredPurchases.length }}<span class="sr-only"> pesanan</span></span>
-            </h2>
+          <header class="flex flex-col gap-3 border-b border-slate-200 bg-slate-50/70 px-4 py-3 @3xl:flex-row @3xl:items-center @3xl:justify-between">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-sm font-semibold text-slate-900">Pesanan Masuk</h2>
+              <span class="ui-count">{{ filteredPurchases.length }}<span class="sr-only"> pesanan</span></span>
+              <button
+                v-if="orderSearch.trim() || statusFilter"
+                type="button"
+                class="ml-1 text-xs font-medium text-alpharo-600 hover:text-alpharo-700 hover:underline cursor-pointer"
+                @click="orderSearch = ''; statusFilter = ''"
+              >
+                Reset filter
+              </button>
+            </div>
             <div class="grid min-w-0 gap-2 @md:grid-cols-[minmax(0,1fr)_auto]">
               <div class="relative">
-                <Search aria-hidden="true" class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500" />
-                <input v-model="orderSearch" type="search" aria-label="Cari pesanan pembelian" placeholder="Cari PO, faktur, atau barang…"
-                  class="min-h-11 w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm @3xl:w-72" />
+                <Search aria-hidden="true" class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  v-model="orderSearch"
+                  type="text"
+                  aria-label="Cari pesanan pembelian"
+                  placeholder="Cari PO, faktur, atau barang…"
+                  class="min-h-[36px] w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-9 pr-8 text-[13px] focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600 @3xl:w-72"
+                />
+                <button
+                  v-if="orderSearch"
+                  type="button"
+                  aria-label="Hapus pencarian pesanan"
+                  class="ui-icon-btn ui-btn-ghost absolute right-0.5 top-1/2 -translate-y-1/2"
+                  @click="orderSearch = ''"
+                >
+                  <X class="size-3.5" />
+                </button>
               </div>
-              <select v-model="statusFilter" aria-label="Filter status pesanan" class="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700">
+              <select
+                v-model="statusFilter"
+                aria-label="Filter status pesanan"
+                class="min-h-[36px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[13px] text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
+              >
                 <option value="">Semua Status Pesanan</option>
                 <option value="Menunggu Konfirmasi">Menunggu Konfirmasi</option>
                 <option value="Dikonfirmasi Supplier">Disiapkan</option>
@@ -224,7 +256,15 @@
                         <button v-else-if="needsSupplierReshipment(p)" type="button" class="ui-btn ui-btn-primary ui-btn-sm shrink-0 min-h-11 @min-[64rem]:min-h-9" @click="openResolutionModal(p)">
                           <RefreshCw aria-hidden="true" class="h-3.5 w-3.5 shrink-0" /><span>Kirim Ulang</span>
                         </button>
-                        <button v-else-if="p.supplier_status === 'Dikirim ke Gudang CV' || p.supplier_status === 'Barang Pengganti Dikirim' || p.delivery_info?.shipping_status" type="button" class="ui-btn ui-btn-primary ui-btn-sm shrink-0 min-h-11 @min-[64rem]:min-h-9" @click="openManageShippingModal(p)">
+                        <button
+                          v-else-if="p.supplier_status === 'Dikirim ke Gudang CV' || p.supplier_status === 'Barang Pengganti Dikirim' || p.delivery_info?.shipping_status"
+                          type="button"
+                          :class="[
+                            'ui-btn ui-btn-sm shrink-0 min-h-11 @min-[64rem]:min-h-9',
+                            p.proof_status === 'pending' && p.payment_status !== 'PAID' ? 'ui-btn-tonal' : 'ui-btn-primary',
+                          ]"
+                          @click="openManageShippingModal(p)"
+                        >
                           <Truck aria-hidden="true" class="h-3.5 w-3.5 shrink-0" /><span>Kelola Pengiriman</span>
                         </button>
                       </template>
@@ -737,6 +777,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200">
           <button
             type="button"
+            :disabled="submittingConfirm"
             class="ui-btn ui-btn-danger-ghost ui-btn-sm"
             @click="openRejectModal(activePO)"
           >
@@ -745,6 +786,7 @@
           <div class="flex items-center gap-2">
             <button
               type="button"
+              :disabled="submittingConfirm"
               class="ui-btn ui-btn-secondary"
               @click="confirmModalOpen = false"
             >
@@ -752,10 +794,11 @@
             </button>
             <button
               type="button"
+              :disabled="submittingConfirm"
               class="ui-btn ui-btn-primary"
               @click="submitConfirmPO"
             >
-              Ya, Terima PO
+              {{ submittingConfirm ? 'Memproses...' : 'Ya, Terima PO' }}
             </button>
           </div>
         </div>
@@ -818,11 +861,11 @@
           </button>
           <button
             type="button"
-            :disabled="!rejectReason.trim()"
+            :disabled="!rejectReason.trim() || submittingReject"
             class="ui-btn ui-btn-danger"
             @click="submitRejectPO"
           >
-            <span>Kirim Penolakan</span>
+            <span>{{ submittingReject ? 'Mengirim...' : 'Kirim Penolakan' }}</span>
           </button>
         </div>
       </div>
@@ -1008,8 +1051,8 @@
           <div class="flex items-start justify-between border-b-2 border-slate-900 pb-3">
             <div>
               <h2 class="text-base font-semibold text-slate-900 uppercase tracking-tight">CV ALPHARO ARTHA JAYA</h2>
-              <p class="text-xs text-slate-600">Supplier & Contractor Management Platform</p>
-              <p class="text-xs text-slate-500">Jl. Cipinang Muara No. 12, Jatinegara, Jakarta Timur &bull; Telp: (021) 8590-1234</p>
+              <p class="text-xs text-slate-600">General Contractor &amp; Supplier</p>
+              <p class="text-xs text-slate-500">Ruko Cibubur Indah Blok B No. 6, Jl. Lapangan Tembak, Cibubur, Ciracas, Jakarta Timur, DKI Jakarta 13720</p>
             </div>
             <div class="text-right">
               <span class="inline-block px-2.5 py-0.5 bg-slate-900 text-white font-mono font-semibold text-xs rounded-md">
@@ -1040,6 +1083,7 @@
           </div>
 
           <!-- Items Table -->
+          <div class="overflow-x-auto">
           <table class="ui-table w-full text-left text-xs border-y border-slate-200">
             <thead class="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold">
               <tr>
@@ -1068,6 +1112,7 @@
               </tr>
             </tfoot>
           </table>
+          </div>
 
           <!-- Print only delivery text -->
           <div v-if="activePO.delivery_info" class="hidden print:block p-3 border border-slate-300 rounded-lg text-xs space-y-1">
@@ -1199,10 +1244,11 @@
           </button>
           <button
             type="submit"
+            :disabled="submittingResolution"
             class="ui-btn ui-btn-primary"
           >
             <RefreshCw class="w-3.5 h-3.5" />
-            <span>Kirim Barang Pengganti</span>
+            <span>{{ submittingResolution ? 'Mengirim...' : 'Kirim Barang Pengganti' }}</span>
           </button>
         </div>
       </form>
@@ -1361,10 +1407,11 @@
           </button>
           <button
             type="submit"
+            :disabled="submittingShipping"
             class="ui-btn ui-btn-primary"
           >
             <Truck class="w-3.5 h-3.5" />
-            <span>Simpan Update Kurir</span>
+            <span>{{ submittingShipping ? 'Menyimpan...' : 'Simpan Update Kurir' }}</span>
           </button>
         </div>
       </form>
@@ -1470,6 +1517,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { Link } from '@inertiajs/vue3';
 import { useRoute, useRouter } from '../../navigation';
 import AlpharoLogo from '../../components/common/AlpharoLogo.vue';
 import Modal from '../../components/common/Modal.vue';
@@ -1485,9 +1533,10 @@ import { logout } from '../../services/session';
 import {
   Truck,
   LogOut,
+  Bell,
+  Mail,
   CheckCircle,
   CheckCircle2,
-  MessageSquare,
   ShoppingBag,
   Clock,
   Search,
@@ -1622,17 +1671,18 @@ const currentSupplier = computed(() => {
     const s = (store.suppliers || []).find((x) => x.name.toLowerCase() === user.supplierName.toLowerCase());
     if (s) return s;
   }
-  return store.suppliers?.[0] || {
-    id: 1,
-    code: 'SUP00001',
-    name: 'PT Synnex Metrodata Indonesia',
-    contactPerson: 'Hendra Gunawan (Sales Enterprise)',
-    phone: '021-29345800',
-    email: 'sales@synnexmetrodata.com',
-    npwp: '01.345.678.9-031.000',
-    bankName: 'BCA',
-    bankAccountNumber: '5001239841',
-    bankAccountName: 'PT Synnex Metrodata Indonesia',
+  // Tidak ada fallback data dummy: tampilkan placeholder netral sampai profil server termuat.
+  return {
+    id: null,
+    code: '',
+    name: store.currentUser?.name || '',
+    contactPerson: '',
+    phone: '',
+    email: store.currentUser?.email || '',
+    npwp: '',
+    bankName: '',
+    bankAccountNumber: '',
+    bankAccountName: '',
   };
 });
 
@@ -1660,19 +1710,20 @@ const pendingConfirmationCount = computed(() => {
 
 const inProgressDeliveryCount = computed(() => {
   return supplierPurchases.value.filter(
-    (p) => p.supplier_status === 'Dikonfirmasi Supplier' || p.supplier_status === 'Sedang Disiapkan' || p.supplier_status === 'Dikirim ke Gudang CV'
+    (p) => !isReceiptConfirmedByWarehouse(p)
+      && ['Dikonfirmasi Supplier', 'Sedang Disiapkan', 'Dikirim ke Gudang CV', 'Barang Pengganti Dikirim'].includes(p.supplier_status)
   ).length;
 });
 
 const completedCount = computed(() => {
-  return supplierPurchases.value.filter((p) => p.supplier_status === 'Diterima Gudang').length;
+  return supplierPurchases.value.filter((p) => isReceiptConfirmedByWarehouse(p)).length;
 });
 
 const tabs = computed(() => [
   { key: 'orders', label: 'Pesanan Pembelian Masuk', icon: ShoppingBag, badge: pendingConfirmationCount.value },
-  { key: 'shipments', label: 'Surat Jalan & Pengiriman', icon: Truck, badge: 0 },
+  { key: 'shipments', label: 'Surat Jalan & Pengiriman', icon: Truck, badge: dispatchedPurchases.value.length },
   { key: 'discrepancy', label: 'Tindak Lanjut Barang / Retur', icon: AlertTriangle, badge: discrepancyPurchases.value.length },
-  { key: 'profile', label: 'Profil Rekanan & Rekening', icon: User, badge: 0 },
+  { key: 'profile', label: 'Profil Rekanan & Rekening', icon: User, badge: null },
 ]);
 
 const poScopeLabel = (p) => p?.project_name || p?.request_purpose || p?.notes || 'Pengadaan Stok Gudang CV Alpharo';
@@ -1830,13 +1881,6 @@ onUnmounted(() => {
   }
 });
 
-const cleanPhone = (phone) => {
-  if (!phone) return '6281234567890';
-  const digits = phone.replace(/[^0-9]/g, '');
-  if (digits.startsWith('0')) return '62' + digits.slice(1);
-  return digits;
-};
-
 // Open Modals
 const openDetail = (p) => {
   activePO.value = p;
@@ -1849,13 +1893,21 @@ const openConfirmModal = (p) => {
   confirmModalOpen.value = true;
 };
 
+const submittingConfirm = ref(false);
+const submittingReject = ref(false);
+
 const submitConfirmPO = async () => {
+  if (!activePO.value || submittingConfirm.value) return;
+  submittingConfirm.value = true;
   try {
-    if (!activePO.value) return;
     await storeActions.confirmPurchaseOrderBySupplier(activePO.value.purchase_code, confirmNotes.value);
     toast.success(`Pesanan ${activePO.value.purchase_code} berhasil dikonfirmasi!`);
     confirmModalOpen.value = false;
-  } catch (error) { toast.error(orderError(error)); }
+  } catch (error) {
+    toast.error(orderError(error));
+  } finally {
+    submittingConfirm.value = false;
+  }
 };
 
 const openRejectModal = (p) => {
@@ -1866,12 +1918,17 @@ const openRejectModal = (p) => {
 };
 
 const submitRejectPO = async () => {
+  if (!activePO.value || !rejectReason.value.trim() || submittingReject.value) return;
+  submittingReject.value = true;
   try {
-    if (!activePO.value || !rejectReason.value.trim()) return;
     await storeActions.rejectPurchaseOrderBySupplier(activePO.value.purchase_code, rejectReason.value.trim());
     toast.error(`Pesanan ${activePO.value.purchase_code} ditolak. Tim Finance telah menerima notifikasi.`);
     rejectModalOpen.value = false;
-  } catch (error) { toast.error(orderError(error)); }
+  } catch (error) {
+    toast.error(orderError(error));
+  } finally {
+    submittingReject.value = false;
+  }
 };
 
 const submittingDispatch = ref(false);
@@ -1947,12 +2004,17 @@ const openResolutionModal = (p) => {
 };
 
 const submitResolution = async () => {
+  if (!activePO.value || submittingResolution.value) return;
+  submittingResolution.value = true;
   try {
-    if (!activePO.value) return;
     await storeActions.resolveSupplierDiscrepancy(activePO.value.purchase_code, resolutionForm.value);
     toast.success(`Barang pengganti telah dikirim untuk PO ${activePO.value.purchase_code}!`);
     resolutionModalOpen.value = false;
-  } catch (error) { toast.error(orderError(error)); }
+  } catch (error) {
+    toast.error(orderError(error));
+  } finally {
+    submittingResolution.value = false;
+  }
 };
 
 const isReceiptConfirmedByWarehouse = (p) => {
@@ -2020,13 +2082,21 @@ const openManageShippingModal = (p) => {
   manageShippingModalOpen.value = true;
 };
 
+const submittingResolution = ref(false);
+const submittingShipping = ref(false);
+
 const submitManageShipping = async () => {
+  if (!activePO.value || submittingShipping.value) return;
+  submittingShipping.value = true;
   try {
-    if (!activePO.value) return;
     await storeActions.updateSupplierShipmentStatus(activePO.value.purchase_code, manageShippingForm.value);
     toast.success(`Status pengiriman PO ${activePO.value.purchase_code} berhasil diperbarui secara real-time!`);
     manageShippingModalOpen.value = false;
-  } catch (error) { toast.error(orderError(error)); }
+  } catch (error) {
+    toast.error(orderError(error));
+  } finally {
+    submittingShipping.value = false;
+  }
 };
 
 const supplierInvoiceModalOpen = ref(false);

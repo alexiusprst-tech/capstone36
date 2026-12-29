@@ -43,6 +43,9 @@ test.describe('Sheet 07 — Modul Finance (Supplier, PO Transfer & Diskon, Pemba
     expect(updated.status).toBe(200);
 
     await page.reload();
+    const searchInput = page.locator('#finance-supplier-search');
+    await searchInput.fill(`PT Supplier Uji ${tag} Tbk`);
+    await searchInput.press('Enter');
     await expect(page.getByRole('main')).toContainText(`PT Supplier Uji ${tag} Tbk`);
     // R10: Pastikan tidak ada link WhatsApp/Chat API di halaman Data Supplier Finance
     await expect(page.locator('a[href*="wa.me"]')).toHaveCount(0);
@@ -60,7 +63,7 @@ test.describe('Sheet 07 — Modul Finance (Supplier, PO Transfer & Diskon, Pemba
     expect(res.status).toBe(422);
   });
 
-  test('[TC.Fin.002.001] Form Tambah PO Finance mengunci Metode Pembayaran ke VA / QRIS (readonly, R8) dan menghitung Diskon Pembelian (Rp) ke Total', async ({ browser }, info) => {
+  test('[TC.Fin.002.001] Form Tambah PO Finance mengunci Metode Pembayaran ke Transfer (readonly) dan menghitung Diskon Pembelian (Rp) ke Total', async ({ browser }, info) => {
     const wh = await openStaffPage(browser, info, 'WAREHOUSE', '/warehouse/products');
     const fin = await openStaffPage(browser, info, 'FINANCE', '/finance/suppliers');
 
@@ -78,7 +81,7 @@ test.describe('Sheet 07 — Modul Finance (Supplier, PO Transfer & Diskon, Pemba
 
     await fin.page.goto(`/finance/purchases/create?requestCode=${encodeURIComponent(mr.request_code)}`);
     const methodInput = fin.page.locator('#purchase-method');
-    await expect(methodInput).toHaveValue('VA / QRIS');
+    await expect(methodInput).toHaveValue('Transfer (Midtrans VA / QRIS)');
     await expect(methodInput).toHaveAttribute('readonly', '');
 
     await fin.page.locator('#purchase-supplier').selectOption(String(sup.id));
@@ -91,7 +94,7 @@ test.describe('Sheet 07 — Modul Finance (Supplier, PO Transfer & Diskon, Pemba
     const list = (await api(fin.page, 'GET', '/purchases')).body.data || [];
     const createdPo = list.find((p) => p.warehouse_request_code === mr.request_code || Number(p.warehouse_request_id) === Number(mr.id));
     expect(createdPo).toBeTruthy();
-    expect(createdPo.payment_method).toBe('VA / QRIS');
+    expect(createdPo.payment_method).toBe('Transfer');
     expect(Number(createdPo.discount)).toBe(250000);
     expect(Number(createdPo.total_price)).toBe(1750000);
 

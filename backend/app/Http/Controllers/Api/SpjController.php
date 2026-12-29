@@ -178,7 +178,7 @@ class SpjController extends Controller
         $this->readiness->requirePaid($project);
 
         $bundle = $bundler->buildBundle($project, $data['format'] ?? 'pdf');
-        if ($request->user()) {
+        if (strtoupper((string) $request->user()?->role) === 'ADMINISTRASI') {
             $this->readiness->syncIfEligible($project, $request->user()->id);
         }
 

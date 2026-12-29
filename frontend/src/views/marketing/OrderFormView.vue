@@ -5,18 +5,18 @@
         <div>
           <div class="flex items-center gap-2 mb-1">
             <Link
-              href="/marketing/orders/monitoring"
+              href="/marketing/orders"
               class="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors"
             >
               <ArrowLeft class="w-3.5 h-3.5" />
-              <span>Kembali ke Monitoring Order</span>
+              <span>Kembali ke Daftar Order</span>
             </Link>
           </div>
           <h1 class="text-2xl font-semibold text-slate-900 tracking-tight">
             {{ isEdit ? 'Edit Order & Proyek' : 'Tambah Order & Proyek Baru' }}
           </h1>
           <p class="text-sm text-slate-500 mt-0.5">
-            {{ isEdit ? `Mode edit pesanan ${form.projectId} — hanya jumlah barang (Qty) yang dapat diperbarui` : 'Lengkapi data project, pengadaan, jadwal, penanggung jawab, dan nomor dokumen resmi' }}
+            {{ isEdit ? (isRevisionEdit ? `Revisi Pesanan ${form.projectId} — perbaiki rincian proyek & barang sesuai catatan Direktur` : (isUnreviewedPortalOrder ? `Tinjau Pengajuan Portal ${form.projectId} — lengkapi rincian SPJ, penanggung jawab, dan barang sebelum diajukan` : `Mode edit pesanan ${form.projectId} — hanya jumlah barang (Qty) yang dapat diperbarui`)) : 'Lengkapi data project, pengadaan, jadwal, penanggung jawab, dan nomor dokumen resmi' }}
           </p>
         </div>
       </div>
@@ -27,9 +27,24 @@
       <button type="button" class="mt-2 underline font-semibold" @click="storeActions.loadClients()">Muat ulang customer</button>
     </div>
     <form class="space-y-5 max-w-7xl mx-auto pb-12" @submit.prevent="handleSubmit">
+      <!-- BANNER INSTRUKSI REVISI DIREKTUR -->
+      <div
+        v-if="isRevisionEdit"
+        role="status"
+        class="p-4 bg-amber-50/80 border border-amber-200 rounded-xl flex items-start gap-3"
+      >
+        <Info class="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+        <div class="text-xs text-amber-900 leading-relaxed">
+          <p class="font-semibold text-sm text-amber-950">Mode Revisi Direktur — Perbaikan Rincian &amp; Barang Dibuka</p>
+          <p class="mt-0.5">
+            <strong>Catatan Direktur:</strong> {{ revisionNoteText }}
+          </p>
+        </div>
+      </div>
+
       <!-- BANNER MODE EDIT PESANAN (R5: HANYA JUMLAH BARANG YANG DAPAT DIUBAH) -->
       <div
-        v-if="isEdit"
+        v-else-if="isLockedByR5"
         role="status"
         class="p-4 bg-amber-50/80 border border-amber-200 rounded-xl flex items-start gap-3"
       >
@@ -62,20 +77,20 @@
           </div>
         </div>
         <Link
-          href="/marketing/orders/monitoring"
+          href="/marketing/orders"
           class="text-xs font-semibold text-alpharo-700 hover:text-alpharo-900 underline whitespace-nowrap"
         >
-          ← Kembali ke Monitoring
+          ← Kembali ke Daftar Order
         </Link>
       </div>
 
-      <!-- 4-CARD 2x2 GRID (TERKUNCI PADA MODE EDIT) -->
-      <fieldset :disabled="isEdit" :class="['space-y-5 min-w-0', isEdit ? 'opacity-90' : '']">
+      <!-- 4-CARD 2x2 GRID (TERKUNCI PADA MODE EDIT REGULER R5, TERBUKA SAAT REVISI DIREKTUR) -->
+      <fieldset :disabled="isLockedByR5" :class="['space-y-5 min-w-0', isLockedByR5 ? 'opacity-90' : '']">
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         
         <!-- CARD 1: DATA PROJECT -->
-        <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div class="px-5 py-3.5 border-b border-slate-100 flex items-center gap-2.5 bg-slate-50/50">
+        <div class="ui-panel bg-white rounded-xl border border-slate-200">
+          <div class="px-5 py-3.5 rounded-t-xl border-b border-slate-100 flex items-center gap-2.5 bg-slate-50/50">
             <FolderKanban class="w-4 h-4 text-slate-700" />
             <h2 class="font-semibold text-slate-800 text-sm">Data Project</h2>
           </div>
@@ -122,8 +137,9 @@
               <div class="flex items-center gap-2">
                 <select id="order-draft-4"
                   v-model="form.customerId"
+                  :disabled="isLockedByR5"
                   required
-                  class="flex-1 px-3.5 py-2 text-[13px] rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
+                  :class="['flex-1 px-3.5 py-2 text-[13px] rounded-lg border text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600', isLockedByR5 ? 'border-slate-200 bg-slate-100 cursor-not-allowed' : 'border-slate-300 bg-white']"
                   @change="onCustomerChange"
                 >
                   <option value="" disabled>Pilih Customer</option>
@@ -132,7 +148,7 @@
                   </option>
                 </select>
                 <button
-                  v-if="!isEdit"
+                  v-if="!isLockedByR5"
                   type="button"
                   class="ui-icon-btn ui-btn-tonal shrink-0"
                   title="Tambah Customer"
@@ -173,8 +189,8 @@
         </div>
 
         <!-- CARD 2: DATA PENGADAAN -->
-        <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div class="px-5 py-3.5 border-b border-slate-100 flex items-center gap-2.5 bg-slate-50/50">
+        <div class="ui-panel bg-white rounded-xl border border-slate-200">
+          <div class="px-5 py-3.5 rounded-t-xl border-b border-slate-100 flex items-center gap-2.5 bg-slate-50/50">
             <ClipboardList class="w-4 h-4 text-slate-700" />
             <h2 class="font-semibold text-slate-800 text-sm">Data Pengadaan</h2>
           </div>
@@ -202,7 +218,7 @@
               <label for="order-draft-8" class="block text-xs font-medium text-slate-700 mb-1.5">Kode Rekening</label>
               <input id="order-draft-8"
                 type="text"
-                value="52323628813 (Bank BCA Jakarta - a.n. CV ALPHARO ARTHA JAYA)"
+                value="52323628813 (Bank DKI Jakarta - a.n. CV ALPHARO ARTHA JAYA)"
                 disabled
                 readonly
                 class="w-full px-3.5 py-2 text-[13px] rounded-lg border border-slate-200 bg-slate-100 text-slate-700 font-mono font-semibold cursor-not-allowed focus:outline-hidden"
@@ -261,8 +277,8 @@
         </div>
 
         <!-- CARD 3: NILAI DAN JADWAL -->
-        <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div class="px-5 py-3.5 border-b border-slate-100 flex items-center gap-2.5 bg-slate-50/50">
+        <div class="ui-panel bg-white rounded-xl border border-slate-200">
+          <div class="px-5 py-3.5 rounded-t-xl border-b border-slate-100 flex items-center gap-2.5 bg-slate-50/50">
             <CalendarClock class="w-4 h-4 text-slate-700" />
             <h2 class="font-semibold text-slate-800 text-sm">Nilai dan Jadwal</h2>
           </div>
@@ -328,8 +344,8 @@
         </div>
 
         <!-- CARD 4: PENANGGUNG JAWAB DOKUMEN -->
-        <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div class="px-5 py-3.5 border-b border-slate-100 flex items-center gap-2.5 bg-slate-50/50">
+        <div class="ui-panel bg-white rounded-xl border border-slate-200">
+          <div class="px-5 py-3.5 rounded-t-xl border-b border-slate-100 flex items-center gap-2.5 bg-slate-50/50">
             <UserCheck class="w-4 h-4 text-slate-700" />
             <h2 class="font-semibold text-slate-800 text-sm">Penanggung Jawab Dokumen</h2>
           </div>
@@ -379,8 +395,8 @@
       </div>
 
       <!-- CARD 5: PREVIEW NOMOR DOKUMEN COMPANY -->
-      <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div class="px-5 py-3.5 border-b border-slate-100 flex items-center gap-2.5 bg-slate-50/50">
+      <div class="ui-panel bg-white rounded-xl border border-slate-200">
+        <div class="px-5 py-3.5 rounded-t-xl border-b border-slate-100 flex items-center gap-2.5 bg-slate-50/50">
           <Hash class="w-4 h-4 text-slate-700" />
           <h2 class="font-semibold text-slate-800 text-sm">Preview Nomor Dokumen Perusahaan</h2>
         </div>
@@ -439,10 +455,10 @@
       </fieldset>
 
       <!-- DAFTAR BARANG YANG DIPESAN -->
-      <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
+      <div class="ui-panel bg-white rounded-xl border border-slate-200">
         <button
           type="button"
-          class="w-full px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 hover:bg-slate-100/50 transition-colors text-left"
+          class="w-full px-5 py-3.5 rounded-t-xl border-b border-slate-100 flex items-center justify-between bg-slate-50/50 hover:bg-slate-100/50 transition-colors text-left"
           @click="showItemsSection = !showItemsSection"
         >
           <div class="flex items-center gap-2.5">
@@ -460,10 +476,10 @@
         <div v-if="showItemsSection" class="p-5 space-y-4">
           <div class="flex items-center justify-between gap-3">
             <p class="text-[13px] text-slate-600">
-              {{ isEdit ? 'Ubah jumlah barang (Qty) yang dipesan sesuai kebutuhan. Jenis barang dan harga satuan terkunci.' : 'Pilih barang resmi dari Master Katalog gudang (item non-katalog tidak diperbolehkan):' }}
+              {{ isLockedByR5 ? 'Ubah jumlah barang (Qty) yang dipesan sesuai kebutuhan. Jenis barang dan harga satuan terkunci.' : 'Pilih barang resmi yang terdaftar pada Master Katalog gudang:' }}
             </p>
             <button
-              v-if="!isEdit"
+              v-if="!isLockedByR5"
               type="button"
               class="ui-btn ui-btn-tonal ui-btn-sm"
               @click="addItemRow"
@@ -481,16 +497,16 @@
                   <th class="py-2.5 px-3 text-center w-28">Jumlah Qty</th>
                   <th class="py-2.5 px-3 text-right w-36">Harga Satuan (Rp)</th>
                   <th class="py-2.5 px-3 text-right w-40">Subtotal</th>
-                  <th v-if="!isEdit" class="py-2.5 px-3 text-center w-12">Hapus</th>
+                  <th v-if="!isLockedByR5" class="py-2.5 px-3 text-center w-12">Hapus</th>
                 </tr>
               </thead>
               <tbody class="block divide-y divide-slate-100 sm:table-row-group">
                 <tr v-for="(it, idx) in form.items" :key="idx" class="grid grid-cols-2 gap-x-3 px-3 py-3 hover:bg-slate-50/50 sm:table-row sm:p-0">
                   <td class="col-span-2 block min-w-0 space-y-1.5 pb-3 sm:table-cell sm:px-3 sm:py-2.5">
                     <span class="mb-1 block text-xs font-medium text-slate-500 sm:hidden">Produk / Material Gudang</span>
-                    <template v-if="isEdit">
-                      <div class="rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-[13px] text-slate-700">
-                        <p class="font-semibold text-slate-800">{{ it.name }}</p>
+                    <template v-if="isLockedByR5">
+                      <div class="min-w-0 py-0.5 text-[13px]">
+                        <p class="font-semibold text-slate-900 break-words">{{ it.name }}</p>
                         <p class="text-xs font-mono text-slate-500 mt-0.5">{{ it.sku }} · {{ it.unit }}</p>
                       </div>
                     </template>
@@ -533,22 +549,22 @@
                       v-model.number="it.price"
                       step="0.01"
                       min="0"
-                      :disabled="isEdit"
-                      :readonly="isEdit"
+                      :disabled="isLockedByR5 || hasCatalogPrice(it)"
+                      :readonly="isLockedByR5 || hasCatalogPrice(it)"
                       :aria-label="`Harga barang ${idx + 1}`"
                       type="number"
                       :class="[
                         'w-full px-2.5 py-1.5 text-[13px] rounded-lg border text-right font-mono tabular-nums',
-                        isEdit ? 'border-slate-200 bg-slate-100 text-slate-600 cursor-not-allowed' : 'border-slate-300 bg-white text-slate-800',
+                        (isLockedByR5 || hasCatalogPrice(it)) ? 'border-slate-200 bg-slate-100 text-slate-600 cursor-not-allowed' : 'border-slate-300 bg-white text-slate-800',
                       ]"
                     />
-                    <p v-if="!isEdit && catalogSynced && it.productId && !(Number(it.price) > 0)" class="mt-1 text-xs leading-relaxed text-amber-800">Harga jual belum diisi. Isi harga penawaran.</p>
+                    <p v-if="!isLockedByR5 && catalogSynced && it.productId && !(Number(it.price) > 0)" class="mt-1 text-xs leading-relaxed text-amber-800">Harga jual belum diisi. Isi harga penawaran.</p>
                   </td>
                   <td class="block min-w-0 py-2 font-mono tabular-nums font-semibold text-slate-900 sm:table-cell sm:px-3 sm:py-2.5 sm:text-right">
                     <span class="mb-1 block font-sans text-xs font-medium text-slate-500 sm:hidden">Subtotal</span>
                     Rp {{ ((it.qty || 0) * (it.price || 0)).toLocaleString('id-ID') }}
                   </td>
-                  <td v-if="!isEdit" class="block self-end justify-self-end py-2 text-center sm:table-cell sm:px-3 sm:py-2.5">
+                  <td v-if="!isLockedByR5" class="block self-end justify-self-end py-2 text-center sm:table-cell sm:px-3 sm:py-2.5">
                     <button
                       type="button"
                       :aria-label="`Hapus barang ${idx + 1}`"
@@ -561,7 +577,7 @@
                   </td>
                 </tr>
                 <tr v-if="form.items.length === 0">
-                  <td :colspan="isEdit ? 4 : 5" class="py-6 text-center text-slate-500"><div class="ui-empty-state">
+                  <td :colspan="isLockedByR5 ? 4 : 5" class="py-6 text-center text-slate-500"><div class="ui-empty-state">
                     Belum ada item barang ditambahkan. Klik "Tambah Baris Barang" untuk memilih dari Master Katalog.
                   </div></td>
                 </tr>
@@ -569,7 +585,7 @@
             </table>
           </div>
 
-          <div v-if="!isEdit" class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200 text-[13px]">
+          <div v-if="!isLockedByR5" class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200 text-[13px]">
             <span class="text-slate-600">Gunakan total kalkulasi barang sebagai Nilai Project:</span>
             <button
               v-if="calculatedItemsTotal > 0"
@@ -586,7 +602,7 @@
       <!-- ACTION BUTTONS -->
       <div class="flex items-center justify-end gap-3 pt-4">
         <Link
-          href="/marketing/orders/monitoring"
+          href="/marketing/orders"
           class="ui-btn ui-btn-secondary"
         >
           Batal
@@ -653,11 +669,38 @@ const productOptions = computed(() =>
 );
 
 const isEdit = computed(() => Boolean(route.params.id));
+const editingOrderRecord = computed(() =>
+  isEdit.value ? store.orders.find((o) => String(o.id) === String(route.params.id)) || null : null
+);
+const isRevisionEdit = computed(() => Boolean(
+  isEdit.value && (editingOrderRecord.value?.directorRevisionPending || editingOrderRecord.value?.revisionNotes)
+));
+const isUnreviewedPortalOrder = computed(() => Boolean(
+  isEdit.value
+  && editingOrderRecord.value?.source === 'public_portal'
+  && !editingOrderRecord.value?.stockReservedByMarketing
+));
+const isLockedByR5 = computed(() => isEdit.value && !isRevisionEdit.value && !isUnreviewedPortalOrder.value);
+const revisionNoteText = computed(() =>
+  editingOrderRecord.value?.revisionNotes || editingOrderRecord.value?.approvalNotes || 'Periksa kembali rincian pesanan dan barang.'
+);
+const hasCatalogPrice = (it) => {
+  const prod = store.products.find((p) => (it.productId && p.id === Number(it.productId)) || (it.sku && p.sku === it.sku));
+  return Number(prod?.sell_price || 0) > 0;
+};
 const marketingNames = computed(() => [...new Set([
   'Budi Hartono, S.T.', 'Ahmad Fauzi', 'Rina Wijaya, S.E.', 'Staff Pemasaran Internal',
   store.currentUser?.name, form.value.marketingName,
 ].filter(Boolean))]);
-const showItemsSection = ref(false);
+const showItemsSection = ref(true);
+
+const ROMAN_MONTHS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+function currentWibPeriod() {
+  const [year, month] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit' })
+    .format(new Date())
+    .split('-');
+  return { romanMonth: ROMAN_MONTHS[Number(month) - 1] || 'I', year };
+}
 
 const quickCustomerModalOpen = ref(false);
 
@@ -743,12 +786,29 @@ const onCustomerChange = () => {
   }
 };
 
+function cleanOrderSeq(orderLike, fallbackSeq = 1) {
+  const ordMatch = String(orderLike?.orderNumber || '').match(/(\d+)$/);
+  if (ordMatch) return ordMatch[1].slice(-3).padStart(3, '0');
+  const srvNum = Number(orderLike?.serverId || String(orderLike?.id || '').replace(/\D+/g, ''));
+  return String(srvNum > 0 ? srvNum : fallbackSeq).padStart(3, '0');
+}
+
+function sanitizeDocNumbersMap(docNumbers, fallbackSeq = '001') {
+  if (!docNumbers || typeof docNumbers !== 'object') return null;
+  const cleaned = {};
+  for (const [k, v] of Object.entries(docNumbers)) {
+    cleaned[k] = typeof v === 'string'
+      ? v.trim().replace(/^server-(\d+)\//i, (_, digits) => `${String(digits || fallbackSeq).padStart(3, '0')}/`)
+      : v;
+  }
+  return cleaned;
+}
+
 const updateDocNumbers = () => {
   form.value.company = 'CV Alpharo Artha Jaya';
 
   const nextNum = String((store.orders?.length || 0) + 1).padStart(3, '0');
-  const romanMonth = 'X';
-  const year = '2026';
+  const { romanMonth, year } = currentWibPeriod();
 
   form.value.docNumbers = {
     penawaran: `${nextNum}/SPH/AAJ/${romanMonth}/${year}`,
@@ -759,7 +819,7 @@ const updateDocNumbers = () => {
 };
 
 const addItemRow = () => {
-  if (isEdit.value) return;
+  if (isLockedByR5.value) return;
   form.value.items.push({
     productId: null,
     name: '',
@@ -771,7 +831,7 @@ const addItemRow = () => {
 };
 
 const removeItemRow = (idx) => {
-  if (isEdit.value) return;
+  if (isLockedByR5.value) return;
   form.value.items.splice(idx, 1);
 };
 
@@ -822,11 +882,11 @@ const initForm = async () => {
         ...form.value,
         id: existing.id,
         version: existing.version,
-        projectId: existing.projectId || `PR${String(existing.id).padStart(5, '0')}`,
+        projectId: existing.projectId || `PR${cleanOrderSeq(existing).padStart(5, '0')}`,
         projectName: existing.projectName || '',
         description: existing.description || '',
         customerId: existing.clientId || '',
-        marketingName: existing.submittedBy || store.currentUser?.name || 'Budi Hartono, S.T.',
+        marketingName: existing.marketingName || existing.submittedBy || store.currentUser?.name || 'Budi Hartono, S.T.',
         company: 'CV Alpharo Artha Jaya',
         namaKegiatan: existing.namaKegiatan || existing.projectName || '',
         rincianKegiatan: existing.rincianKegiatan || '',
@@ -840,16 +900,20 @@ const initForm = async () => {
         nilaiProject: existing.grandTotal || 0,
         nilaiInvoice: existing.nilaiInvoice || existing.grandTotal || 0,
         invoiceDibayar: existing.invoiceDibayar || 0,
-        penanggungJawabNama: existing.penanggungJawabNama || '',
-        penanggungJawabJabatan: existing.penanggungJawabJabatan || '',
+        penanggungJawabNama: existing.penanggungJawabNama || existing.contactPerson || '',
+        penanggungJawabJabatan: existing.penanggungJawabJabatan || (existing.contactPerson ? 'Kepala Sekolah / Kuasa Pengguna Anggaran' : ''),
         penanggungJawabNip: existing.penanggungJawabNip || '',
-        kotaTandaTangan: existing.kotaTandaTangan || '',
-        docNumbers: existing.docNumbers || {
-          penawaran: `00${existing.id}/SPH/AAJ/X/2026`,
-          suratJalan: `00${existing.id}/SJ/AAJ/X/2026`,
-          faktur: `00${existing.id}/FP/AAJ/X/2026`,
-          kuitansi: `00${existing.id}/KW/AAJ/X/2026`,
-        },
+        kotaTandaTangan: existing.kotaTandaTangan || store.clients.find(c => c.id === Number(existing.clientId))?.city || 'Jakarta Timur',
+        docNumbers: sanitizeDocNumbersMap(existing.docNumbers, cleanOrderSeq(existing)) || (() => {
+          const { romanMonth, year } = currentWibPeriod();
+          const num = cleanOrderSeq(existing);
+          return {
+            penawaran: `${num}/SPH/AAJ/${romanMonth}/${year}`,
+            suratJalan: `${num}/SJ/AAJ/${romanMonth}/${year}`,
+            faktur: `${num}/FP/AAJ/${romanMonth}/${year}`,
+            kuitansi: `${num}/KW/AAJ/${romanMonth}/${year}`,
+          };
+        })(),
         items: existing.items && existing.items.length ? existing.items.map(item => ({ ...item, productId: store.products.find(product => product.sku === item.sku)?.id ?? null })) : [],
       };
       showItemsSection.value = true;
@@ -922,7 +986,7 @@ const handleSubmit = async () => {
     toast.error('Lengkapi barang dari Master Katalog, jumlah (bilangan bulat >= 1), dan harga pesanan terlebih dahulu.');
     return;
   }
-  if (!isEdit.value && catalogSynced.value && form.value.items.some(item => !store.products.some(p => p.sku === item.sku))) {
+  if (!isLockedByR5.value && catalogSynced.value && form.value.items.some(item => !store.products.some(p => p.sku === item.sku))) {
     toast.error('Semua barang pesanan wajib dipilih dari Master Katalog gudang (barang custom tidak diperbolehkan).');
     return;
   }
@@ -939,7 +1003,7 @@ const handleSubmit = async () => {
     rincianKegiatan: form.value.rincianKegiatan,
     kodeRekening: '52323628813',
     nomorRekening: '52323628813',
-    bankPenerima: 'Bank BCA Jakarta (a.n. CV ALPHARO ARTHA JAYA)',
+    bankPenerima: 'Bank DKI Jakarta (a.n. CV ALPHARO ARTHA JAYA)',
     tahunAnggaran: form.value.tahunAnggaran,
     sumberDana: form.value.sumberDana,
     kategori: form.value.kategori,
@@ -965,11 +1029,28 @@ const handleSubmit = async () => {
       if (!existing || !['Draft', 'Diajukan Client'].includes(existing.status)) {
         throw new Error('Rincian pesanan terkunci setelah diajukan.');
       }
-      await storeActions.saveOrderDraft({ ...existing, ...payload, version: form.value.version ?? existing.version, clientName: client.name });
-      toast.success(isEdit.value ? 'Jumlah barang pesanan berhasil diperbarui.' : 'Draft pesanan tersimpan. Ajukan ke Warehouse bila stok kurang, atau ajukan ke Direktur bila stok siap.');
+      const customerChanged = Number(existing.clientId) !== Number(form.value.customerId);
+      const customerOverrides = customerChanged
+        ? {
+            address: client.address || '',
+            phone: client.phone || '',
+            email: client.email || '',
+            contactPerson: client.contactPerson || '',
+            customerProfile: undefined,
+          }
+        : {};
+      await storeActions.saveOrderDraft({
+        ...existing,
+        ...customerOverrides,
+        ...payload,
+        docNumbers: sanitizeDocNumbersMap(payload.docNumbers, cleanOrderSeq(existing)) || payload.docNumbers,
+        version: form.value.version ?? existing.version,
+        clientName: client.name,
+      });
+      toast.success(isLockedByR5.value ? 'Jumlah barang pesanan berhasil diperbarui.' : 'Perubahan pesanan tersimpan. Ajukan ke Warehouse bila stok kurang, atau teruskan pesanan bila stok siap.');
     } else {
       await storeActions.createOrder(payload);
-      toast.success('Draft pesanan tersimpan. Ajukan ke Warehouse bila stok kurang, atau ajukan ke Direktur bila stok siap.');
+      toast.success('Draft pesanan tersimpan. Ajukan ke Warehouse bila stok kurang, atau teruskan pesanan bila stok siap.');
     }
     router.push('/marketing/orders');
   } catch (error) { toast.error(orderError(error)); }

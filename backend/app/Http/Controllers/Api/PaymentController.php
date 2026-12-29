@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\FiltersMidtransPayments;
 use App\Http\Controllers\Controller;
 use App\Models\InvoicePayment;
 use App\Models\InvoicePaymentProof;
@@ -15,6 +16,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PaymentController extends Controller
 {
+    use FiltersMidtransPayments;
+
     public function __construct(
         private InvoicePaymentService $payments,
         private MidtransClient $midtrans,
@@ -25,21 +28,14 @@ class PaymentController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        // Auto-expire overdue pending attempts before listing.
-        InvoicePayment::where('status', 'pending')
-            ->whereNotNull('expires_at')
-            ->where('expires_at', '<=', now())
-            ->update(['status' => 'expired']);
-
+        $now = now();
         $status = strtolower((string) $request->query('status', ''));
         $search = trim((string) $request->query('search', ''));
+        $role = strtoupper((string) $request->user()->role);
+        $canViewPaymentTokens = $role === 'FINANCE';
 
         $query = InvoicePayment::with('order:id,order_number,details,invoice,status')->latest('id');
-        if ($status === 'failed') {
-            $query->whereIn('status', ['failed', 'cancelled']);
-        } elseif (in_array($status, ['paid', 'pending', 'expired', 'cancelled'], true)) {
-            $query->where('status', $status);
-        }
+        $this->applyEffectivePaymentStatusFilter($query, $status, $now);
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
                 $q->where('invoice_number', 'like', "%{$search}%")
@@ -49,32 +45,24 @@ class PaymentController extends Controller
             });
         }
 
-        if (strtoupper((string) $request->user()->role) === 'FINANCE') {
-            $query->addSelect(['proof_status' => InvoicePaymentProof::select('status')
+        if ($canViewPaymentTokens) {
+            $query->select('invoice_payments.*')->addSelect(['proof_status' => InvoicePaymentProof::select('status')
                 ->whereColumn('invoice_payment_id', 'invoice_payments.id')->latest('id')->limit(1)]);
         }
         $rows = $query->limit(200)->get()->map(fn (InvoicePayment $p) => [
-            ...$this->payments->present($p), 'proofStatus' => $p->proof_status,
+            ...$this->presentForRole($p, $canViewPaymentTokens),
+            'proofStatus' => $p->proof_status,
         ])->values();
-
-        $all = InvoicePayment::select(['status', 'amount'])->get();
 
         return response()->json([
             'success' => true,
             'data' => $rows,
-            'meta' => [
-                'manualDemoEnabled' => $this->payments->manualDemoEnabled(),
-                'midtransConfigured' => $this->midtrans->isConfigured(),
-                'midtransEnvironment' => config('services.midtrans.is_production') ? 'production' : 'sandbox',
-                'totalPaidAmount' => (int) $all->where('status', 'paid')->sum('amount'),
-                'counts' => [
-                    'all' => $all->count(),
-                    'paid' => $all->where('status', 'paid')->count(),
-                    'pending' => $all->where('status', 'pending')->count(),
-                    'expired' => $all->where('status', 'expired')->count(),
-                    'failed' => $all->whereIn('status', ['failed', 'cancelled'])->count(),
-                ],
-            ],
+            'meta' => $this->buildPaymentListMeta(
+                InvoicePayment::query(),
+                $now,
+                $this->payments->manualDemoEnabled(),
+                $this->midtrans,
+            ),
         ]);
     }
 
@@ -83,23 +71,40 @@ class PaymentController extends Controller
      */
     public function forOrder(Request $request, SalesOrder $order): JsonResponse
     {
+        $canViewPaymentTokens = strtoupper((string) $request->user()->role) === 'FINANCE';
         $latest = $this->payments->latestForOrder($order);
         $attempts = InvoicePayment::where('sales_order_id', $order->id)
             ->latest('id')
             ->get()
-            ->map(fn (InvoicePayment $p) => $this->payments->present($p))
+            ->map(fn (InvoicePayment $p) => $this->presentForRole($p, $canViewPaymentTokens))
             ->values();
 
         return response()->json([
             'success' => true,
             'data' => [
-                'latest' => $latest ? $this->payments->present($latest) : null,
+                'latest' => $latest ? $this->presentForRole($latest, $canViewPaymentTokens) : null,
                 'attempts' => $attempts,
-                'proof' => strtoupper((string) $request->user()->role) === 'FINANCE' ? $this->payments->latestProof($order) : null,
+                'proof' => $canViewPaymentTokens ? $this->payments->latestProof($order) : null,
                 'isPaid' => $order->isPaid(),
                 'manualDemoEnabled' => $this->payments->manualDemoEnabled(),
             ],
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function presentForRole(InvoicePayment $payment, bool $canViewPaymentTokens): array
+    {
+        $presented = $this->payments->present($payment);
+        if (! $canViewPaymentTokens && ($presented['status'] ?? null) === 'pending') {
+            $presented['vaNumber'] = null;
+            $presented['qrisUrl'] = null;
+            $presented['qrisString'] = null;
+            $presented['simulatorUrl'] = null;
+        }
+
+        return $presented;
     }
 
     /**
@@ -194,6 +199,14 @@ class PaymentController extends Controller
      */
     public function midtransWebhook(Request $request): JsonResponse
     {
+        abort_if(strlen((string) $request->getContent()) > 65536, 413, 'Payload notifikasi terlalu besar.');
+        $request->validate([
+            'order_id' => ['required', 'string', 'max:120'],
+            'status_code' => ['required', 'string', 'max:10'],
+            'gross_amount' => ['required', 'string', 'max:40'],
+            'signature_key' => ['required', 'string', 'max:256'],
+        ]);
+
         $result = $this->payments->handleWebhook($request->all());
 
         return response()->json([

@@ -23,17 +23,39 @@ class SystemRevisionR1ToR10Test extends TestCase
         return $user;
     }
 
-    public function test_r2_all_orders_including_under_five_million_require_director_approval_before_finance_invoice(): void
+    public function test_r2_orders_at_or_above_five_million_require_director_while_under_five_million_go_straight_to_finance(): void
     {
         $this->role('MARKETING');
         $customer = Customer::factory()->create(['name' => 'SMPN 111 Jakarta']);
-        Product::create(['sku' => 'REV-SKU-1', 'name' => 'Kertas HVS A4', 'category' => 'ATK', 'unit' => 'RIM', 'stock' => 20, 'sell_price' => 50000]);
+        Product::create(['sku' => 'REV-SKU-SMALL', 'name' => 'Kertas HVS A4', 'category' => 'ATK', 'unit' => 'RIM', 'stock' => 20, 'sell_price' => 50000]);
+        Product::create(['sku' => 'REV-SKU-5M', 'name' => 'Paket Perangkat Tepat 5 Juta', 'category' => 'Elektronik', 'unit' => 'UNIT', 'stock' => 10, 'sell_price' => 4504504.50]);
 
-        $saved = $this->putJson('/api/orders/ORD-REV-R2', [
+        // 1. Order < Rp 5.000.000 (Rp 111.000) bypasses Director -> straight to Siap Invoice at Finance.
+        $small = $this->putJson('/api/orders/ORD-REV-UNDER5M', [
             'version' => 0,
             'details' => ['clientId' => $customer->id, 'clientName' => $customer->name, 'projectName' => 'Pengadaan ATK Ringan'],
-            'items' => [['sku' => 'REV-SKU-1', 'name' => 'Kertas HVS A4', 'unit' => 'RIM', 'qty' => 2, 'price' => 50000]],
+            'items' => [['sku' => 'REV-SKU-SMALL', 'name' => 'Kertas HVS A4', 'unit' => 'RIM', 'qty' => 2, 'price' => 50000]],
         ])->assertOk()->json('data');
+
+        $this->postJson('/api/orders/ORD-REV-UNDER5M/submit', ['version' => $small['version']])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'Siap Invoice');
+
+        $this->role('FINANCE');
+        $this->postJson('/api/orders/ORD-REV-UNDER5M/invoice', [
+            'invoiceDate' => '2026-12-10',
+            'dueDate' => '2026-12-17',
+            'paymentType' => 'Penuh',
+        ])->assertOk()->assertJsonPath('data.status', 'Menunggu Pembayaran');
+
+        // 2. Order >= Rp 5.000.000 (exact Rp 5.000.000) MUST go to Menunggu Verifikasi & block Finance until Director approves.
+        $this->role('MARKETING');
+        $saved = $this->putJson('/api/orders/ORD-REV-R2', [
+            'version' => 0,
+            'details' => ['clientId' => $customer->id, 'clientName' => $customer->name, 'projectName' => 'Pengadaan Tepat 5 Juta'],
+            'items' => [['sku' => 'REV-SKU-5M', 'name' => 'Paket Perangkat Tepat 5 Juta', 'unit' => 'UNIT', 'qty' => 1, 'price' => 4504504.50]],
+        ])->assertOk()->json('data');
+        $this->assertSame(5000000, $saved['grandTotal']);
 
         $this->postJson('/api/orders/ORD-REV-R2/submit', ['version' => $saved['version']])
             ->assertOk()
@@ -152,7 +174,7 @@ class SystemRevisionR1ToR10Test extends TestCase
         $this->role('WAREHOUSE');
         $this->postJson('/api/warehouse/orders/ORD-REV-R6/approve-stock')->assertUnprocessable();
 
-        // Warehouse creates auto-filled shortage procurement (R7) for exact shortage qty = 3 with VA / QRIS (R8).
+        // Warehouse creates auto-filled shortage procurement (R7) for exact shortage qty = 3 with Transfer default.
         $mr = $this->postJson('/api/warehouse/requests', [
             'sales_order_id' => $requested['serverId'],
             'order_number' => 'ORD-REV-R6',
@@ -160,12 +182,12 @@ class SystemRevisionR1ToR10Test extends TestCase
             'procurement_draft' => [
                 'transaction_date' => '2026-12-10',
                 'supplier_id' => $supplier->id,
-                'payment_method' => 'VA / QRIS',
+                'payment_method' => 'Transfer',
                 'discount' => 0,
             ],
             'items' => [['sku' => 'R6-PROJ', 'qty' => 3, 'est_price' => 3000000]],
         ])->assertCreated()->json('data');
-        $this->assertSame('VA / QRIS', $mr['procurement_draft']['payment_method']);
+        $this->assertSame('Transfer', $mr['procurement_draft']['payment_method']);
 
         // Simulate stock replenishment arrival (stock += 3 -> total 5).
         $product->update(['stock' => 5]);

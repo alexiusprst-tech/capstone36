@@ -9,8 +9,10 @@ use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 
 class AccountController extends Controller
 {
@@ -30,10 +32,10 @@ class AccountController extends Controller
 
         return response()->json([
             'users' => User::query()
+                ->with(['customer:id,code,name', 'supplier:id,code,name'])
                 ->orderBy('name')
-                ->get(['id', 'name', 'email', 'role', 'must_change_password', 'created_at']),
+                ->get(['id', 'name', 'email', 'role', 'customer_id', 'supplier_id', 'must_change_password', 'created_at']),
             'creatable_roles' => self::ROLES,
-            'default_initial_password' => 'password123',
         ]);
     }
 
@@ -51,7 +53,15 @@ class AccountController extends Controller
         ]);
 
         $usedDefaultPassword = blank($validated['password'] ?? null);
-        $validated['password'] = $usedDefaultPassword ? 'password123' : $validated['password'];
+        if ($usedDefaultPassword) {
+            $configuredInitialPassword = (string) env('AUTH_DEFAULT_INITIAL_PASSWORD', '');
+            if (app()->environment('production') && $configuredInitialPassword === '') {
+                throw ValidationException::withMessages([
+                    'password' => ['Kata sandi awal wajib diisi pada lingkungan produksi.'],
+                ]);
+            }
+            $validated['password'] = $configuredInitialPassword !== '' ? $configuredInitialPassword : 'password123';
+        }
         $validated['must_change_password'] = true;
 
         if ($validated['role'] === 'CLIENT' && empty($validated['customer_id'])) {
@@ -68,11 +78,48 @@ class AccountController extends Controller
         }
 
         $user = User::create($validated);
+        $user->load(['customer:id,code,name', 'supplier:id,code,name']);
 
         return response()->json([
-            'user' => $user->only(['id', 'name', 'email', 'role', 'must_change_password', 'created_at']),
+            'user' => $user->only(['id', 'name', 'email', 'role', 'customer_id', 'supplier_id', 'customer', 'supplier', 'must_change_password', 'created_at']),
             'default_password_used' => $usedDefaultPassword,
         ], 201);
+    }
+
+    public function update(Request $request, User $user): JsonResponse
+    {
+        $this->ensureDirector($request);
+
+        $role = strtoupper((string) $user->role);
+        $validated = $request->validate([
+            'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
+            'supplier_id' => ['nullable', 'integer', 'exists:suppliers,id'],
+        ]);
+
+        if ($role === 'CLIENT') {
+            if (empty($validated['customer_id'])) {
+                throw ValidationException::withMessages(['customer_id' => ['Pilih Instansi Client terkait.']]);
+            }
+            $user->customer_id = (int) $validated['customer_id'];
+            $user->supplier_id = null;
+        } elseif ($role === 'SUPPLIER') {
+            if (empty($validated['supplier_id'])) {
+                throw ValidationException::withMessages(['supplier_id' => ['Pilih Mitra Supplier terkait.']]);
+            }
+            $user->supplier_id = (int) $validated['supplier_id'];
+            $user->customer_id = null;
+        } else {
+            abort(422, 'Hanya akun peran Client atau Supplier yang memiliki ikatan mitra eksternal.');
+        }
+
+        $user->save();
+        $user->load(['customer:id,code,name', 'supplier:id,code,name']);
+
+        return response()->json([
+            'success' => true,
+            'message' => "Ikatan mitra akun {$user->name} berhasil diperbarui.",
+            'user' => $user->only(['id', 'name', 'email', 'role', 'customer_id', 'supplier_id', 'customer', 'supplier', 'must_change_password', 'created_at']),
+        ]);
     }
 
     public function destroy(Request $request, User $user): JsonResponse
@@ -83,13 +130,17 @@ class AccountController extends Controller
             abort(422, 'Anda tidak dapat menghapus akun yang sedang digunakan.');
         }
 
-        if (strtoupper((string) $user->role) === 'DIREKTUR' && User::where('role', 'DIREKTUR')->count() <= 1) {
-            abort(422, 'Minimal harus ada satu akun Direktur aktif di sistem.');
-        }
-
         try {
-            $user->tokens()->delete();
-            $user->delete();
+            DB::transaction(function () use ($user) {
+                $lockedTarget = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+                if (strtoupper((string) $lockedTarget->role) === 'DIREKTUR') {
+                    $directorCount = User::where('role', 'DIREKTUR')->lockForUpdate()->count();
+                    abort_if($directorCount <= 1, 422, 'Minimal harus ada satu akun Direktur aktif di sistem.');
+                }
+
+                $lockedTarget->tokens()->delete();
+                $lockedTarget->delete();
+            }, 3);
         } catch (QueryException) {
             abort(409, 'Akun ini tidak dapat dihapus karena masih terikat pada riwayat transaksi operasional.');
         }

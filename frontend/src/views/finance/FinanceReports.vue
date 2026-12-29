@@ -32,34 +32,32 @@
     </template>
 
     <div class="ui-page-stack min-w-0">
-      <!-- PERIOD FILTER TOOLBAR -->
-      <div class="ui-panel bg-white p-4 rounded-xl border border-slate-200 flex flex-col md:flex-row md:items-end justify-between gap-3">
-        <div class="flex flex-wrap items-end gap-3">
-          <div>
-            <label for="report-start-date" class="block text-xs font-medium text-slate-600 mb-1">Dari Tanggal</label>
-            <input
-              id="report-start-date"
-              v-model="startDate"
-              type="date"
-              class="px-3 py-2 text-[13px] rounded-lg border border-slate-300 bg-white text-slate-900"
-            />
-          </div>
-          <div>
-            <label for="report-end-date" class="block text-xs font-medium text-slate-600 mb-1">Sampai Tanggal</label>
-            <input
-              id="report-end-date"
-              v-model="endDate"
-              type="date"
-              class="px-3 py-2 text-[13px] rounded-lg border border-slate-300 bg-white text-slate-900"
-            />
-          </div>
+      <!-- COMPACT INLINE PERIOD FILTER -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <label for="report-start-date" class="text-xs font-semibold text-slate-600">Periode:</label>
+          <input
+            id="report-start-date"
+            v-model="startDate"
+            type="date"
+            aria-label="Dari Tanggal"
+            class="px-3 py-1.5 min-h-[36px] text-[13px] rounded-lg border border-slate-300 bg-white text-slate-900"
+          />
+          <span class="text-xs text-slate-500">s.d.</span>
+          <input
+            id="report-end-date"
+            v-model="endDate"
+            type="date"
+            aria-label="Sampai Tanggal"
+            class="px-3 py-1.5 min-h-[36px] text-[13px] rounded-lg border border-slate-300 bg-white text-slate-900"
+          />
           <button
             v-if="startDate || endDate"
             type="button"
-            class="ui-btn ui-btn-secondary ui-btn-sm"
+            class="ml-1 text-xs font-medium text-alpharo-600 hover:text-alpharo-700 hover:underline cursor-pointer"
             @click="resetPeriod"
           >
-            Reset Periode
+            Reset periode
           </button>
         </div>
         <p class="text-xs text-slate-500">
@@ -100,7 +98,7 @@
       </div>
 
       <!-- TABS -->
-      <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Jenis laporan">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-2.5" role="group" aria-label="Jenis laporan">
         <button
           v-for="cat in ['Invoice', 'Pembayaran', 'Piutang', 'Transaksi']"
           :key="cat"
@@ -109,15 +107,18 @@
           :aria-pressed="selectedCat === cat"
           @click="selectedCat = cat"
         >
-          Laporan {{ cat }}
+          <span>{{ cat }}</span>
+          <span class="ui-count">{{ reportTabCounts[cat] }}</span>
         </button>
       </div>
 
       <!-- TABLE -->
       <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div class="px-5 py-3.5 bg-slate-50/70 border-b border-slate-200 flex items-center justify-between text-xs">
-          <h2 class="font-semibold text-slate-900 text-base">Rekapitulasi {{ selectedCat }}</h2>
-          <span class="text-slate-500">{{ listData.length }} data ditemukan</span>
+        <div class="px-4 py-3 bg-slate-50/70 border-b border-slate-200 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <h2 class="font-semibold text-slate-900 text-sm">Rekapitulasi {{ selectedCat }}</h2>
+            <span class="ui-count">{{ listData.length }}</span>
+          </div>
         </div>
 
         <div class="overflow-x-auto">
@@ -183,8 +184,12 @@ const periodOrders = computed(() =>
   (store.orders || []).filter((o) => isWithinDateRange(o.date, startDate.value, endDate.value)),
 );
 
+const isCancelledPurchase = (p) => ['DIBATALKAN', 'CANCELLED'].includes(String(p?.status || '').trim().toUpperCase());
+
 const periodPurchases = computed(() =>
-  (store.purchases || []).filter((p) => isWithinDateRange(p.transaction_date || p.date, startDate.value, endDate.value)),
+  (store.purchases || []).filter(
+    (p) => !isCancelledPurchase(p) && isWithinDateRange(p.transaction_date || p.date, startDate.value, endDate.value),
+  ),
 );
 
 const kpi = computed(() => ({
@@ -235,6 +240,13 @@ const cols = computed(() => {
     { key: 'status', label: 'Status', isBadge: true, align: 'center' },
   ];
 });
+
+const reportTabCounts = computed(() => ({
+  Invoice: periodInvoices.value.length,
+  Pembayaran: periodPayments.value.length,
+  Piutang: periodReceivables.value.length,
+  Transaksi: periodOrders.value.length,
+}));
 
 const listData = computed(() => {
   if (selectedCat.value === 'Pembayaran') {

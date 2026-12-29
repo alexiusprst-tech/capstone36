@@ -373,7 +373,7 @@ function eventNote(event) {
       </dl>
 
       <!-- Unified Warehouse Receive / Reject Upload Form -->
-      <section v-if="canActOnShipment" class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-4">
+      <section v-if="canActOnShipment" class="rounded-xl bg-slate-50/70 p-4 space-y-4">
         <div>
           <h4 class="text-sm font-semibold text-slate-900">Konfirmasi Barang di Gudang</h4>
           <p class="mt-0.5 text-xs text-slate-600">
@@ -402,7 +402,7 @@ function eventNote(event) {
               <CheckCircle2 class="mt-0.5 h-4 w-4 shrink-0" :class="decision === 'accept' ? 'text-alpharo-600' : 'text-slate-400'" />
               <div>
                 <span class="block text-xs font-semibold" :class="decision === 'accept' ? 'text-alpharo-700' : 'text-slate-800'">Terima Barang</span>
-                <span class="mt-0.5 block text-[11px] leading-relaxed text-slate-500">Barang diterima lengkap sesuai PO dan otomatis menambah stok gudang.</span>
+                <span class="mt-0.5 block text-xs leading-relaxed text-slate-500">Barang diterima lengkap sesuai PO dan otomatis menambah stok gudang.</span>
               </div>
             </button>
 
@@ -420,7 +420,7 @@ function eventNote(event) {
               <XCircle class="mt-0.5 h-4 w-4 shrink-0" :class="decision === 'reject' ? 'text-rose-600' : 'text-slate-400'" />
               <div>
                 <span class="block text-xs font-semibold" :class="decision === 'reject' ? 'text-rose-700' : 'text-slate-800'">Tolak Barang</span>
-                <span class="mt-0.5 block text-[11px] leading-relaxed text-slate-500">Stok tidak bertambah dan Supplier dapat langsung mengirim ulang pengganti.</span>
+                <span class="mt-0.5 block text-xs leading-relaxed text-slate-500">Stok tidak bertambah dan Supplier dapat langsung mengirim ulang pengganti.</span>
               </div>
             </button>
           </div>
@@ -431,7 +431,7 @@ function eventNote(event) {
               <span class="text-xs font-medium text-slate-700">
                 Bukti Foto {{ decision === 'reject' ? 'Kondisi / Kerusakan Barang' : 'Penerimaan Barang' }} <span class="text-rose-500">*</span>
               </span>
-              <span class="text-[11px] tabular-nums text-slate-500">{{ uploadedPhotos.length }} / {{ MAX_PHOTOS }} foto</span>
+              <span class="text-xs tabular-nums text-slate-500">{{ uploadedPhotos.length }} / {{ MAX_PHOTOS }} foto</span>
             </div>
             <input
               ref="photoInputRef"
@@ -480,7 +480,7 @@ function eventNote(event) {
                 </button>
               </div>
             </div>
-            <p class="mt-1.5 text-[11px] text-slate-500">
+            <p class="mt-1.5 text-xs text-slate-500">
               Unggah minimal 1 foto (maksimal 3 foto · format JPG, PNG, atau WebP · maks. 5 MB/foto).
             </p>
           </div>
@@ -540,7 +540,7 @@ function eventNote(event) {
       </p>
 
       <!-- Preview Bukti Foto Terbuka -->
-      <div v-if="enlargedPhoto" class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+      <div v-if="enlargedPhoto" class="rounded-xl bg-slate-50 p-3 space-y-2">
         <div class="flex items-center justify-between gap-2">
           <p class="truncate text-xs font-semibold text-slate-800">{{ enlargedPhoto.name }}</p>
           <button type="button" class="rounded-md p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-800" @click="enlargedPhoto = null">

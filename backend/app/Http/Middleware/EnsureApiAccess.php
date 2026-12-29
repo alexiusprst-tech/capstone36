@@ -22,7 +22,7 @@ class EnsureApiAccess
                 : ($read ? self::INTERNAL : ['WAREHOUSE']),
             'inventory' => $read ? self::INTERNAL : [],
             'suppliers' => $read ? [...self::INTERNAL, 'SUPPLIER'] : ['FINANCE'],
-            'drivers' => $read ? self::INTERNAL : ['WAREHOUSE', 'ADMINISTRASI', 'DIREKTUR'],
+            'drivers' => $read ? self::INTERNAL : ['WAREHOUSE', 'ADMINISTRASI'],
             'warehouse' => $read ? self::INTERNAL : ['WAREHOUSE'],
             'purchases' => $request->is('api/purchases/*/payments/proofs/*/file')
                 ? ['FINANCE', 'SUPPLIER', 'DIREKTUR']
@@ -44,7 +44,7 @@ class EnsureApiAccess
             'notifications' => [...self::INTERNAL, 'SUPPLIER'],
             'orders' => $request->is('api/orders/*/payments/proofs/*/file')
                 ? ['FINANCE', 'DIREKTUR']
-                : ($request->is('api/orders/*/invoice/delivery', 'api/orders/*/payments/instruction', 'api/orders/*/payments/manual-settlement', 'api/orders/*/payments/proofs/*/*')
+                : ($request->is('api/orders/*/invoice/delivery', 'api/orders/*/remind-marketing', 'api/orders/*/payments/instruction', 'api/orders/*/payments/manual-settlement', 'api/orders/*/payments/proofs/*/*')
                     ? ['FINANCE']
                     : ($request->is('api/orders/*/payments') ? self::INTERNAL : null)),
             // These controllers enforce their more specific permissions themselves.

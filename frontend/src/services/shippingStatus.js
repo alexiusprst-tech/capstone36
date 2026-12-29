@@ -8,23 +8,27 @@ export const SHIPPING_STATUS = Object.freeze({
   RETURN_PENDING: 'Ketidaksesuaian Fisik (Menunggu Retur)',
 });
 
+/**
+ * Label tampilan tanpa emoji mentah. Ikon dirender oleh ShippingStatusLabel.vue
+ * memakai lucide-vue-next berdasarkan kunci `icon`.
+ */
 export const SHIPPING_STATUS_OPTIONS = Object.freeze([
-  { value: SHIPPING_STATUS.PACKING, label: '📦 Sedang Dipersiapkan & Dikemas' },
-  { value: SHIPPING_STATUS.DISPATCHED, label: '🚚 Kurir Mengambil Barang (Dispatched)' },
-  { value: SHIPPING_STATUS.OUT_FOR_DELIVERY, label: '📍 Menuju Alamat Gudang (Out for Delivery)' },
-  { value: SHIPPING_STATUS.ARRIVED, label: '🏁 Armada Tiba di Area Bongkar Muat' },
-  { value: SHIPPING_STATUS.DELAYED, label: '⚠️ Penundaan Pengiriman / Kendala Rute' },
-  { value: SHIPPING_STATUS.REPLACEMENT, label: '🚚 Barang Pengganti Sedang Dikirim (Retur)' },
-  { value: SHIPPING_STATUS.RETURN_PENDING, label: '⚠️ Ditolak Gudang · Menunggu Kirim Ulang Supplier' },
+  { value: SHIPPING_STATUS.PACKING, icon: 'package', label: 'Sedang Dipersiapkan & Dikemas' },
+  { value: SHIPPING_STATUS.DISPATCHED, icon: 'truck', label: 'Kurir Mengambil Barang (Dispatched)' },
+  { value: SHIPPING_STATUS.OUT_FOR_DELIVERY, icon: 'map-pin', label: 'Menuju Alamat Gudang (Out for Delivery)' },
+  { value: SHIPPING_STATUS.ARRIVED, icon: 'flag', label: 'Armada Tiba di Area Bongkar Muat' },
+  { value: SHIPPING_STATUS.DELAYED, icon: 'alert', label: 'Penundaan Pengiriman / Kendala Rute' },
+  { value: SHIPPING_STATUS.REPLACEMENT, icon: 'truck', label: 'Barang Pengganti Sedang Dikirim (Retur)' },
+  { value: SHIPPING_STATUS.RETURN_PENDING, icon: 'alert', label: 'Ditolak Gudang · Menunggu Kirim Ulang Supplier' },
 ]);
 
-export const ACTIVE_SHIPPING_SUPPLIER_STATUSES = Object.freeze([
+const ACTIVE_SHIPPING_SUPPLIER_STATUSES = Object.freeze([
   'Dikirim ke Gudang CV',
   'Barang Pengganti Dikirim',
   'Diterima Sebagian',
 ]);
 
-export function isOutForDeliveryStatus(status) {
+function isOutForDeliveryStatus(status) {
   const normalized = String(status ?? '').trim().toLowerCase();
   if (!normalized) return false;
   return (
@@ -59,13 +63,9 @@ export function isReadyForWarehouseReceiving(purchase) {
  * karena konfirmasi fisik kedatangan barang sepenuhnya merupakan wewenang Tim Gudang.
  * Status transit antar kota juga ditiadakan agar alur pengiriman lebih ringkas & to-the-point.
  */
-export const SUPPLIER_SHIPPING_STATUS_OPTIONS = Object.freeze([
-  { value: SHIPPING_STATUS.PACKING, label: '📦 Sedang Dipersiapkan & Dikemas' },
-  { value: SHIPPING_STATUS.DISPATCHED, label: '🚚 Kurir Mengambil Barang (Dispatched)' },
-  { value: SHIPPING_STATUS.OUT_FOR_DELIVERY, label: '📍 Menuju Alamat Gudang (Out for Delivery)' },
-  { value: SHIPPING_STATUS.DELAYED, label: '⚠️ Penundaan Pengiriman / Kendala Rute' },
-  { value: SHIPPING_STATUS.REPLACEMENT, label: '🚚 Barang Pengganti Sedang Dikirim (Retur)' },
-]);
+export const SUPPLIER_SHIPPING_STATUS_OPTIONS = Object.freeze(
+  SHIPPING_STATUS_OPTIONS.filter(option => ![SHIPPING_STATUS.ARRIVED, SHIPPING_STATUS.RETURN_PENDING].includes(option.value)),
+);
 
 export function normalizeShippingStatus(status) {
   if (!status) return SHIPPING_STATUS.DISPATCHED;
@@ -76,13 +76,12 @@ export function normalizeShippingStatus(status) {
   return status;
 }
 
-/** Use the same icon and wording as the Supplier dropdown without changing stored values. */
+/** Same wording as the Supplier dropdown without changing stored values; `icon` is a lucide key. */
 export function presentShippingStatus(status, fallback = 'Belum tersedia') {
   const text = String(status ?? '').trim();
-  if (!text) return { icon: 'ℹ️', label: fallback };
+  if (!text) return { icon: 'info', label: fallback };
   const normalized = normalizeShippingStatus(text);
   const option = SHIPPING_STATUS_OPTIONS.find(item => item.value === normalized || item.label === text);
-  if (!option) return { icon: 'ℹ️', label: text };
-  const separator = option.label.indexOf(' ');
-  return { icon: option.label.slice(0, separator), label: option.label.slice(separator + 1) };
+  if (!option) return { icon: 'info', label: text };
+  return { icon: option.icon, label: option.label };
 }

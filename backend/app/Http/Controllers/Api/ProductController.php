@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\ProductUnit;
 use App\Models\PurchaseTransaction;
+use App\Models\SalesOrder;
 use App\Models\WarehouseRequest;
 use App\Services\InventoryTransaction;
 use App\Services\SalesOrderInventory;
@@ -67,14 +68,14 @@ class ProductController extends Controller
         $totalItems = (clone $query)->count();
 
         if ($perPage === -1 || $perPage > 500) {
-            $products = $query->orderBy($sortBy, $sortDir)->get();
+            $products = $query->orderBy($sortBy, $sortDir)->limit(5000)->get();
             $paginated = [
                 'current_page' => 1,
                 'data' => $products,
-                'from' => $totalItems > 0 ? 1 : 0,
+                'from' => $products->count() > 0 ? 1 : 0,
                 'last_page' => 1,
-                'per_page' => $totalItems,
-                'to' => $totalItems,
+                'per_page' => $products->count(),
+                'to' => $products->count(),
                 'total' => $totalItems,
             ];
         } else {
@@ -241,6 +242,7 @@ class ProductController extends Controller
             $locked = Product::whereKey($product->id)->lockForUpdate()->firstOrFail();
             abort_if(DB::table('sales_order_allocations')->where('product_id', $locked->id)->exists(), 409, 'Barang sedang dialokasikan ke pesanan dan tidak dapat dihapus.');
             abort_if($this->hasOpenProcurement($locked->sku), 409, 'Barang masih digunakan pengadaan aktif dan tidak dapat diarsipkan.');
+            abort_if($this->hasActiveSalesOrder($locked->sku), 409, 'Barang masih tercantum pada pesanan aktif dan tidak dapat diarsipkan.');
             $locked->delete();
         });
 
@@ -340,11 +342,13 @@ class ProductController extends Controller
             'description' => 'nullable|string',
         ]);
 
-        $category->update($validated);
+        DB::transaction(function () use ($category, $oldName, $validated) {
+            $category->update($validated);
 
-        if ($oldName !== $validated['name']) {
-            Product::where('category', $oldName)->update(['category' => $validated['name']]);
-        }
+            if ($oldName !== $validated['name']) {
+                Product::withTrashed()->where('category', $oldName)->update(['category' => $validated['name']]);
+            }
+        });
 
         return response()->json([
             'success' => true,
@@ -359,7 +363,7 @@ class ProductController extends Controller
     public function destroyCategory(int $id): JsonResponse
     {
         $category = ProductCategory::findOrFail($id);
-        $productCount = Product::where('category', $category->name)->count();
+        $productCount = Product::withTrashed()->where('category', $category->name)->count();
 
         if ($productCount > 0) {
             return response()->json([
@@ -448,10 +452,10 @@ class ProductController extends Controller
 
         InventoryTransaction::run(function () use ($unit, $oldName, $validated) {
             if ($oldName !== $validated['name']) {
-                foreach (Product::where('unit', $oldName)->orderBy('id')->lockForUpdate()->get() as $product) {
-                    abort_if(DB::table('sales_order_allocations')->where('product_id', $product->id)->exists() || $this->hasOpenProcurement($product->sku), 409, 'Satuan barang tidak dapat diubah selama ada alokasi atau pengadaan aktif.');
+                foreach (Product::withTrashed()->where('unit', $oldName)->orderBy('id')->lockForUpdate()->get() as $product) {
+                    abort_if(DB::table('sales_order_allocations')->where('product_id', $product->id)->exists() || $this->hasOpenProcurement($product->sku) || $this->hasActiveSalesOrder($product->sku), 409, 'Satuan barang tidak dapat diubah selama ada alokasi, pesanan, atau pengadaan aktif.');
                 }
-                Product::where('unit', $oldName)->update(['unit' => $validated['name']]);
+                Product::withTrashed()->where('unit', $oldName)->update(['unit' => $validated['name']]);
             }
             $unit->update($validated);
         });
@@ -469,7 +473,7 @@ class ProductController extends Controller
     public function destroyUnit(int $id): JsonResponse
     {
         $unit = ProductUnit::findOrFail($id);
-        $productCount = Product::where('unit', $unit->name)->count();
+        $productCount = Product::withTrashed()->where('unit', $unit->name)->count();
 
         if ($productCount > 0) {
             return response()->json([
@@ -679,6 +683,20 @@ class ProductController extends Controller
     private function hasOpenProcurement(string $sku): bool
     {
         return isset($this->openProcurementSkus()[$sku]);
+    }
+
+    private function hasActiveSalesOrder(string $sku): bool
+    {
+        $needle = mb_strtolower($sku);
+        foreach (SalesOrder::whereNotIn('status', ['Selesai', 'Ditolak'])->get(['items']) as $order) {
+            foreach ((array) $order->items as $item) {
+                if (mb_strtolower((string) ($item['sku'] ?? '')) === $needle) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -3,7 +3,6 @@ import { createInertiaApp, Link } from '@inertiajs/vue3';
 import RootLayout from './App.vue';
 import './style.css';
 import './services/realtime';
-import { initEcho } from './services/echo';
 
 const pages = import.meta.glob('./views/**/*.vue');
 const CHUNK_RELOAD_KEY = 'alpharo_chunk_reload_at';
@@ -62,5 +61,3 @@ createInertiaApp({
   },
   progress: { color: '#2563eb' },
 });
-
-initEcho();

@@ -20,12 +20,12 @@ export const ALPHARO_INFO = Object.freeze({
   bankHolder: 'CV ALPHARO ARTHA JAYA',
 });
 
-export function wordsWithoutCurrency(amount) {
+function wordsWithoutCurrency(amount) {
   const withCurrency = formatTerbilang(amount);
   return withCurrency.replace(/\s+Rupiah$/i, '').trim();
 }
 
-export function parseFlexibleDate(dateStr) {
+function parseFlexibleDate(dateStr) {
   const raw = String(dateStr || '').trim();
   if (/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.test(raw)) {
     const [, d, m, y] = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);

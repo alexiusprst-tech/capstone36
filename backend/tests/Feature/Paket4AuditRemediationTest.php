@@ -6,7 +6,6 @@ use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\ProductUnit;
 use App\Models\User;
-use App\Services\JiraService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -39,26 +38,5 @@ class Paket4AuditRemediationTest extends TestCase
 
         $this->assertTrue(collect($catRes->json('data'))->contains('name', 'Kategori Belum Terdaftar'));
         $this->assertTrue(collect($unitRes->json('data'))->contains('name', 'SET-BARU'));
-    }
-
-    public function test_aud015_jira_service_reads_from_config_cache_safe_values(): void
-    {
-        config([
-            'services.jira.host' => 'https://example.atlassian.net/',
-            'services.jira.email' => 'bot@example.test',
-            'services.jira.token' => 'test-token',
-            'services.jira.project_key' => 'CAPS',
-        ]);
-
-        $service = new JiraService;
-        $ref = new \ReflectionClass($service);
-
-        $hostProp = $ref->getProperty('host');
-        $emailProp = $ref->getProperty('email');
-        $projectProp = $ref->getProperty('projectKey');
-
-        $this->assertSame('https://example.atlassian.net', $hostProp->getValue($service));
-        $this->assertSame('bot@example.test', $emailProp->getValue($service));
-        $this->assertSame('CAPS', $projectProp->getValue($service));
     }
 }

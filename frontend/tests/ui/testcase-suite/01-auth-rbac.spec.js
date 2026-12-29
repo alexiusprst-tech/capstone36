@@ -5,7 +5,7 @@ import { api, loginViaUi, openStaffPage, uid } from './_helpers';
 test.describe('Sheet 01 — Autentikasi, Password, Profil, Notifikasi & RBAC', () => {
   test.describe.configure({ mode: 'serial' });
 
-  test('[TC.Auth.001.001] Login valid mengarahkan setiap role internal dan supplier ke dashboard masing-masing', async ({ browser }, info) => {
+  test('[TC.Auth.001.001] Login valid mengarahkan setiap 7 role (internal, client & supplier) ke halaman beranda masing-masing', async ({ browser }, info) => {
     test.setTimeout(90000);
     const cases = [
       ['marketing@example.test', /\/marketing\/dashboard$/],
@@ -13,6 +13,7 @@ test.describe('Sheet 01 — Autentikasi, Password, Profil, Notifikasi & RBAC', (
       ['administrasi@example.test', /\/administration\/dashboard$/],
       ['warehouse@example.test', /\/warehouse\/dashboard$/],
       ['finance@example.test', /\/finance\/dashboard$/],
+      ['client@example.test', /\/portal(\?.*)?$/],
       ['supplier@example.test', /\/supplier\/portal/],
     ];
     for (const [email, expectedUrl] of cases) {
@@ -127,11 +128,14 @@ test.describe('Sheet 01 — Autentikasi, Password, Profil, Notifikasi & RBAC', (
     expect(forbiddenApi.status).toBe(403);
   });
 
-  test('[TC.Auth.003.003] Logout mengakhiri sesi server dan mencegah akses kembali ke halaman internal', async ({ page }) => {
+  test('[TC.Auth.003.003] Logout mengakhiri sesi server, mengarahkan ke Portal Publik, dan mencegah akses kembali ke halaman internal', async ({ page }, testInfo) => {
     await signIn(page, 'WAREHOUSE');
     await page.goto('/warehouse/dashboard');
+    if (testInfo.project.use.isMobile) {
+      await page.getByRole('button', { name: 'Buka navigasi', exact: true }).click();
+    }
     await page.getByRole('button', { name: 'Keluar dari sistem', exact: true }).first().click();
-    await expect(page).toHaveURL(/\/login$/);
+    await expect(page).toHaveURL(/\/portal(\?.*)?$/);
     await page.goto('/warehouse/dashboard');
     await expect(page).toHaveURL(/\/login\?redirect=/);
   });
@@ -160,7 +164,13 @@ test.describe('Sheet 01 — Autentikasi, Password, Profil, Notifikasi & RBAC', (
     await signIn(page, 'MARKETING');
     await page.goto('/marketing/notifications');
     await expect(page.getByRole('heading', { name: 'Pusat Notifikasi Terpadu' })).toBeVisible();
+    await page.getByRole('button', { name: 'Buka pusat notifikasi', exact: true }).click();
+    const popover = page.locator('#notification-panel');
+    await expect(popover).toBeVisible();
+    await expect(popover.locator('.ui-count')).toHaveText(/^\d+$/);
+    await expect(popover).not.toContainText(/\d+\s+Baru/);
+    await page.getByRole('button', { name: 'Buka pusat notifikasi', exact: true }).click();
     await page.getByRole('button', { name: 'Tandai Semua Sudah Dibaca' }).click();
-    await expect(page.getByText('0 Belum Dibaca')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Belum Dibaca\s+0$/ })).toBeVisible();
   });
 });

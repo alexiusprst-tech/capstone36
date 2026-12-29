@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Driver;
+use App\Models\SalesOrderShipment;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class DriverController extends Controller
@@ -32,13 +35,17 @@ class DriverController extends Controller
     {
         $validated = $this->validatePayload($request);
         $name = trim($validated['name']);
-        $this->assertUniqueName($name);
 
-        $driver = Driver::create([
-            'name' => $name,
-            'phone' => $this->nullableTrim($validated['phone'] ?? null),
-            'is_active' => array_key_exists('is_active', $validated) ? (bool) $validated['is_active'] : true,
-        ]);
+        $driver = DB::transaction(function () use ($validated, $name) {
+            Driver::query()->orderByDesc('id')->limit(1)->lockForUpdate()->get();
+            $this->assertUniqueName($name);
+
+            return Driver::create([
+                'name' => $name,
+                'phone' => $this->nullableTrim($validated['phone'] ?? null),
+                'is_active' => array_key_exists('is_active', $validated) ? (bool) $validated['is_active'] : true,
+            ]);
+        }, 3);
 
         return response()->json([
             'success' => true,
@@ -51,13 +58,17 @@ class DriverController extends Controller
     {
         $validated = $this->validatePayload($request);
         $name = trim($validated['name']);
-        $this->assertUniqueName($name, $driver->id);
 
-        $driver->update([
-            'name' => $name,
-            'phone' => $this->nullableTrim($validated['phone'] ?? null),
-            'is_active' => array_key_exists('is_active', $validated) ? (bool) $validated['is_active'] : $driver->is_active,
-        ]);
+        DB::transaction(function () use ($driver, $validated, $name) {
+            $locked = Driver::whereKey($driver->id)->lockForUpdate()->firstOrFail();
+            $this->assertUniqueName($name, $locked->id);
+
+            $locked->update([
+                'name' => $name,
+                'phone' => $this->nullableTrim($validated['phone'] ?? null),
+                'is_active' => array_key_exists('is_active', $validated) ? (bool) $validated['is_active'] : $locked->is_active,
+            ]);
+        }, 3);
 
         return response()->json([
             'success' => true,
@@ -69,7 +80,17 @@ class DriverController extends Controller
     public function destroy(Driver $driver): JsonResponse
     {
         $name = $driver->name;
-        $driver->delete();
+        DB::transaction(function () use ($driver) {
+            $locked = Driver::whereKey($driver->id)->lockForUpdate()->firstOrFail();
+            if (Schema::hasTable('sales_order_shipments')) {
+                $inActiveShipment = SalesOrderShipment::query()
+                    ->whereNull('received_at')
+                    ->whereRaw('LOWER(driver_name) = ?', [mb_strtolower($locked->name)])
+                    ->exists();
+                abort_if($inActiveShipment, 409, 'Driver masih tercatat pada pengiriman aktif yang belum selesai diterima.');
+            }
+            $locked->delete();
+        }, 3);
 
         return response()->json([
             'success' => true,

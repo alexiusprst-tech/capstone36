@@ -6,16 +6,30 @@ import MaterialRequestsPanel from '../../components/common/MaterialRequestsPanel
 import ProcurementPurchasesPanel from '../../components/common/ProcurementPurchasesPanel.vue';
 import { useRoute, useRouter } from '../../navigation';
 import { orderWorkflow, orderError } from '../../services/orderWorkflow';
-import { storeActions } from '../../stores/mockData';
+import { store, storeActions } from '../../stores/mockData';
 import { useToast } from '../../services/toast';
 
 const route = useRoute(), router = useRouter(), toast = useToast();
 const activeTab = computed(() => ['requests', 'inbound', 'fulfillment'].includes(route.query.tab) ? route.query.tab : 'requests');
-const tabs = [
-  { key: 'requests', label: 'Pengajuan Kebutuhan (Material Request)' },
-  { key: 'inbound', label: 'Penerimaan Fisik & Resi Supplier' },
-  { key: 'fulfillment', label: 'Pemenuhan Order Proyek' },
-];
+const tabCounts = computed(() => {
+  const requests = (store.warehouseRequests || []).filter(
+    (r) => ['MENUNGGU_FINANCE', 'Draft', 'Menunggu Verifikasi'].includes(r.status),
+  ).length;
+  const inbound = (store.purchases || []).filter(
+    (p) => ['Dikirim ke Gudang CV', 'Barang Pengganti Dikirim'].includes(p.supplier_status)
+      && p.status !== 'DITERIMA_GUDANG' && p.status !== 'DIBATALKAN',
+  ).length;
+  const orderSource = orders.value.length ? orders.value : (store.orders || []);
+  const fulfillment = orderSource.filter(
+    (o) => o.serverManaged && o.status === 'Draft' && o.warehouseRequestedAt && !o.warehouseApprovedAt,
+  ).length;
+  return { requests, inbound, fulfillment };
+});
+const tabs = computed(() => [
+  { key: 'requests', label: 'Pengajuan Kebutuhan', count: tabCounts.value.requests },
+  { key: 'inbound', label: 'Penerimaan Barang Supplier', count: tabCounts.value.inbound },
+  { key: 'fulfillment', label: 'Kesiapan Stok Pesanan', count: tabCounts.value.fulfillment },
+]);
 const orders = ref([]), loading = ref(false), refreshing = ref(false), hasLoadedOrders = ref(false), error = ref('');
 const approvingOrder = ref('');
 const prefillOrder = ref(null);
@@ -100,7 +114,7 @@ onMounted(() => {
 });
 
 watch(activeTab, tab => {
-  if (tab === 'fulfillment' && !hasLoadedOrders.value) void loadOrders();
+  if (tab === 'fulfillment') void loadOrders();
 });
 </script>
 <template>
@@ -112,7 +126,7 @@ watch(activeTab, tab => {
       </div>
     </template>
     <div class="space-y-5">
-      <div class="flex flex-wrap gap-2" role="group" aria-label="Alur pengadaan">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-2.5" role="group" aria-label="Alur pengadaan">
         <button
           v-for="tab in tabs"
           :key="tab.key"
@@ -121,7 +135,10 @@ watch(activeTab, tab => {
           class="ui-tab"
           :class="{ 'ui-tab-active': activeTab === tab.key }"
           @click="switchTab(tab.key)"
-        >{{ tab.label }}</button>
+        >
+          <span>{{ tab.label }}</span>
+          <span class="ui-count">{{ tab.count }}</span>
+        </button>
       </div>
       <MaterialRequestsPanel
         v-if="activeTab === 'requests'"

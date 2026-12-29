@@ -86,36 +86,58 @@
       {{ warehouseShipmentState.error }}
     </p>
 
-    <!-- FILTER TABS & SEARCH -->
-    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-4">
-      <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Status pengiriman">
-        <button
-          v-for="st in filterTabs"
-          :key="st"
-          type="button"
-          class="ui-tab"
-          :class="{ 'ui-tab-active': activeFilter === st }"
-          :aria-pressed="activeFilter === st"
-          @click="activeFilter = st"
-        >
-          {{ st }}
-        </button>
-      </div>
-
-      <div class="relative w-full lg:w-80">
-        <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-        <input
-          v-model="searchQuery"
-          type="search"
-          aria-label="Cari pesanan atau pengiriman"
-          placeholder="Cari No. Pengiriman, No. Order / Resi, Instansi..."
-          class="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg bg-white text-slate-800 focus:outline-none focus:border-alpharo-600"
-        />
-      </div>
+    <!-- FILTER TABS (MARKETING TAB STANDARD: FULL-WIDTH WRAP, NO OUTER CARD) -->
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-2.5 mb-4" role="group" aria-label="Status pengiriman">
+      <button
+        v-for="st in filterTabs"
+        :key="st"
+        type="button"
+        class="ui-tab"
+        :class="{ 'ui-tab-active': activeFilter === st }"
+        :aria-pressed="activeFilter === st"
+        @click="activeFilter = st"
+      >
+        <span>{{ st }}</span>
+        <span class="ui-count">{{ filterTabCount(st) }}</span>
+      </button>
     </div>
 
     <!-- UNIFIED QUEUE & SHIPMENTS TABLE -->
     <div class="ui-panel bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden">
+      <div class="px-4 py-3 bg-slate-50/70 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-sm font-semibold text-slate-900">Antrean &amp; Riwayat Pengiriman</h2>
+          <span class="ui-count">{{ filteredRows.length }}</span>
+          <button
+            v-if="activeFilter !== 'Semua' || searchQuery.trim()"
+            type="button"
+            class="ml-1 text-xs font-medium text-alpharo-600 hover:text-alpharo-700 hover:underline cursor-pointer"
+            @click="activeFilter = 'Semua'; searchQuery = ''"
+          >
+            Reset filter
+          </button>
+        </div>
+
+        <div class="relative w-full sm:w-72 lg:w-80 shrink-0">
+          <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            v-model="searchQuery"
+            type="text"
+            aria-label="Cari pesanan atau pengiriman"
+            placeholder="Cari No. Pengiriman, Order, Resi, Instansi..."
+            class="w-full min-h-[36px] pl-9 pr-8 py-1.5 text-[13px] border border-slate-300 rounded-lg bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
+          />
+          <button
+            v-if="searchQuery"
+            type="button"
+            aria-label="Hapus pencarian pengiriman"
+            class="ui-icon-btn ui-btn-ghost absolute right-0.5 top-1/2 -translate-y-1/2"
+            @click="searchQuery = ''"
+          >
+            <X class="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
       <div class="overflow-x-auto">
         <table class="ui-table-wide ui-table w-full text-left text-xs border-collapse">
           <thead>
@@ -185,6 +207,7 @@
                 <template v-if="row.kind === 'shipment'">
                   <div class="font-semibold text-slate-900 whitespace-nowrap">{{ row.courier_name }}</div>
                   <div class="font-mono font-semibold text-alpharo-700 mt-0.5 whitespace-nowrap select-all">
+                    {{ row.tracking_number || row.order_number || '-' }}
                   </div>
                   <div v-if="row.driver_name" class="text-slate-600 mt-0.5">
                     Pengemudi: {{ row.driver_name }}
@@ -339,7 +362,7 @@
 
         <div>
           <label for="shipment-driver" class="block font-semibold text-slate-700 mb-1">
-            Nama Pengemudi (Sesuai Surat Jalan SPJ)
+            Nama Pengemudi
           </label>
           <input
             id="shipment-driver"
@@ -555,7 +578,7 @@
       size="lg"
     >
       <div class="space-y-5 text-xs">
-        <form class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3" @submit.prevent="submitDriverForm">
+        <form class="rounded-xl bg-slate-50/70 p-4 space-y-3" @submit.prevent="submitDriverForm">
           <div class="flex items-center justify-between gap-2">
             <h3 class="font-semibold text-slate-900">
               {{ editingDriverId ? 'Ubah Data Driver' : 'Tambah Driver Baru' }}
@@ -639,7 +662,7 @@
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="font-semibold text-slate-900">{{ drv.name }}</span>
                   <span
-                    class="rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                    class="rounded-full px-2 py-0.5 text-xs font-semibold"
                     :class="drv.is_active ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-slate-100 text-slate-600 border border-slate-200'"
                   >
                     {{ drv.is_active ? 'Aktif' : 'Nonaktif' }}
@@ -706,6 +729,7 @@ import {
   Trash2,
   Truck,
   Users,
+  X,
 } from 'lucide-vue-next';
 
 const toast = useToast();
@@ -889,6 +913,11 @@ const unifiedRows = computed(() => {
 
   return [...queueRows, ...shipmentRows];
 });
+
+function filterTabCount(status) {
+  if (status === 'Semua') return unifiedRows.value.length;
+  return unifiedRows.value.filter((row) => row.filterGroup === status).length;
+}
 
 const filteredRows = computed(() => {
   const keyword = searchQuery.value.trim().toLowerCase();

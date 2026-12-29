@@ -8,12 +8,29 @@ import { customerProfile } from '../services/customerProfile.js';
 
 function withOrderCustomerProfile(order) {
   const client = store.clients.find(client => client.serverManaged && client.id === Number(order.clientId));
-  return client ? { ...order, customerProfile: { ...customerProfile(client), ...(order.customerProfile || {}), code: client.code, name: client.name } } : order;
+  if (!client) return order;
+  const existingProfile = order.customerProfile && (!order.customerProfile.code || order.customerProfile.code === client.code)
+    ? order.customerProfile
+    : {};
+  return { ...order, customerProfile: { ...customerProfile(client), ...existingProfile, code: client.code, name: client.name } };
+}
+
+function buildAvatarSvg(name) {
+  const cleaned = String(name || '')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/\b(Ir|Drs|Dr|H|Hj|S\.[A-Za-z]+|M\.[A-Za-z]+)\.?/gi, ' ')
+    .replace(/[^A-Za-z0-9\s]/g, ' ')
+    .trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  const initials = parts.length >= 2
+    ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+    : (parts[0]?.slice(0, 2).toUpperCase() || 'AA');
+  return `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="32" fill="%231e3a8a"/><text x="32" y="39" font-family="Arial,sans-serif" font-size="22" font-weight="700" fill="%23ffffff" text-anchor="middle">${initials}</text></svg>`;
 }
 
 export { STORAGE_KEY, LEGACY_CUSTOMERS_KEY, prepareStorageSnapshot, saveStateToStorage } from '../services/storageManager.js';
 import { STORAGE_KEY, LEGACY_CUSTOMERS_KEY, prepareStorageSnapshot, saveStateToStorage } from '../services/storageManager.js';
-export function legacyCustomersBackup(serverClients = []) {
+function legacyCustomersBackup(serverClients = []) {
   try {
     const serverCodes = new Set(
       (Array.isArray(serverClients) ? serverClients : [])
@@ -41,7 +58,7 @@ export function legacyCustomersBackup(serverClients = []) {
 const defaultData = {
   wilayahDki: WILAYAH_DKI,
   companyBankAccount: {
-    bankName: 'Bank BCA',
+    bankName: 'Bank DKI Jakarta',
     accountNumber: '52323628813',
     accountHolder: 'CV ALPHARO ARTHA JAYA',
   },
@@ -50,7 +67,7 @@ const defaultData = {
     name: 'Budi Hartono, S.T.',
     email: 'marketing@alpharo.co.id',
     role: 'MARKETING',
-    avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150&auto=format&fit=crop&q=80',
+    avatar: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="32" fill="%231e3a8a"/><text x="32" y="39" font-family="Arial,sans-serif" font-size="22" font-weight="700" fill="%23ffffff" text-anchor="middle">AA</text></svg>',
     phone: '0812-3456-7890',
     division: 'Divisi Pemasaran & Kontrak',
   },
@@ -69,853 +86,10 @@ const defaultData = {
     { id: 3, name: 'Rina Wijaya, S.E.', email: 'rina.wijaya@alpharo.co.id', phone: '0815-9922-3344', title: 'Marketing Representative' },
     { id: 4, name: 'Siti Rahma', email: 'siti.rahma@alpharo.co.id', phone: '0817-6655-4433', title: 'Education Sector Specialist' },
   ],
-  clients: [
-    {
-      id: 1,
-      code: 'CS00001',
-      name: 'SMA 9',
-      orgFullName: 'SEKOLAH MENENGAH ATAS NEGERI 9 JAKARTA',
-      orgShortName: 'SMAN 9',
-      address: 'Jl. SMU 9, Halim Perdanakusuma, Kelurahan Kebon Pala, Kecamatan Makasar, Kota Jakarta Timur, DKI Jakarta',
-      province: 'DKI JAKARTA',
-      city: 'JAKARTA TIMUR',
-      district: 'Makasar',
-      subdistrict: 'Kebon Pala',
-      postalCode: '13650',
-      contactPerson: 'Bpk. supri',
-      phone: '081316673264',
-      email: 'adm@sma9jkt.sch.id',
-      npwp: '01.234.567.8-001.000',
-      letterheadAddress: 'Jl. SMU 9, Halim Perdanakusuma, Kebon Pala, Makasar, Jakarta Timur',
-      letterheadCity: 'Jakarta Timur',
-      orgPhone: '021-8091234',
-      fax: '021-8091235',
-      website: 'https://sma9jkt.sch.id',
-      status: 'Aktif',
-      type: 'Instansi Pendidikan',
-      totalOrders: 3,
-      totalTransaction: 54000000,
-      createdAt: '2025-01-15',
-      version: 1,
-      serverManaged: true,
-    },
-    {
-      id: 2,
-      code: 'CS00002',
-      name: 'SMA 14 JAKARTA',
-      orgFullName: 'SEKOLAH MENENGAH ATAS NEGERI 14 JAKARTA',
-      orgShortName: 'SMAN 14',
-      address: 'Jalan SMA XIV (atau Jl. SMA Barat / Jl. SMAN 14 Barat I No. 6), Kelurahan Cililitan / Cawang, Kecamatan Kramat Jati, Jakarta Timur',
-      province: 'DKI JAKARTA',
-      city: 'JAKARTA TIMUR',
-      district: 'Kramat Jati',
-      subdistrict: 'Cililitan',
-      postalCode: '13640',
-      contactPerson: 'Bu Nis Kepsek',
-      phone: '087887744383',
-      email: 'sman14dkijakarta@gmail.com',
-      npwp: '01.234.567.8-002.000',
-      letterheadAddress: 'Jalan SMA XIV, Kelurahan Cililitan, Kecamatan Kramat Jati, Jakarta Timur',
-      letterheadCity: 'Jakarta Timur',
-      orgPhone: '021-8092345',
-      fax: '021-8092346',
-      website: 'https://sman14jkt.sch.id',
-      status: 'Aktif',
-      type: 'Instansi Pendidikan',
-      totalOrders: 2,
-      totalTransaction: 32000000,
-      createdAt: '2025-02-10',
-      version: 1,
-      serverManaged: true,
-    },
-    {
-      id: 3,
-      code: 'CS00003',
-      name: 'SMA PKP',
-      orgFullName: 'SEKOLAH MENENGAH ATAS PKP JAKARTA ISLAMIC SCHOOL',
-      orgShortName: 'SMA PKP',
-      address: 'I. Lkr. Pkp No.1, RT.1/RW.8, Klp. Dua Wetan, Kec. Ciracas, Kota Jakarta Timur, Daerah Khusus Ibukota Jakarta 13730',
-      province: 'DKI JAKARTA',
-      city: 'JAKARTA TIMUR',
-      district: 'Ciracas',
-      subdistrict: 'Kelapa Dua Wetan',
-      postalCode: '13730',
-      contactPerson: 'IBU SHIFA',
-      phone: '083870292444',
-      email: 'smapkp@yahoo.com',
-      npwp: '01.234.567.8-003.000',
-      letterheadAddress: 'Jl. Lkr. Pkp No.1, RT.1/RW.8, Klp. Dua Wetan, Ciracas, Jakarta Timur',
-      letterheadCity: 'Jakarta Timur',
-      orgPhone: '021-8710234',
-      fax: '021-8710235',
-      website: 'https://smapkp.sch.id',
-      status: 'Aktif',
-      type: 'Instansi Pendidikan',
-      totalOrders: 1,
-      totalTransaction: 15500000,
-      createdAt: '2025-03-01',
-      version: 1,
-      serverManaged: true,
-    },
-    {
-      id: 4,
-      code: 'CS00004',
-      name: 'SMAN 30 JAKARTA',
-      orgFullName: 'SEKOLAH MENENGAH ATAS NEGERI 30 JAKARTA',
-      orgShortName: 'SMAN 30',
-      address: 'Jl. Jend. A. Yani No.43A, Kelurahan Cempaka Putih Timur, Kecamatan Cempaka Putih, Jakarta Pusat, DKI Jakarta 10510',
-      province: 'DKI JAKARTA',
-      city: 'JAKARTA PUSAT',
-      district: 'Cempaka Putih',
-      subdistrict: 'Cempaka Putih Timur',
-      postalCode: '10510',
-      contactPerson: 'BU MURTI',
-      phone: '081399224967',
-      email: 'info@sman30-jkt.sch.id',
-      npwp: '01.234.567.8-004.000',
-      letterheadAddress: 'Jl. Jend. A. Yani No.43A, Cempaka Putih Timur, Jakarta Pusat',
-      letterheadCity: 'Jakarta Pusat',
-      orgPhone: '021-4241234',
-      fax: '021-4241235',
-      website: 'https://sman30-jkt.sch.id',
-      status: 'Aktif',
-      type: 'Instansi Pendidikan',
-      totalOrders: 2,
-      totalTransaction: 28000000,
-      createdAt: '2025-03-15',
-      version: 1,
-      serverManaged: true,
-    },
-    {
-      id: 5,
-      code: 'CS00005',
-      name: 'SMAN 39 JAKARTA',
-      orgFullName: 'SEKOLAH MENENGAH ATAS NEGERI 39 JAKARTA',
-      orgShortName: 'SMAN 39',
-      address: 'Jl. R.A. Fadillah, Cijantung, Kelurahan Baru, Kecamatan Pasar Rebo, Jakarta Timur, DKI Jakarta, kode pos 13780',
-      province: 'DKI JAKARTA',
-      city: 'JAKARTA TIMUR',
-      district: 'Pasar Rebo',
-      subdistrict: 'Baru',
-      postalCode: '13780',
-      contactPerson: 'BU EKA KEPSEK',
-      phone: '081574326913',
-      email: 'sman39jakarta@gmail.com',
-      npwp: '01.234.567.8-005.000',
-      letterheadAddress: 'Jl. R.A. Fadillah, Cijantung, Pasar Rebo, Jakarta Timur',
-      letterheadCity: 'Jakarta Timur',
-      orgPhone: '021-8770123',
-      fax: '021-8770124',
-      website: 'https://sman39jakarta.sch.id',
-      status: 'Aktif',
-      type: 'Instansi Pendidikan',
-      totalOrders: 1,
-      totalTransaction: 19000000,
-      createdAt: '2025-04-02',
-      version: 1,
-      serverManaged: true,
-    },
-    {
-      id: 6,
-      code: 'CS00006',
-      name: 'SMAN 42 JAKARTA',
-      orgFullName: 'SEKOLAH MENENGAH ATAS NEGERI 42 JAKARTA',
-      orgShortName: 'SMAN 42',
-      address: 'Jl. Rajawali Raya / Jl. Rajawali – Halim Perdanakusuma, Kelurahan Halim Perdanakusuma, Kecamatan Makasar, Jakarta Timur, 13610.',
-      province: 'DKI JAKARTA',
-      city: 'JAKARTA TIMUR',
-      district: 'Makasar',
-      subdistrict: 'Halim Perdanakusuma',
-      postalCode: '13610',
-      contactPerson: 'BU NURAY BENDAHARA',
-      phone: '08561072635',
-      email: 'sman42jaktim@gmail.com',
-      npwp: '01.234.567.8-006.000',
-      letterheadAddress: 'Jl. Rajawali Raya, Halim Perdanakusuma, Makasar, Jakarta Timur',
-      letterheadCity: 'Jakarta Timur',
-      orgPhone: '021-8001234',
-      fax: '021-8001235',
-      website: 'https://sman42jakarta.sch.id',
-      status: 'Aktif',
-      type: 'Instansi Pendidikan',
-      totalOrders: 0,
-      totalTransaction: 0,
-      createdAt: '2025-04-18',
-      version: 1,
-      serverManaged: true,
-    },
-    {
-      id: 7,
-      code: 'CS00007',
-      name: 'SMAN 58 JAKARTA',
-      orgFullName: 'SEKOLAH MENENGAH ATAS NEGERI 58 JAKARTA',
-      orgShortName: 'SMAN 58',
-      address: 'Jl. Raya Ciracas No. 2, RT.007/RW.003, Kelurahan Ciracas, Kecamatan Ciracas, Kota Jakarta Timur, DKI Jakarta 13740',
-      province: 'DKI JAKARTA',
-      city: 'JAKARTA TIMUR',
-      district: 'Ciracas',
-      subdistrict: 'Ciracas',
-      postalCode: '13740',
-      contactPerson: 'BU DIAH KEPSEK',
-      phone: '081218012250',
-      email: 'admin@sman58-jkt.sch.id',
-      npwp: '01.234.567.8-007.000',
-      letterheadAddress: 'Jl. Raya Ciracas No. 2, Ciracas, Jakarta Timur',
-      letterheadCity: 'Jakarta Timur',
-      orgPhone: '021-8711234',
-      fax: '021-8711235',
-      website: 'https://sman58-jkt.sch.id',
-      status: 'Aktif',
-      type: 'Instansi Pendidikan',
-      totalOrders: 0,
-      totalTransaction: 0,
-      createdAt: '2025-05-01',
-      version: 1,
-      serverManaged: true,
-    },
-    {
-      id: 8,
-      code: 'CS00008',
-      name: 'SMAN 62 JAKARTA',
-      orgFullName: 'SEKOLAH MENENGAH ATAS NEGERI 62 JAKARTA',
-      orgShortName: 'SMAN 62',
-      address: 'Jl. Raya Jakarta-Bogor, RT.13/RW.11, Kramat Jati, Kec. Kramat jati, Kota Jakarta Timur, Daerah Khusus Ibukota Jakarta 13540',
-      province: 'DKI JAKARTA',
-      city: 'JAKARTA TIMUR',
-      district: 'Kramat Jati',
-      subdistrict: 'Kramat Jati',
-      postalCode: '13540',
-      contactPerson: 'PAK WAHYU SMA 62',
-      phone: '085213138444',
-      email: 'sman62enamdua@gmail.com',
-      npwp: '01.234.567.8-008.000',
-      letterheadAddress: 'Jl. Raya Jakarta-Bogor, Kramat Jati, Jakarta Timur',
-      letterheadCity: 'Jakarta Timur',
-      orgPhone: '021-8093456',
-      fax: '021-8093457',
-      website: 'https://sman62jkt.sch.id',
-      status: 'Aktif',
-      type: 'Instansi Pendidikan',
-      totalOrders: 0,
-      totalTransaction: 0,
-      createdAt: '2025-05-14',
-      version: 1,
-      serverManaged: true,
-    },
-    {
-      id: 9,
-      code: 'CS00009',
-      name: 'SMAN 64 JAKARTA',
-      orgFullName: 'SEKOLAH MENENGAH ATAS NEGERI 64 JAKARTA',
-      orgShortName: 'SMAN 64',
-      address: 'Jl. Raya Cipayung, Cipayung, Kecamatan Cipayung, Kota Jakarta Timur, DKI Jakarta 13840',
-      province: 'DKI JAKARTA',
-      city: 'JAKARTA TIMUR',
-      district: 'Cipayung',
-      subdistrict: 'Cipayung',
-      postalCode: '13840',
-      contactPerson: 'BU INDAH SMA 64',
-      phone: '081290565304',
-      email: 'sman64jkt@gmail.com',
-      npwp: '01.234.567.8-009.000',
-      letterheadAddress: 'Jl. Raya Cipayung, Cipayung, Jakarta Timur',
-      letterheadCity: 'Jakarta Timur',
-      orgPhone: '021-8441234',
-      fax: '021-8441235',
-      website: 'https://sman64jkt.sch.id',
-      status: 'Aktif',
-      type: 'Instansi Pendidikan',
-      totalOrders: 0,
-      totalTransaction: 0,
-      createdAt: '2025-05-20',
-      version: 1,
-      serverManaged: true,
-    },
-    {
-      id: 10,
-      code: 'CS00010',
-      name: 'SMAN 67 JAKARTA',
-      orgFullName: 'SEKOLAH MENENGAH ATAS NEGERI 67 JAKARTA',
-      orgShortName: 'SMAN 67',
-      address: 'alan Squadron, Kelurahan Halim Perdanakusuma, Kecamatan Makasar, Jakarta Timur, DKI Jakarta 13610',
-      province: 'DKI JAKARTA',
-      city: 'JAKARTA TIMUR',
-      district: 'Makasar',
-      subdistrict: 'Halim Perdanakusuma',
-      postalCode: '13610',
-      contactPerson: 'PAK GATOT SMA 67',
-      phone: '087757770321',
-      email: 'info@sman67-jkt.sch.id',
-      npwp: '01.234.567.8-010.000',
-      letterheadAddress: 'Jl. Squadron, Halim Perdanakusuma, Makasar, Jakarta Timur',
-      letterheadCity: 'Jakarta Timur',
-      orgPhone: '021-8002345',
-      fax: '021-8002346',
-      website: 'https://sman67-jkt.sch.id',
-      status: 'Aktif',
-      type: 'Instansi Pendidikan',
-      totalOrders: 0,
-      totalTransaction: 0,
-      createdAt: '2025-06-01',
-      version: 1,
-      serverManaged: true,
-    },
-    {
-      id: 11,
-      code: 'CS00011',
-      name: 'SMAN 68 JAKARTA',
-      orgFullName: 'SEKOLAH MENENGAH ATAS NEGERI 68 JAKARTA',
-      orgShortName: 'SMAN 68',
-      address: 'Jalan Salemba Raya No. 18, Kelurahan Kenari, Kecamatan Senen, Kota Jakarta Pusat, DKI Jakarta 10430',
-      province: 'DKI JAKARTA',
-      city: 'JAKARTA PUSAT',
-      district: 'Senen',
-      subdistrict: 'Kenari',
-      postalCode: '10430',
-      contactPerson: 'BU YANI SMA 68',
-      phone: '087896090000',
-      email: 'sman68@gmail.com',
-      npwp: '01.234.567.8-011.000',
-      letterheadAddress: 'Jalan Salemba Raya No. 18, Kenari, Senen, Jakarta Pusat',
-      letterheadCity: 'Jakarta Pusat',
-      orgPhone: '021-3141234',
-      fax: '021-3141235',
-      website: 'https://sman68jkt.sch.id',
-      status: 'Aktif',
-      type: 'Instansi Pendidikan',
-      totalOrders: 0,
-      totalTransaction: 0,
-      createdAt: '2025-06-15',
-      version: 1,
-      serverManaged: true,
-    },
-    {
-      id: 12,
-      code: 'CS00012',
-      name: 'SMAN 71 JAKARTA',
-      orgFullName: 'SEKOLAH MENENGAH ATAS NEGERI 71 JAKARTA',
-      orgShortName: 'SMAN 71',
-      address: 'Jalan H. Dogol, Kavling TNI AL, Duren Sawit, Jakarta Timur, DKI Jakarta 13440',
-      province: 'DKI JAKARTA',
-      city: 'JAKARTA TIMUR',
-      district: 'Duren Sawit',
-      subdistrict: 'Duren Sawit',
-      postalCode: '13440',
-      contactPerson: 'BU ISOH',
-      phone: '081311331171',
-      email: 'smatujuhsatu@gmail.com',
-      npwp: '01.234.567.8-012.000',
-      letterheadAddress: 'Jalan H. Dogol, Kavling TNI AL, Duren Sawit, Jakarta Timur',
-      letterheadCity: 'Jakarta Timur',
-      orgPhone: '021-8611234',
-      fax: '021-8611235',
-      website: 'https://sman71jkt.sch.id',
-      status: 'Aktif',
-      type: 'Instansi Pendidikan',
-      totalOrders: 0,
-      totalTransaction: 0,
-      createdAt: '2025-07-01',
-      version: 1,
-      serverManaged: true,
-    },
-    {
-      id: 13,
-      code: 'CS00013',
-      name: 'SMAN 76 JAKARTA',
-      orgFullName: 'SEKOLAH MENENGAH ATAS NEGERI 76 JAKARTA',
-      orgShortName: 'SMAN 76',
-      address: 'Jl. Tipar Cakung (Jl. Inspeksi PAM RT.10/RW.07), Kelurahan Cakung Barat, Kecamatan Cakung, Jakarta Timur',
-      province: 'DKI JAKARTA',
-      city: 'JAKARTA TIMUR',
-      district: 'Cakung',
-      subdistrict: 'Cakung Barat',
-      postalCode: '13910',
-      contactPerson: 'BU YAYUK SMA 76',
-      phone: '081314885995',
-      email: 'tu.sman76jakarta@gmail.com',
-      npwp: '01.234.567.8-013.000',
-      letterheadAddress: 'Jl. Tipar Cakung, Cakung Barat, Cakung, Jakarta Timur',
-      letterheadCity: 'Jakarta Timur',
-      orgPhone: '021-4601234',
-      fax: '021-4601235',
-      website: 'https://sman76jkt.sch.id',
-      status: 'Aktif',
-      type: 'Instansi Pendidikan',
-      totalOrders: 0,
-      totalTransaction: 0,
-      createdAt: '2025-07-10',
-      version: 1,
-      serverManaged: true,
-    },
-    {
-      id: 14,
-      code: 'CS00014',
-      name: 'SMPN 106 JAKARTA',
-      orgFullName: 'SEKOLAH MENENGAH PERTAMA NEGERI 106 JAKARTA',
-      orgShortName: 'SMPN 106',
-      address: 'Jakarta',
-      province: 'DKI JAKARTA',
-      city: 'JAKARTA TIMUR',
-      district: 'Ciracas',
-      subdistrict: 'Kelapa Dua Wetan',
-      postalCode: '13730',
-      contactPerson: 'Pa Ujang',
-      phone: '0812584184814',
-      email: 'mail@smpn106jkt.sch.id',
-      npwp: '01.234.567.8-014.000',
-      letterheadAddress: 'Jl. SMPN 106, Ciracas, Jakarta Timur',
-      letterheadCity: 'Jakarta Timur',
-      orgPhone: '021-8701234',
-      fax: '021-8701235',
-      website: 'https://smpn106jkt.sch.id',
-      status: 'Aktif',
-      type: 'Instansi Pendidikan',
-      totalOrders: 0,
-      totalTransaction: 0,
-      createdAt: '2025-07-22',
-      version: 1,
-      serverManaged: true,
-    },
-    {
-      id: 15,
-      code: 'CS00015',
-      name: 'SMPN 188 JAKARTA',
-      orgFullName: 'SEKOLAH MENENGAH PERTAMA NEGERI 188 JAKARTA',
-      orgShortName: 'SMPN 188',
-      address: 'Jalan SMP 188 Kelurahan Rambutan, Kecamatan Ciracas - Jakarta Timur',
-      province: 'DKI JAKARTA',
-      city: 'JAKARTA TIMUR',
-      district: 'Ciracas',
-      subdistrict: 'Rambutan',
-      postalCode: '13830',
-      contactPerson: 'Parsono, M.Pd',
-      phone: '021-8403136',
-      email: 'smpn188kprambutan@gmail.com',
-      npwp: '01.234.567.8-015.000',
-      letterheadAddress: 'Jalan SMP 188 Kelurahan Rambutan, Kecamatan Ciracas - Jakarta Timur',
-      letterheadCity: 'Jakarta Timur',
-      orgPhone: '021-8403136',
-      fax: '021-8403137',
-      website: 'https://smpn188jkt.sch.id',
-      status: 'Aktif',
-      type: 'Instansi Pendidikan',
-      totalOrders: 0,
-      totalTransaction: 0,
-      createdAt: '2025-08-01',
-      version: 1,
-      serverManaged: true,
-    },
-    {
-      id: 16,
-      code: 'CS00016',
-      name: 'SMA NEGRI 2 BOGOR',
-      orgFullName: 'SEKOLAH MENENGAH ATAS NEGERI 2 BOGOR',
-      orgShortName: 'SMAN 2 BOGOR',
-      address: 'Jl. Kranji Ujung No.1, RT.03/RW.04, Budi Agung, Tanah Sareal, Kota Bogor, Jawa Barat 16165',
-      province: 'JAWA BARAT',
-      city: 'BOGOR',
-      district: 'Tanah Sareal',
-      subdistrict: 'Kedungbadak',
-      postalCode: '16165',
-      contactPerson: 'Endang Suhendar',
-      phone: '(0251) 8318761',
-      email: 'smandabogor@yahoo.co.id',
-      npwp: '01.234.567.8-016.000',
-      letterheadAddress: 'Jl. Kranji Ujung No.1, RT.03/RW.04, Budi Agung, Tanah Sareal, Kota Bogor',
-      letterheadCity: 'Kota Bogor',
-      orgPhone: '(0251) 8318761',
-      fax: '(0251) 8318762',
-      website: 'https://sman2bogor.sch.id',
-      status: 'Aktif',
-      type: 'Instansi Pendidikan',
-      totalOrders: 0,
-      totalTransaction: 0,
-      createdAt: '2025-08-15',
-      version: 1,
-      serverManaged: true,
-    },
-  ],
-
-  suppliers: [
-    {
-      id: 1,
-      code: 'SUP00001',
-      name: 'PT Synnex Metrodata Indonesia',
-      address: 'Gedung APL Tower Lt. 42, Jl. Letjen S. Parman Kav. 28, Tanjung Duren Selatan, Jakarta Barat',
-      contactPerson: 'Hendra Gunawan (Sales Enterprise)',
-      phone: '021-29345800',
-      email: 'sales@synnexmetrodata.com',
-      npwp: '01.345.678.9-031.000',
-      bankName: 'BCA',
-      bankAccountNumber: '5001239841',
-      bankAccountName: 'PT Synnex Metrodata Indonesia',
-      status: 'Aktif',
-      notes: 'Supplier utama hardware komputer, server, dan laptop bergaransi resmi.',
-      createdAt: '2025-01-10',
-    },
-    {
-      id: 2,
-      code: 'SUP00002',
-      name: 'CV Sumber Makmur Komputer',
-      address: 'Jl. Pajajaran No. 45, Baranangsiang, Kota Bogor, Jawa Barat',
-      contactPerson: 'Budi Setiawan',
-      phone: '0251-8321900',
-      email: 'marketing@sumbermakmur.co.id',
-      npwp: '02.456.789.0-042.000',
-      bankName: 'Bank Mandiri',
-      bankAccountNumber: '1330018892019',
-      bankAccountName: 'CV Sumber Makmur Komputer',
-      status: 'Aktif',
-      notes: 'Vendor peripheral IT, printer, proyektor, dan aksesoris multimedia.',
-      createdAt: '2025-01-15',
-    },
-    {
-      id: 3,
-      code: 'SUP00003',
-      name: 'PT Indo Komputer Perkasa',
-      address: 'Komplek Harco Mangga Dua Blok E No. 12, Sawah Besar, Jakarta Pusat',
-      contactPerson: 'Siti Nurhaliza',
-      phone: '021-62301122',
-      email: 'info@indokomputer.com',
-      npwp: '01.889.012.3-018.000',
-      bankName: 'BNI',
-      bankAccountNumber: '0829103982',
-      bankAccountName: 'PT Indo Komputer Perkasa',
-      status: 'Aktif',
-      notes: 'Distributor jaringan komputer, kabel UTP, switch mikrotik, dan router cisco.',
-      createdAt: '2025-02-01',
-    },
-    {
-      id: 4,
-      code: 'SUP00004',
-      name: 'CV Mandiri Perkasa Prima',
-      address: 'Kawasan Industri Sentul, Jl. Babakan Madang No. 8, Bogor, Jawa Barat',
-      contactPerson: 'Ahmad Fauzi',
-      phone: '0251-8456789',
-      email: 'order@mandiriperkasa.id',
-      npwp: '03.112.233.4-055.000',
-      bankName: 'BCA',
-      bankAccountNumber: '5230918231',
-      bankAccountName: 'CV Mandiri Perkasa Prima',
-      status: 'Aktif',
-      notes: 'Penyedia material konstruksi, baja ringan, semen, dan pipa pvc.',
-      createdAt: '2025-02-12',
-    },
-    {
-      id: 5,
-      code: 'SUP00005',
-      name: 'PT Cipta Karya Niaga',
-      address: 'Jl. Raya Daan Mogot Km. 11, Cengkareng, Jakarta Barat',
-      contactPerson: 'Dewi Sartika',
-      phone: '021-58902233',
-      email: 'sales@ciptakaryaniaga.com',
-      npwp: '01.992.384.1-085.000',
-      bankName: 'BRI',
-      bankAccountNumber: '038901000293301',
-      bankAccountName: 'PT Cipta Karya Niaga',
-      status: 'Aktif',
-      notes: 'Grosir perlengkapan elektrikal kabel NYM, panel MCB, dan lampu LED gedung.',
-      createdAt: '2025-03-05',
-    },
-    {
-      id: 6,
-      code: 'SUP00006',
-      name: 'PT Global Sarana Solusindo',
-      address: 'Jl. TB Simatupang No. 18, Cilandak, Jakarta Selatan',
-      contactPerson: 'Rian Hidayat',
-      phone: '021-75912345',
-      email: 'procurement@globalsarana.co.id',
-      npwp: '02.102.938.4-012.000',
-      bankName: 'Bank Mandiri',
-      bankAccountNumber: '1270098234112',
-      bankAccountName: 'PT Global Sarana Solusindo',
-      status: 'Aktif',
-      notes: 'Penyedia software lisensi, Microsoft Windows, Office Pro, dan Antivirus.',
-      createdAt: '2025-03-20',
-    },
-    {
-      id: 7,
-      code: 'CV Graha Pratama Furniture',
-      address: 'Jl. Dr. Saharjo No. 112, Tebet, Jakarta Selatan',
-      contactPerson: 'Eko Prasetyo',
-      phone: '021-83709876',
-      email: 'sales@grahafuniture.com',
-      npwp: '03.445.667.8-061.000',
-      bankName: 'BCA',
-      bankAccountNumber: '6820192834',
-      bankAccountName: 'CV Graha Pratama Furniture',
-      status: 'Aktif',
-      notes: 'Meja dan kursi laboratorium komputer sekolah, partisi ruang kantor.',
-      createdAt: '2025-04-10',
-    },
-    {
-      id: 8,
-      code: 'SUP00008',
-      name: 'PT Mitra Sejahtera Teknik',
-      address: 'Kawasan Industri Pulogadung Blok III A, Cakung, Jakarta Timur',
-      contactPerson: 'Ir. Bambang Tri',
-      phone: '021-4601199',
-      email: 'contact@mitrasejahtera.co.id',
-      npwp: '01.556.778.9-009.000',
-      bankName: 'BSI',
-      bankAccountNumber: '7112093847',
-      bankAccountName: 'PT Mitra Sejahtera Teknik',
-      status: 'Aktif',
-      notes: 'Alat mekanikal dan elektrikal heavy-duty, genset, dan stabilizer daya.',
-      createdAt: '2025-05-02',
-    },
-  ],
-  purchases: [
-    {
-      id: 1,
-      purchase_code: 'PB20261014114148',
-      transaction_date: '2026-10-14',
-      invoice_number: 'FAK-SNX-99812',
-      project_id: 'PR00001',
-      project_name: 'pengadaan komputer sekolah (SMA NEGRI 2 BOGOR)',
-      default_supplier: 'PT Synnex Metrodata Indonesia',
-      supplier_code: 'SUP00001',
-      supplier_email: 'sales@synnexmetrodata.com',
-      subtotal: 10000000,
-      discount: 0,
-      total_price: 10000000,
-      payment_method: 'Tunai',
-      supplier_status: 'Diterima Gudang',
-      delivery_info: {
-        surat_jalan: 'SJ/SNX/X/2026/088',
-        courier: 'Armada Internal PT Synnex',
-        tracking_number: 'TRK-SNX-8821',
-        dispatch_date: '2026-10-15',
-        est_arrival: '2026-10-16',
-        notes: 'Barang telah diantar langsung dan diverifikasi lengkap oleh staf gudang CV Alpharo.',
-      },
-      items: [
-        {
-          barang: 'A00001770 - Pemeliharaan Komputer Note Book/ Laptop',
-          sku: 'A00001770',
-          supplier: 'PT Synnex Metrodata Indonesia',
-          qty: 100,
-          harga_beli: 100000,
-          diskon_percent: 0,
-          diskon_nominal: 0,
-          subtotal: 10000000,
-        },
-      ],
-    },
-    {
-      id: 2,
-      purchase_code: 'PB20261028091522',
-      transaction_date: '2026-10-28',
-      invoice_number: 'FAK-SNX-100234',
-      project_id: 'PR00002',
-      project_name: 'Pembangunan Fasilitas Workshop & Lab Vokasi',
-      default_supplier: 'PT Synnex Metrodata Indonesia',
-      supplier_code: 'SUP00001',
-      supplier_email: 'sales@synnexmetrodata.com',
-      subtotal: 25000000,
-      discount: 500000,
-      total_price: 24500000,
-      payment_method: 'Transfer Bank BCA',
-      supplier_status: 'Dikirim ke Gudang CV',
-      delivery_info: {
-        surat_jalan: 'SJ/SNX/X/2026/102',
-        courier: 'JNE Trucking',
-        tracking_number: 'JNET-298371928',
-        dispatch_date: '2026-10-29',
-        est_arrival: '2026-10-31',
-        shipping_status: 'Kurir Mengambil Barang (Dispatched)',
-        current_location: 'Hub Transit Logistik Cakung, Jakarta Timur',
-        last_updated: '14:20 WIB',
-        notes: 'Dikirim dalam 5 pallet kayu pelindung garansi resmi.',
-        milestones: [
-          {
-            id: 1,
-            timestamp: '29 Okt 2026 09:30 WIB',
-            status: 'Pesanan Diberangkatkan dari Gudang Supplier',
-            location: 'Gudang Utama PT Synnex Metrodata',
-            notes: 'Surat Jalan SJ/SNX/X/2026/102 diterbitkan & segel utuh.',
-            updated_by: 'PT Synnex Metrodata Indonesia'
-          },
-          {
-            id: 2,
-            timestamp: '29 Okt 2026 14:20 WIB',
-            status: 'Kurir Mengambil Barang dari Gudang Supplier',
-            location: 'Hub Transit Logistik Cakung, Jakarta Timur',
-            notes: 'Paket sedang disortir dan dimuat ke armada ekspedisi JNE Trucking tujuan gudang proyek CV Alpharo.',
-            updated_by: 'JNE Trucking'
-          }
-        ]
-      },
-      items: [
-        {
-          barang: 'PRD-SRV-01 - Server Tower Intel Xeon E-2324G',
-          sku: 'PRD-SRV-01',
-          supplier: 'PT Synnex Metrodata Indonesia',
-          qty: 2,
-          harga_beli: 12250000,
-          diskon_percent: 0,
-          diskon_nominal: 0,
-          subtotal: 24500000,
-        },
-      ],
-    },
-    {
-      id: 3,
-      purchase_code: 'PB20261030132015',
-      transaction_date: '2026-10-30',
-      invoice_number: 'FAK-SNX-101550',
-      project_id: 'PR00001',
-      project_name: 'pengadaan komputer sekolah (SMA NEGRI 2 BOGOR)',
-      default_supplier: 'PT Synnex Metrodata Indonesia',
-      supplier_code: 'SUP00001',
-      supplier_email: 'sales@synnexmetrodata.com',
-      subtotal: 18000000,
-      discount: 0,
-      total_price: 18000000,
-      payment_method: 'Transfer Bank BCA',
-      supplier_status: 'Menunggu Konfirmasi',
-      delivery_info: null,
-      items: [
-        {
-          barang: 'PRD-LPT-02 - Laptop Asus ExpertBook B1 Core i5 16GB',
-          sku: 'PRD-LPT-02',
-          supplier: 'PT Synnex Metrodata Indonesia',
-          qty: 2,
-          harga_beli: 9000000,
-          diskon_percent: 0,
-          diskon_nominal: 0,
-          subtotal: 18000000,
-        },
-      ],
-    },
-    {
-      id: 4,
-      purchase_code: 'PB20261030141018',
-      transaction_date: '2026-10-30',
-      invoice_number: 'FAK-SBM-55421',
-      project_id: 'PR00004',
-      project_name: 'Renovasi Gedung Laboratorium Komputer',
-      default_supplier: 'CV Sumber Makmur Komputer',
-      supplier_code: 'SUP00002',
-      supplier_email: 'marketing@sumbermakmur.co.id',
-      subtotal: 8500000,
-      discount: 0,
-      total_price: 8500000,
-      payment_method: 'Transfer Bank Mandiri',
-      supplier_status: 'Menunggu Konfirmasi',
-      delivery_info: null,
-      items: [
-        {
-          barang: 'PRD-SW-24 - Switch Gigabyte 24 Port Managed',
-          sku: 'PRD-SW-24',
-          supplier: 'CV Sumber Makmur Komputer',
-          qty: 5,
-          harga_beli: 1700000,
-          diskon_percent: 0,
-          diskon_nominal: 0,
-          subtotal: 8500000,
-        },
-      ],
-    },
-  ],
-  products: [
-    {
-      id: 1,
-      sku: 'MAT-001',
-      name: 'Semen Portland Tipe 1 (50kg)',
-      category: 'Material Konstruksi',
-      unit: 'Sak',
-      stock: 450,
-      minStock: 100,
-      price: 68000,
-      status: 'Tersedia',
-      location: 'Gudang Utama A-01',
-    },
-    {
-      id: 2,
-      sku: 'MAT-002',
-      name: 'Besi Beton Ulir D16 (12m)',
-      category: 'Besi & Baja',
-      unit: 'Batang',
-      stock: 320,
-      minStock: 50,
-      price: 145000,
-      status: 'Tersedia',
-      location: 'Gudang Logam B-03',
-    },
-    {
-      id: 3,
-      sku: 'MAT-003',
-      name: 'Besi Beton Polos D10 (12m)',
-      category: 'Besi & Baja',
-      unit: 'Batang',
-      stock: 18,
-      minStock: 80,
-      price: 78000,
-      status: 'Menipis',
-      location: 'Gudang Logam B-01',
-    },
-    {
-      id: 4,
-      sku: 'MAT-004',
-      name: 'Pasir Pasang Ekstra Bangunan',
-      category: 'Material Alam',
-      unit: 'M3',
-      stock: 85,
-      minStock: 20,
-      price: 320000,
-      status: 'Tersedia',
-      location: 'Area Terbuka Yard C',
-    },
-    {
-      id: 5,
-      sku: 'MAT-005',
-      name: 'Cat Epoxy Floor Heavy Duty (20L)',
-      category: 'Finishing & Cat',
-      unit: 'Pail',
-      stock: 0,
-      minStock: 10,
-      price: 1850000,
-      status: 'Tidak Tersedia',
-      location: 'Gudang Kimia D-02',
-    },
-    {
-      id: 6,
-      sku: 'MAT-006',
-      name: 'Pipa PVC Conduit AW 3/4" (4m)',
-      category: 'MEP & Plumbing',
-      unit: 'Batang',
-      stock: 620,
-      minStock: 150,
-      price: 42000,
-      status: 'Tersedia',
-      location: 'Rak Pipa E-05',
-    },
-    {
-      id: 7,
-      sku: 'MAT-007',
-      name: 'Granit Tile 60x60 Polished Glazed',
-      category: 'Finishing Lantai',
-      unit: 'Dus',
-      stock: 140,
-      minStock: 40,
-      price: 215000,
-      status: 'Tersedia',
-      location: 'Gudang Utama A-08',
-    },
-    {
-      id: 8,
-      sku: 'JSA-001',
-      name: 'Jasa Pengecoran Ready Mix K-300',
-      category: 'Jasa Konstruksi',
-      unit: 'M3',
-      stock: 9999,
-      minStock: 0,
-      price: 850000,
-      status: 'Tersedia',
-      location: 'Layanan Lapangan',
-    },
-  ],
+  clients: [],
+  suppliers: [],
+  purchases: [],
+  products: [],
   orders: [],
   warehouseFulfillments: [],
   deliveryNotes: [],
@@ -942,6 +116,7 @@ function applyAuthenticatedUser(data) {
 
   const role = data.roles.find((item) => item.key === user.role);
   if (role) {
+    const resolvedCustomerId = user.customer_id ?? user.clientId ?? (role.key === 'CLIENT' ? 1 : null);
     data.currentUser = {
       ...data.currentUser,
       id: user.id,
@@ -949,7 +124,9 @@ function applyAuthenticatedUser(data) {
       email: user.email,
       role: role.key,
       division: role.division,
-      clientId: role.key === 'CLIENT' ? 1 : null,
+      avatar: buildAvatarSvg(user.name),
+      clientId: role.key === 'CLIENT' ? resolvedCustomerId : null,
+      customer_id: role.key === 'CLIENT' ? resolvedCustomerId : null,
     };
   }
 }
@@ -998,29 +175,23 @@ function loadInitialState() {
         merged.roles = JSON.parse(JSON.stringify(defaultData.roles));
       }
 
-      if (!Array.isArray(merged.suppliers) || merged.suppliers.length === 0) {
-        merged.suppliers = JSON.parse(JSON.stringify(defaultData.suppliers));
+      if (!Array.isArray(merged.suppliers)) {
+        merged.suppliers = [];
       }
-      if (!Array.isArray(merged.purchases)) {
-        merged.purchases = JSON.parse(JSON.stringify(defaultData.purchases));
+      const legacyMockPoCodes = new Set(['PB20261014114148', 'PB20261028091522', 'PB20261030132015', 'PB20261030141018']);
+      if (Array.isArray(merged.purchases)) {
+        merged.purchases = merged.purchases.filter((p) => p && !legacyMockPoCodes.has(p.purchase_code));
+      } else {
+        merged.purchases = [];
       }
       if (!Array.isArray(merged.warehouseRequests)) {
-        merged.warehouseRequests = JSON.parse(JSON.stringify(defaultData.warehouseRequests));
+        merged.warehouseRequests = [];
       }
-
-      // Pastikan seluruh master produk dasar (MAT-001 s/d MAT-012, termasuk MAT-005 Cat Epoxy Floor) selalu ada di store.products
+      const legacyMockSkus = new Set(['MAT-001', 'MAT-002', 'MAT-003', 'MAT-004', 'MAT-005', 'MAT-006', 'MAT-007', 'JSA-001']);
       if (Array.isArray(merged.products)) {
-        defaultData.products.forEach((dp) => {
-          const existing = merged.products.find(
-            (p) => (p.sku && dp.sku && p.sku.toLowerCase() === dp.sku.toLowerCase()) ||
-                   (p.name && dp.name && p.name.toLowerCase() === dp.name.toLowerCase())
-          );
-          if (!existing) {
-            merged.products.unshift(JSON.parse(JSON.stringify(dp)));
-          }
-        });
+        merged.products = merged.products.filter((p) => p && !legacyMockSkus.has(p.sku));
       } else {
-        merged.products = JSON.parse(JSON.stringify(defaultData.products));
+        merged.products = [];
       }
 
       if (merged.currentUser && merged.currentUser.role === 'CLIENT' && !merged.currentUser.clientId) {
@@ -1042,7 +213,6 @@ function loadInitialState() {
             holdReason: o.holdReason ?? null,
             holdBy: o.holdBy ?? null,
             holdDate: o.holdDate ?? null,
-            followUpLogs: Array.isArray(o.followUpLogs) ? o.followUpLogs : [],
           }))
           .sort((a, b) => {
             const dateA = a.date || '';
@@ -1095,10 +265,16 @@ export const orderSync = reactive({ loading: false, error: '', busy: false });
 let orderLoadPromise = null;
 const syncedOrders = reactive(new Map());
 
+export const DIRECTOR_APPROVAL_THRESHOLD = 5000000;
+
+export function orderRequiresDirectorApproval(order) {
+  return Number(order?.grandTotal ?? order?.grand_total ?? 0) >= DIRECTOR_APPROVAL_THRESHOLD;
+}
+
 function canIssueInvoice(order) {
   return order?.serverManaged && order.status === 'Siap Invoice' && !order.invoice &&
     order.stockReadiness?.ready && order.submittedAt &&
-    Boolean(order.approvalDate);
+    (!orderRequiresDirectorApproval(order) || Boolean(order.approvalDate));
 }
 
 export const readyInvoiceOrders = computed(() => Array.from(syncedOrders.values()).filter(canIssueInvoice));
@@ -1242,9 +418,26 @@ export const storeActions = {
   loadPurchases() {
     if (purchaseLoadPromise) return purchaseLoadPromise;
     purchaseLoadPromise = purchaseWorkflow.list().then(purchases => {
-      mergePurchaseRecords(store.purchases, purchases);
+      mergePurchaseRecords(store.purchases, purchases, { replaceAll: true });
     }).finally(() => { purchaseLoadPromise = null; });
     return purchaseLoadPromise;
+  },
+
+  async loadWarehouseRequests() {
+    if (!['FINANCE', 'WAREHOUSE', 'DIREKTUR'].includes(store.currentUser?.role)) return store.warehouseRequests || [];
+    const list = await purchaseWorkflow.requests();
+    if (Array.isArray(list)) {
+      store.warehouseRequests = list.map((saved) => ({
+        ...saved,
+        requestCode: saved.request_code || saved.requestCode,
+        date: saved.request_date || saved.date,
+        requestedBy: saved.requested_by || saved.requestedBy,
+        projectName: saved.project_name || saved.projectName,
+        totalEstCost: Number(saved.total_est_cost ?? saved.totalEstCost ?? 0),
+        items: (saved.items || []).map((item) => ({ ...item, estPrice: Number(item.est_price ?? item.estPrice ?? 0) })),
+      }));
+    }
+    return store.warehouseRequests;
   },
 
   async createPurchase(payload) {
@@ -1330,39 +523,21 @@ export const storeActions = {
           ) || null)
         : null;
 
+      const displayName = activeSupplier ? `${activeSupplier.contactPerson} (${activeSupplier.name})` : user.name;
+      const resolvedCustomerId = user.customer_id ?? user.clientId ?? (roleObj.key === 'CLIENT' ? 1 : null);
       store.currentUser = {
         id: user.id,
-        name: activeSupplier ? `${activeSupplier.contactPerson} (${activeSupplier.name})` : user.name,
+        name: displayName,
         email: user.email,
         role: roleObj.key,
         division: roleObj.division,
-        avatar: store.currentUser.avatar,
+        avatar: buildAvatarSvg(displayName),
         phone: user.phone || '',
-        clientId: roleObj.key === 'CLIENT' ? 1 : null,
-        supplierId: activeSupplier ? activeSupplier.id : null,
+        clientId: roleObj.key === 'CLIENT' ? resolvedCustomerId : null,
+        customer_id: roleObj.key === 'CLIENT' ? resolvedCustomerId : null,
+        supplierId: activeSupplier ? activeSupplier.id : (user.supplier_id ?? null),
         supplierCode: activeSupplier ? activeSupplier.code : null,
         supplierName: activeSupplier ? activeSupplier.name : null,
-      };
-      localStorage.setItem('user', JSON.stringify(store.currentUser));
-    }
-  },
-
-  switchRole(roleKey, customSupplier = null) {
-    const roleObj = store.roles.find((r) => r.key === roleKey);
-    if (roleObj) {
-      const activeSupplier = customSupplier || (store.suppliers ? store.suppliers[0] : null);
-      store.currentUser = {
-        id: roleObj.key === 'MARKETING' ? 1 : roleObj.key === 'DIREKTUR' ? 2 : roleObj.key === 'ADMINISTRASI' ? 3 : roleObj.key === 'WAREHOUSE' ? 4 : roleObj.key === 'FINANCE' ? 5 : roleObj.key === 'CLIENT' ? 6 : 7,
-        name: roleObj.key === 'SUPPLIER' && activeSupplier ? `${activeSupplier.contactPerson} (${activeSupplier.name})` : roleObj.name,
-        email: roleObj.key === 'SUPPLIER' && activeSupplier ? activeSupplier.email : roleObj.email,
-        role: roleObj.key,
-        division: roleObj.division,
-        avatar: store.currentUser.avatar,
-        phone: '',
-        clientId: roleObj.key === 'CLIENT' ? 1 : null,
-        supplierId: roleObj.key === 'SUPPLIER' && activeSupplier ? activeSupplier.id : null,
-        supplierCode: roleObj.key === 'SUPPLIER' && activeSupplier ? activeSupplier.code : null,
-        supplierName: roleObj.key === 'SUPPLIER' && activeSupplier ? activeSupplier.name : null,
       };
       localStorage.setItem('user', JSON.stringify(store.currentUser));
     }
@@ -1383,6 +558,13 @@ export const storeActions = {
   },
 
   addNotification(role, title, message, category, link) {
+    if (Array.isArray(role)) {
+      role.filter(Boolean).forEach((targetRole) => {
+        this.addNotification(targetRole, title, message, category, link);
+      });
+      return;
+    }
+
     const isDuplicate = store.notifications.some(
       (n) => n.role === role && n.title === title && n.message === message && !n.isRead
     );
@@ -1546,132 +728,14 @@ export const storeActions = {
     });
   },
 
-  rejectOrder() {
-    throw new Error('Penolakan formal belum ditetapkan dalam alur TO-BE. Pesanan tetap menunggu persetujuan.');
-  },
-
-  // Direktur Executive Control: Hold & Release Order
-  holdOrder(orderId, reason) {
-    requireOrderRole('DIREKTUR');
-    const order = store.orders.find((o) => o.id === orderId);
-    if (order?.serverManaged) throw new Error('Tahan atau revisi pesanan server belum ditetapkan dalam alur TO-BE. Pesanan tetap mengikuti status server.');
-    if (order) {
-      order.isHold = true;
-      order.holdReason = reason || 'Ditahan oleh Direktur (Menunggu Kepastian Pembayaran)';
-      order.holdBy = store.currentUser.name;
-      order.holdDate = new Date().toLocaleString('id-ID');
-
-      order.timeline.push({
-        stage: 'Tahan Pengiriman (Hold)',
-        user: store.currentUser.name,
-        timestamp: new Date().toLocaleString('id-ID'),
-        status: 'completed',
-        notes: `Pengiriman ditahan Direktur. Alasan: ${order.holdReason}`,
-      });
-
-      this.addNotification(
-        'WAREHOUSE',
-        'PERINGATAN: Pengiriman Order Ditahan',
-        `Order ${order.orderNumber} (${order.clientName}) ditahan oleh Direktur. Jangan lakukan pengiriman! Alasan: ${order.holdReason}`,
-        'warehouse',
-        '/warehouse/shipments'
-      );
-
-      this.addNotification(
-        'MARKETING',
-        'Order Ditahan Direktur',
-        `Order ${order.orderNumber} (${order.clientName}) ditahan Direktur karena: ${order.holdReason}. Segera konfirmasi pembayaran dengan client.`,
-        'order',
-        '/marketing/orders/monitoring'
-      );
-
-      this.addActivityLog('Tahan Pengiriman Order', order.orderNumber, `Alasan: ${order.holdReason}`);
-    }
-  },
-
-  releaseOrderHold(orderId, notes = '') {
-    requireOrderRole('DIREKTUR');
-    const order = store.orders.find((o) => o.id === orderId);
-    if (order?.serverManaged) throw new Error('Lepas tahanan pesanan server belum ditetapkan dalam alur TO-BE. Pesanan tetap mengikuti status server.');
-    if (order) {
-      order.isHold = false;
-      const prevReason = order.holdReason;
-      order.holdReason = null;
-      order.holdBy = null;
-      order.holdDate = null;
-
-      order.timeline.push({
-        stage: 'Tahanan Pengiriman Dilepas',
-        user: store.currentUser.name,
-        timestamp: new Date().toLocaleString('id-ID'),
-        status: 'completed',
-        notes: `Tahanan dilepas Direktur: ${notes || 'Instruksi pengiriman dapat dilanjutkan.'}`,
-      });
-
-      this.addNotification(
-        'WAREHOUSE',
-        'Tahanan Order Telah Dilepas',
-        `Order ${order.orderNumber} (${order.clientName}) telah dilepas tahanannya oleh Direktur. Pengiriman dapat diproses kembali.`,
-        'warehouse',
-        '/warehouse/shipments'
-      );
-
-      this.addNotification(
-        'MARKETING',
-        'Tahanan Order Dilepas',
-        `Order ${order.orderNumber} telah dilepas tahanannya. Persiapan pengiriman dilanjutkan.`,
-        'order',
-        '/marketing/orders/monitoring'
-      );
-
-      this.addActivityLog('Lepas Tahanan Order', order.orderNumber, `Catatan: ${notes || 'Pengiriman diizinkan kembali'}`);
-    }
-  },
-
-  // Marketing Follow-Up Action (Client Communication Log)
-  recordClientFollowUp(orderId, followUpData) {
-    const order = store.orders.find((o) => o.id === orderId);
-    if (order) {
-      if (!Array.isArray(order.followUpLogs)) {
-        order.followUpLogs = [];
-      }
-      const newLog = {
-        id: Date.now(),
-        date: followUpData.date || new Date().toLocaleString('id-ID'),
-        contactPerson: followUpData.contactPerson,
-        method: followUpData.method || 'Telepon / WhatsApp',
-        outcome: followUpData.outcome,
-        promisedPaymentDate: followUpData.promisedPaymentDate || '-',
-        notes: followUpData.notes || '',
-        recordedBy: store.currentUser.name,
-      };
-      order.followUpLogs.unshift(newLog);
-
-      order.timeline.push({
-        stage: 'Follow-Up Pembayaran Client',
-        user: store.currentUser.name,
-        timestamp: new Date().toLocaleString('id-ID'),
-        status: 'completed',
-        notes: `Kontak: ${followUpData.contactPerson} (${newLog.method}). Hasil: ${followUpData.outcome}. Janji Bayar: ${followUpData.promisedPaymentDate || '-'}`,
-      });
-
-      this.addNotification(
-        'FINANCE',
-        'Update Follow-Up Penagihan Client',
-        `Marketing (${store.currentUser.name}) mencatat hasil follow-up ${order.clientName} (${order.orderNumber}): ${followUpData.outcome}. Janji Bayar: ${followUpData.promisedPaymentDate || '-'}.`,
-        'finance',
-        '/finance/invoices'
-      );
-
-      this.addActivityLog('Catat Follow-Up Pembayaran', order.orderNumber, `PIC: ${followUpData.contactPerson}, Hasil: ${followUpData.outcome}`);
-      return newLog;
-    }
-    return null;
-  },
-
   // Finance Reminder Action to Marketing
-  sendPaymentReminderToMarketing(invoiceNumber, note = '') {
-    const inv = store.invoices.find((i) => i.invoiceNumber === invoiceNumber);
+  async sendPaymentReminderToMarketing(invoiceNumber, note = '') {
+    const inv = issuedInvoices.value.find((i) => i.invoiceNumber === invoiceNumber)
+      || store.invoices.find((i) => i.invoiceNumber === invoiceNumber);
+    if (inv?.orderNumber) {
+      const updated = await orderWorkflow.remindMarketing(inv.orderNumber, note);
+      if (updated) mergeServerOrder(updated);
+    }
     if (inv) {
       this.addNotification(
         'MARKETING',
@@ -1689,7 +753,7 @@ export const storeActions = {
     if (docType === 'faktur') await this.loadOrders();
     if (docType === 'faktur' && orderSync.error) throw new Error(orderSync.error);
     const order = store.orders.find((o) => o.orderNumber === orderNumber);
-    if (docType === 'faktur' && (!order?.serverManaged || !order.submittedAt || !order.approvalDate || !['Siap Invoice', 'Menunggu Pembayaran', 'Selesai'].includes(order.status))) {
+    if (docType === 'faktur' && (!order?.serverManaged || !order.submittedAt || (orderRequiresDirectorApproval(order) && !order.approvalDate) || !['Siap Invoice', 'Menunggu Pembayaran', 'Selesai'].includes(order.status))) {
       throw new Error('Pesanan belum mendapat persetujuan valid untuk invoice.');
     }
     if (order && order.documents) {
@@ -1781,7 +845,6 @@ export const storeActions = {
       holdDate: null,
       urgency: data.urgency || 'Normal',
       targetDeliveryDate: data.targetDeliveryDate || '',
-      followUpLogs: [],
       approvedBy: null,
       approvalDate: null,
       approvalNotes: null,
@@ -1856,17 +919,31 @@ export const storeActions = {
       ...order, notes: reviewData.notes || order.notes,
       items: reviewData.items || order.items,
     });
-    if (reviewData.actionType !== 'draft') return this.submitOrderForVerification(saved.id);
+    if (reviewData.actionType !== 'draft') {
+      const checked = saved.serverManaged ? await this.checkOrderStock(saved) : saved;
+      if (checked.stockReadiness && checked.stockReadiness.status !== 'Siap Diajukan') {
+        return checked;
+      }
+      return this.submitOrderForVerification(checked.id);
+    }
     return saved;
   },
 
   // Marketing Clarifies or Rejects Client Order
-  rejectClientOrder(orderId, reason = '') {
+  async rejectClientOrder(orderId, reason = '') {
     requireOrderRole('MARKETING');
-    const order = store.orders.find((o) => o.id === Number(orderId) || o.orderNumber === orderId);
+    const order = store.orders.find((o) => o.id === orderId || o.id === Number(orderId) || o.orderNumber === orderId);
     if (!order) return false;
 
     if (!['Diajukan Client', 'Draft'].includes(order.status)) throw new Error('Rincian pesanan terkunci setelah diajukan.');
+    const trimmedReason = String(reason || '').trim() || 'Spesifikasi teknis di luar lingkup layanan atau stok tidak dapat dipenuhi.';
+
+    if (order.serverManaged) {
+      const updated = await runOrderAction(async () => mergeServerOrder(await orderWorkflow.reject(order, trimmedReason), order));
+      this.addActivityLog('Penolakan Pengajuan Client', updated.orderNumber, `Alasan: ${trimmedReason}`);
+      return true;
+    }
+
     const marketingUser = store.currentUser?.name || 'Marketing';
     order.status = 'Ditolak';
     order.timeline.push({
@@ -1874,18 +951,18 @@ export const storeActions = {
       user: marketingUser,
       timestamp: new Date().toLocaleString('id-ID'),
       status: 'completed',
-      notes: `Alasan penolakan / klarifikasi: ${reason || 'Spesifikasi teknis di luar lingkup layanan atau stok tidak dapat dipenuhi.'}`,
+      notes: `Alasan penolakan / klarifikasi: ${trimmedReason}`,
     });
 
     this.addNotification(
       'CLIENT',
       'Pengajuan Pesanan Belum Dapat Diproses',
-      `Mohon maaf, pengajuan #${order.orderNumber} belum dapat disetujui oleh Marketing Alpharo. Alasan: ${reason}`,
+      `Mohon maaf, pengajuan #${order.orderNumber} belum dapat disetujui oleh Marketing Alpharo. Alasan: ${trimmedReason}`,
       'order',
       '/portal?tab=tracking'
     );
 
-    this.addActivityLog('Penolakan Pengajuan Client', order.orderNumber, `Alasan: ${reason}`);
+    this.addActivityLog('Penolakan Pengajuan Client', order.orderNumber, `Alasan: ${trimmedReason}`);
     return true;
   },
 

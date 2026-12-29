@@ -52,7 +52,10 @@ class SpjDocumentContent
             $form['project_name'] = $invoice['projectName'] ?? $invoiceOrder->details['projectName'] ?? $project->project_name;
             $form['items'] = $invoice['items'] ?? $invoiceOrder->items;
             $receipt = $invoice['receipt'] ?? [];
-            $form['doc_number'] = ($key === 'faktur' ? ($receipt['salesInvoiceNumber'] ?? null) : ($receipt['number'] ?? null)) ?: $invoice['invoiceNumber'];
+            $rawReceiptDocNo = ($key === 'faktur' ? ($receipt['salesInvoiceNumber'] ?? null) : ($receipt['number'] ?? null)) ?: $invoice['invoiceNumber'];
+            $form['doc_number'] = is_string($rawReceiptDocNo)
+                ? preg_replace_callback('/^server-(\d+)\//i', static fn (array $m) => str_pad($m[1], 3, '0', STR_PAD_LEFT).'/', trim($rawReceiptDocNo))
+                : $rawReceiptDocNo;
             $invoiceDate = $key === 'kuitansi' ? ($invoice['paidAt'] ?? $invoice['invoiceDate'] ?? null) : ($invoice['invoiceDate'] ?? null);
             if ($invoiceDate) {
                 $form['doc_date'] = $invoiceDate;
@@ -490,10 +493,12 @@ class SpjDocumentContent
             return '';
         }
         $form ??= $doc->form_data ?? [];
-
-        return trim((string) ($form['doc_number'] ?? $form['nomor'] ?? ''))
+        $prefix = $doc->doc_key === 'permintaan_penawaran' ? 'SURAT_PESANAN' : strtoupper($doc->doc_key);
+        $raw = trim((string) ($form['doc_number'] ?? $form['nomor'] ?? ''))
             ?: trim((string) $doc->doc_number)
-            ?: strtoupper($doc->doc_key.'-'.$project->project_id.'/'.now()->format('Y'));
+            ?: ($prefix.'-'.$project->project_id.'/'.now()->format('Y'));
+
+        return preg_replace_callback('/^server-(\d+)\//i', static fn (array $m) => str_pad($m[1], 3, '0', STR_PAD_LEFT).'/', $raw);
     }
 
     private function documentDate(SpjProject $project, ?SpjDocument $doc, ?array $form = null): string

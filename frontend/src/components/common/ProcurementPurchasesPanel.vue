@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
-import { RefreshCw, Search } from 'lucide-vue-next';
+import { RefreshCw, Search, X } from 'lucide-vue-next';
 import Modal from './Modal.vue';
 import PurchaseInvoiceModal from './PurchaseInvoiceModal.vue';
 import PurchaseStatusBadge from './PurchaseStatusBadge.vue';
@@ -22,21 +22,22 @@ const selected = ref(null), followupOpen = ref(false), trackingOpen = ref(false)
 const reference = ref(''), followupNotes = ref('');
 const collapsed = ref(new Set()), returnOpen = ref(new Set());
 const toast = useToast();
-const needsFollowup = purchase => purchase.pending_followup || ['Ketidaksesuaian Fisik (Menunggu Retur)', 'Ketidaksesuaian', 'Ditolak Supplier'].includes(purchase.supplier_status);
+const needsFollowup = purchase => !['DIBATALKAN', 'CANCELLED'].includes(purchase.status) && (purchase.pending_followup || ['Ketidaksesuaian Fisik (Menunggu Retur)', 'Ketidaksesuaian', 'Ditolak Supplier'].includes(purchase.supplier_status));
 const complete = purchase => purchase.status === 'DITERIMA_GUDANG';
-const visible = computed(() => purchases.value.filter(purchase => `${purchase.purchase_code} ${purchase.warehouse_request_code || ''} ${purchase.request_purpose || ''} ${purchase.notes || ''} ${purchase.order_number || ''} ${purchase.project_name || ''} ${purchase.default_supplier || ''} ${purchase.delivery_info?.tracking_number || ''}`.toLowerCase().includes(filter.value.toLowerCase()) && (!statusFilter.value || (statusFilter.value === 'followup' ? needsFollowup(purchase) : statusFilter.value === 'open' ? !complete(purchase) : purchase.status === statusFilter.value))));
+const isCancelled = purchase => ['DIBATALKAN', 'CANCELLED'].includes(purchase.status);
+const visible = computed(() => purchases.value.filter(purchase => `${purchase.purchase_code} ${purchase.warehouse_request_code || ''} ${purchase.request_purpose || ''} ${purchase.notes || ''} ${purchase.order_number || ''} ${purchase.project_name || ''} ${purchase.default_supplier || ''} ${purchase.delivery_info?.tracking_number || ''}`.toLowerCase().includes(filter.value.toLowerCase()) && (!statusFilter.value || (statusFilter.value === 'followup' ? needsFollowup(purchase) : statusFilter.value === 'open' ? (!complete(purchase) && !isCancelled(purchase)) : purchase.status === statusFilter.value))));
 const latestSelected = computed(() => purchases.value.find(purchase => purchase.purchase_code === selected.value?.purchase_code));
 const stale = computed(() => !!selected.value && (!latestSelected.value || Number(latestSelected.value.progress_version || 0) !== Number(selected.value.progress_version || 0)));
 const stats = computed(() => [
   { label: 'Total PO', count: purchases.value.length, filter: '' },
-  { label: 'Belum Selesai', count: purchases.value.filter(purchase => !complete(purchase)).length, filter: 'open' },
+  { label: 'Belum Selesai', count: purchases.value.filter(purchase => !complete(purchase) && !isCancelled(purchase)).length, filter: 'open' },
   { label: 'Perlu Tindak Lanjut', count: purchases.value.filter(needsFollowup).length, filter: 'followup' },
   { label: 'Diterima Lengkap', count: purchases.value.filter(complete).length, filter: 'DITERIMA_GUDANG' },
 ]);
 const money = value => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 2 }).format(Number(value || 0));
 const number = value => Number(value || 0).toLocaleString('id-ID');
 const statusLabel = status => ({ DIPESAN: 'Dipesan', DITERIMA_SEBAGIAN: 'Diterima sebagian', PERLU_TINDAK_LANJUT: 'Perlu tindak lanjut', DITERIMA_GUDANG: 'Diterima lengkap', DIBATALKAN: 'Dibatalkan' })[status] || status || 'Belum tersedia';
-const statusTone = purchase => needsFollowup(purchase) ? 'amber' : complete(purchase) ? 'green' : 'blue';
+const statusTone = purchase => isCancelled(purchase) ? 'neutral' : needsFollowup(purchase) ? 'amber' : complete(purchase) ? 'green' : 'blue';
 const lineStatus = (line, purchase) => line.qc_label || (Number(line.remaining_qty) === 0 ? (Number(line.rejected_qty) > 0 ? 'Pengganti diterima' : 'Sesuai') : Number(line.rejected_qty) > 0 ? (needsFollowup(purchase) ? 'Ditolak / retur saat penerimaan' : 'Menunggu pengganti') : Number(line.accepted_qty) > 0 ? 'Diterima sebagian' : 'Belum diperiksa');
 const totals = purchase => ({ ordered: (purchase.receipt_summary || []).reduce((sum, line) => sum + Number(line.expected_qty || 0), 0), accepted: (purchase.receipt_summary || []).reduce((sum, line) => sum + Number(line.accepted_qty || 0), 0), rejected: (purchase.receipt_summary || []).reduce((sum, line) => sum + Number(line.rejected_qty || 0), 0), remaining: (purchase.receipt_summary || []).reduce((sum, line) => sum + Number(line.remaining_qty || 0), 0) });
 const returnItems = purchase => purchase.return_items || (purchase.receipts || []).flatMap(receipt => (receipt.lines || []).filter(line => Number(line.rejected_qty) > 0).map(line => ({ ...line, receipt_id: receipt.id, received_date: receipt.received_date, received_by_name: receipt.receiver?.name || receipt.receiver_name })));
@@ -118,12 +119,14 @@ async function followup() {
   if (busy.value || stale.value || !reference.value.trim() || !followupNotes.value.trim()) return;
   busy.value = true; error.value = ''; mutationGeneration++;
   try {
+    const wasRejectedBySupplier = selected.value?.supplier_status === 'Ditolak Supplier';
     const result = await purchaseWorkflow.followup(selected.value, { reference: reference.value.trim(), notes: followupNotes.value.trim() }); mergePurchase(result); followupOpen.value = false;
-    toast.success('Tindak lanjut supplier tersimpan pada PO asal.'); try { await load({ silent: true }); } catch { /* Mutation already succeeded. */ }
+    toast.success(wasRejectedBySupplier && result?.status === 'DIBATALKAN' ? 'PO yang ditolak telah dibatalkan dan pengajuan Gudang dibuka kembali.' : 'Tindak lanjut supplier tersimpan pada PO asal.'); try { await load({ silent: true }); } catch { /* Mutation already succeeded. */ }
   } catch (cause) { error.value = orderError(cause); if (cause.response?.status === 409) { try { await load({ silent: true }); } catch { /* Preserve Finance input. */ } } }
   finally { busy.value = false; }
 }
 function financePaymentBadge(purchase) {
+  if (isCancelled(purchase)) return { label: 'PO Dibatalkan', tone: 'neutral' };
   if (purchase.payment_status === 'PAID') return { label: 'Bayar Supplier: Lunas', tone: 'green' };
   if (purchase.proof_status === 'pending') return { label: 'Bukti Dikirim · Menunggu Supplier', tone: 'amber' };
   if (purchase.proof_status === 'rejected') return { label: 'Bukti Perlu Diperbaiki', tone: 'amber' };
@@ -161,17 +164,48 @@ watch(() => [purchases.value.length, route.query.po], tryOpenRequestedPo);
       <div><h2 class="text-base font-semibold text-slate-900">{{ mode === 'warehouse' ? 'Penerimaan Fisik Barang Supplier' : 'Daftar Purchase Order' }}</h2><p class="mt-1 text-xs text-slate-500">{{ mode === 'warehouse' ? 'Lacak kiriman, periksa barang, dan catat penerimaan pada PO asal.' : 'Pantau PO, pengiriman, hasil pemeriksaan, dan tindak lanjut Supplier.' }}</p></div>
       <button type="button" :disabled="loading || busy || refreshing" class="ui-btn ui-btn-secondary disabled:opacity-50" @click="manualLoad"><RefreshCw :class="['h-4 w-4', refreshing ? 'animate-spin' : '']" /><span>Muat Ulang</span></button>
     </div>
-    <div role="group" aria-label="Status purchase order" class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <button v-for="stat in stats" :key="stat.label" type="button" :aria-pressed="statusFilter === stat.filter"
-        class="rounded-xl border p-4 text-left transition-colors"
-        :class="statusFilter === stat.filter ? 'border-alpharo-600 bg-alpharo-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'"
-        @click="statusFilter = stat.filter">
-        <span class="block text-xs font-medium">{{ stat.label }}</span>
-        <span class="mt-1 block text-xl font-semibold tabular-nums">{{ number(stat.count) }}</span>
-      </button>
-    </div>
-    <div class="rounded-xl border border-slate-200 bg-white p-3.5">
-      <label class="block text-xs font-medium text-slate-700">Cari PO, Pengajuan, Supplier atau Resi<span class="relative mt-1 block"><Search aria-hidden="true" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input v-model="filter" type="search" placeholder="Kode PO, pengajuan, supplier, keperluan, atau nomor resi" class="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-[13px]" /></span></label>
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div role="group" aria-label="Status purchase order" class="flex flex-wrap items-center gap-x-2 gap-y-2">
+        <button
+          v-for="stat in stats"
+          :key="stat.label"
+          type="button"
+          :aria-pressed="statusFilter === stat.filter"
+          :class="['ui-tab', statusFilter === stat.filter ? 'ui-tab-active' : '']"
+          @click="statusFilter = stat.filter"
+        >
+          <span>{{ stat.label }}</span>
+          <span class="ui-count">{{ number(stat.count) }}</span>
+        </button>
+        <button
+          v-if="statusFilter || filter.trim()"
+          type="button"
+          class="ml-1 text-xs font-medium text-alpharo-600 hover:text-alpharo-700 hover:underline cursor-pointer"
+          @click="statusFilter = ''; filter = ''"
+        >
+          Reset filter
+        </button>
+      </div>
+
+      <div class="relative w-full sm:w-72 lg:w-80 shrink-0">
+        <Search aria-hidden="true" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <input
+          v-model="filter"
+          type="text"
+          aria-label="Cari PO, Pengajuan, Supplier atau Resi"
+          placeholder="Cari kode PO, supplier, keperluan, resi..."
+          class="w-full rounded-lg border border-slate-300 bg-white py-1.5 min-h-[36px] pl-9 pr-8 text-[13px] focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
+        />
+        <button
+          v-if="filter"
+          type="button"
+          aria-label="Hapus pencarian PO"
+          class="ui-icon-btn ui-btn-ghost absolute right-0.5 top-1/2 -translate-y-1/2"
+          @click="filter = ''"
+        >
+          <X class="h-3.5 w-3.5" />
+        </button>
+      </div>
     </div>
     <p v-if="error && !followupOpen" role="alert" class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{{ error }}</p>
     <p v-if="loading" role="status" class="p-5 text-sm text-slate-600">Memuat purchase order…</p>
@@ -201,7 +235,7 @@ watch(() => [purchases.value.length, route.query.po], tryOpenRequestedPo);
         <button
           type="button"
           :aria-label="`Cek Resi ${purchase.purchase_code}`"
-          class="ui-btn ui-btn-primary ui-btn-sm"
+          :class="['ui-btn ui-btn-sm', mode === 'warehouse' ? 'ui-btn-primary' : 'ui-btn-secondary']"
           @click="openTracking(purchase)"
         >Cek Resi<span class="sr-only"> {{ purchase.purchase_code }}</span></button>
         <button type="button" :aria-expanded="!collapsed.has(purchase.purchase_code)" :aria-label="`Detail PO ${purchase.purchase_code}`" class="ui-btn ui-btn-secondary ui-btn-sm" @click="toggleDetails(purchase.purchase_code)">Detail PO<span class="sr-only"> {{ purchase.purchase_code }}</span></button>
@@ -223,7 +257,19 @@ watch(() => [purchases.value.length, route.query.po], tryOpenRequestedPo);
           v-if="mode === 'warehouse' && !complete(purchase) && purchase.status !== 'DIBATALKAN' && totals(purchase).remaining > 0 && waitingHint(purchase)"
           class="text-xs text-slate-500"
         >{{ waitingHint(purchase) }}</span>
-        <button v-if="mode === 'finance' && needsFollowup(purchase)" type="button" :disabled="busy" :aria-label="`Tindak Lanjut ${purchase.purchase_code}`" class="ui-btn ui-btn-primary ui-btn-sm" @click="openFollowup(purchase)">Tindak Lanjut<span class="sr-only"> {{ purchase.purchase_code }}</span></button>
+        <button
+          v-if="mode === 'finance' && needsFollowup(purchase)"
+          type="button"
+          :disabled="busy"
+          :aria-label="`Tindak Lanjut ${purchase.purchase_code}`"
+          :class="[
+            'ui-btn ui-btn-sm',
+            purchase.payment_status === 'UNPAID' && purchase.proof_status !== 'pending'
+              ? 'ui-btn-tonal'
+              : 'ui-btn-primary',
+          ]"
+          @click="openFollowup(purchase)"
+        >Tindak Lanjut<span class="sr-only"> {{ purchase.purchase_code }}</span></button>
       </div>
       <div v-if="!collapsed.has(purchase.purchase_code)" class="border-t border-slate-100">
         <div class="min-w-0 sm:overflow-x-auto">

@@ -12,17 +12,6 @@
         <div class="flex items-center flex-wrap gap-2">
           <button
             type="button"
-            class="ui-btn ui-btn-tonal"
-            :aria-expanded="showProbisInfo"
-            title="Klik untuk melihat peran Supplier pada Alur PROBIS TO-BE"
-            @click="showProbisInfo = !showProbisInfo"
-          >
-            <Info class="w-4 h-4" />
-            <span>Alur PROBIS TO-BE</span>
-          </button>
-
-          <button
-            type="button"
             class="ui-btn ui-btn-primary"
             @click="openAddModal"
           >
@@ -38,49 +27,33 @@
       <button type="button" class="mt-2 underline font-semibold" @click="loadSuppliers">Muat ulang supplier</button>
     </div>
 
-    <!-- PROBIS TO-BE CONTEXT BANNER -->
-    <div
-      v-if="showProbisInfo"
-      class="bg-alpharo-50/80 border border-alpharo-200 rounded-xl p-4 mb-5 text-[13px] text-slate-700"
-    >
-      <div class="flex items-start justify-between gap-3">
-        <div class="flex items-start gap-2.5">
-          <Info class="w-5 h-5 text-alpharo-600 shrink-0 mt-0.5" />
-          <div class="space-y-1">
-            <h2 class="font-semibold text-alpharo-900 text-sm">Peran Finance & Supplier dalam Alur Bisnis TO-BE (CV Alpharo Artha Jaya)</h2>
-            <p class="leading-relaxed text-slate-600 text-[13px]">
-              Berdasarkan alur proses bisnis TO-BE:
-            </p>
-            <ul class="list-disc list-inside space-y-0.5 text-slate-600 text-xs pl-1">
-              <li><strong>Tahap 4 (Pengadaan Barang):</strong> Jika stok di gudang tidak tersedia, Warehouse mengajukan kebutuhan pengadaan ke Finance. Finance bertugas memesan barang ke supplier sesuai database ini.</li>
-              <li><strong>Tahap 5 (Pemeriksaan Fisik Gudang):</strong> Warehouse memeriksa barang yang dikirim supplier. Apabila terdapat ketidaksesuaian/cacat fisik, divisi Finance yang menindaklanjuti ketidaksesuaian kepada supplier untuk penggantian/pemenuhan ulang.</li>
-              <li><strong>Faktur & Pembayaran:</strong> Finance melakukan verifikasi faktur pembelian, jatuh tempo, serta penyelesaian pembayaran supplier.</li>
-            </ul>
-          </div>
+    <!-- DATA TABLE CONTAINER (UNIFIED HEADER FILTER + TABLE, ANTI BOX-IN-BOX) -->
+    <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
+      <div class="px-4 py-3 bg-slate-50/70 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-sm font-semibold text-slate-900">Daftar Supplier</h2>
+          <span class="ui-count">{{ totalItems }}</span>
+          <button
+            v-if="searchQuery.trim() || statusFilter"
+            type="button"
+            class="ml-1 text-xs font-medium text-alpharo-600 hover:text-alpharo-700 hover:underline cursor-pointer"
+            @click="handleReset"
+          >
+            Reset filter
+          </button>
         </div>
-        <button
-          type="button"
-          aria-label="Tutup informasi alur PROBIS"
-          class="ui-icon-btn ui-btn-ghost shrink-0"
-          @click="showProbisInfo = false"
-        >
-          <X class="w-4 h-4" />
-        </button>
-      </div>
-    </div>
 
-    <!-- PENCARIAN CARD -->
-    <div class="ui-panel bg-white rounded-xl border border-slate-200 mb-5 overflow-hidden">
-      <div class="p-4 sm:p-5">
-        <label for="finance-supplier-search" class="block text-[13px] font-medium text-slate-700 mb-2">Pencarian</label>
-        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <div class="relative flex-1">
+        <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+          <div class="relative flex-1 sm:w-72 lg:w-80">
+            <label for="finance-supplier-search" class="sr-only">Pencarian supplier</label>
+            <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               id="finance-supplier-search"
               v-model="searchQuery"
               type="text"
-              placeholder="Cari ID / nama / alamat / kontak / no HP / email / NPWP"
-              class="w-full pl-3.5 pr-12 py-2 text-[13px] rounded-lg border border-slate-300 bg-white placeholder:text-slate-500 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600 transition-all text-slate-800"
+              placeholder="Cari ID, nama, PIC, kontak, NPWP..."
+              class="w-full min-h-[36px] pl-9 pr-8 py-1.5 text-[13px] rounded-lg border border-slate-300 bg-white placeholder:text-slate-500 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600 text-slate-800"
+              @input="handleSearch"
               @keydown.enter.prevent="handleSearch"
             />
             <button
@@ -91,44 +64,31 @@
               title="Hapus pencarian"
               @click="clearSearch"
             >
-              <X class="w-4 h-4" />
+              <X class="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <div class="flex items-center gap-2">
-            <button
-              type="button"
-              class="ui-btn ui-btn-tonal"
-              @click="handleSearch"
-            >
-              <Search class="w-4 h-4" />
-              <span>Cari</span>
-            </button>
+          <select
+            v-model="statusFilter"
+            aria-label="Filter status supplier"
+            class="min-h-[36px] px-3 py-1.5 text-[13px] rounded-lg border border-slate-300 bg-white text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600 cursor-pointer"
+            @change="currentPage = 1"
+          >
+            <option value="">Semua Status</option>
+            <option value="Aktif">Aktif</option>
+            <option value="Nonaktif">Nonaktif</option>
+          </select>
 
-            <button
-              type="button"
-              class="ui-btn ui-btn-secondary"
-              @click="handleReset"
-            >
-              <RotateCcw class="w-4 h-4" />
-              <span>Reset</span>
-            </button>
-
-            <button
-              type="button"
-              class="ui-btn ui-btn-secondary"
-              @click="exportToExcel"
-            >
-              <FileSpreadsheet class="w-4 h-4 text-green-600" aria-hidden="true" />
-              <span>Excel</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            class="ui-btn ui-btn-secondary min-h-[36px] py-1.5"
+            @click="exportToExcel"
+          >
+            <FileSpreadsheet class="w-4 h-4 text-green-600" aria-hidden="true" />
+            <span>Excel</span>
+          </button>
         </div>
       </div>
-    </div>
-
-    <!-- DATA TABLE CONTAINER -->
-    <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
       <div class="overflow-x-auto">
         <table class="ui-table-wide ui-table w-full text-left text-[13px] border-collapse">
           <thead>
@@ -158,7 +118,7 @@
               </td>
 
               <td class="py-3.5 px-4 font-medium text-slate-900 whitespace-nowrap">
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                   <span>{{ sup.name }}</span>
                   <span
                     v-if="sup.status === 'Nonaktif'"
@@ -190,7 +150,7 @@
               </td>
 
               <td class="py-3.5 px-4 text-center whitespace-nowrap">
-                <div class="flex items-center justify-center gap-1.5">
+                <div class="flex flex-wrap items-center justify-center gap-1.5">
                   <button
                     type="button"
                     class="ui-icon-btn ui-btn-ghost"
@@ -287,6 +247,15 @@
             @click="currentPage++"
           >
             Berikutnya
+          </button>
+
+          <button
+            type="button"
+            :disabled="currentPage >= totalPages || totalPages === 0"
+            class="ui-btn ui-btn-secondary ui-btn-sm"
+            @click="currentPage = totalPages"
+          >
+            Akhir
           </button>
 
           <div class="relative ml-1">
@@ -467,12 +436,12 @@
       v-model="detailModalOpen"
       title="Detail Profil Supplier"
       subtitle="Informasi lengkap data rekanan pengadaan barang CV Alpharo"
-      max-width="2xl"
+      size="2xl"
     >
       <div v-if="selectedSupplier" class="space-y-4">
         <div class="pb-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <span class="px-2 py-0.5 bg-slate-50 text-slate-700 border border-slate-200 font-mono font-semibold rounded-md text-xs">
                 {{ selectedSupplier.code || `SUP${String(selectedSupplier.id).padStart(5, '0')}` }}
               </span>
@@ -562,7 +531,7 @@
         </dl>
 
         <div class="flex items-center justify-between pt-3 border-t border-slate-200">
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <a
               v-if="selectedSupplier.email"
               :href="`mailto:${selectedSupplier.email}`"
@@ -572,7 +541,7 @@
             </a>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <button
               type="button"
               class="ui-btn ui-btn-tonal ui-btn-sm"
@@ -616,10 +585,11 @@
           </button>
           <button
             type="button"
+            :disabled="isDeletingSupplier"
             class="ui-btn ui-btn-danger"
             @click="executeDelete"
           >
-            Hapus Supplier
+            {{ isDeletingSupplier ? 'Menghapus...' : 'Hapus Supplier' }}
           </button>
         </div>
       </div>
@@ -649,7 +619,6 @@ import {
   Trash2,
   Eye,
   ShoppingBag,
-  Info,
   X,
 } from 'lucide-vue-next';
 
@@ -658,12 +627,12 @@ const toast = useToast();
 
 // State
 const isLoading = ref(false);
-const showProbisInfo = ref(false);
 const suppliersList = ref([]);
 
-// Search Query (Matching placeholder: Cari ID / nama / alamat / kontak / no HP / email / NPWP)
+// Search Query & Status Filter
 const searchQuery = ref('');
 const appliedSearch = ref('');
+const statusFilter = ref('');
 
 // Sorting: default sorted by code ascending
 const supplierColumns = [
@@ -686,6 +655,7 @@ const deleteModalOpen = ref(false);
 const isEditing = ref(false);
 const selectedSupplier = ref(null);
 const deletingSupplier = ref(null);
+const isDeletingSupplier = ref(false);
 
 // Form State
 const supplierForm = ref({
@@ -743,7 +713,11 @@ const loadSuppliers = async () => {
 // Filtered suppliers based on search query across ID, nama, alamat, kontak, no HP, email, NPWP
 const filteredSuppliers = computed(() => {
   let list = [...suppliersList.value];
-  const query = (appliedSearch.value || '').trim().toLowerCase();
+  const query = (appliedSearch.value || searchQuery.value || '').trim().toLowerCase();
+
+  if (statusFilter.value) {
+    list = list.filter((s) => (s.status || 'Aktif') === statusFilter.value);
+  }
 
   if (query) {
     list = list.filter((s) => {
@@ -835,6 +809,7 @@ const clearSearch = () => {
 const handleReset = () => {
   searchQuery.value = '';
   appliedSearch.value = '';
+  statusFilter.value = '';
   sortCol.value = 'code';
   sortDir.value = 'asc';
   currentPage.value = 1;
@@ -968,8 +943,9 @@ const saveSupplier = async () => {
 
 // Execute Delete
 const executeDelete = async () => {
-  if (!deletingSupplier.value) return;
+  if (!deletingSupplier.value || isDeletingSupplier.value) return;
   const target = deletingSupplier.value;
+  isDeletingSupplier.value = true;
   try {
     const identifier = target.id || target.code;
     if (!identifier) throw new Error('Identitas supplier tidak tersedia. Muat ulang data dari server.');
@@ -980,6 +956,8 @@ const executeDelete = async () => {
     await loadSuppliers();
   } catch (e) {
     toast.error(orderError(e));
+  } finally {
+    isDeletingSupplier.value = false;
   }
 };
 
@@ -989,6 +967,7 @@ const goToPurchaseCreate = (sup) => {
   router.push({
     path: '/finance/purchases/create',
     query: {
+      supplier_id: sup.id,
       supplier: sup.name,
       supplier_code: sup.code,
     },

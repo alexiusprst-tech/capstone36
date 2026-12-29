@@ -22,42 +22,53 @@
       <p>{{ clientSync.error }}</p>
       <button type="button" class="mt-2 font-semibold underline" @click="storeActions.loadClients()">Muat ulang customer</button>
     </div>
-    <!-- SEARCH & FILTER BAR -->
-    <div class="ui-panel bg-white p-4 rounded-xl border border-slate-200 mb-5 flex flex-col sm:flex-row items-center justify-between gap-4">
-      <div class="relative w-full sm:w-88">
-        <Search class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-        <input
-          v-model="searchQuery"
-          type="text"
-          aria-label="Cari ID, nama customer, alamat, kontak, atau email"
-          placeholder="Cari ID, nama customer, alamat, kontak, email..."
-          class="w-full pl-9 pr-3.5 py-2 text-[13px] rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600 text-slate-800"
-        />
-      </div>
-
-      <div class="flex items-center gap-3 w-full sm:w-auto">
-        <select
-          v-model="cityFilter"
-          aria-label="Filter kota customer"
-          class="text-[13px] px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
-        >
-          <option value="">Semua Kota</option>
-          <option v-for="c in availableCities" :key="c" :value="c">{{ c }}</option>
-        </select>
-
-        <button
-          v-if="searchQuery || cityFilter"
-          type="button"
-          class="ui-btn ui-btn-secondary ui-btn-sm"
-          @click="resetFilters"
-        >
-          Reset Filter
-        </button>
-      </div>
-    </div>
-
-    <!-- DATA TABLE CONTAINER -->
+    <!-- DATA TABLE CONTAINER (UNIFIED HEADER FILTER + TABLE, ANTI BOX-IN-BOX) -->
     <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
+      <div class="px-4 py-3 bg-slate-50/70 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-sm font-semibold text-slate-900">Daftar Customer</h2>
+          <span class="ui-count">{{ totalItems }}</span>
+          <button
+            v-if="searchQuery.trim() || cityFilter"
+            type="button"
+            class="ml-1 text-xs font-medium text-alpharo-600 hover:text-alpharo-700 hover:underline cursor-pointer"
+            @click="resetFilters"
+          >
+            Reset filter
+          </button>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto">
+          <div class="relative flex-1 sm:w-72 lg:w-80">
+            <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              v-model="searchQuery"
+              type="text"
+              aria-label="Cari ID, nama customer, alamat, kontak, atau email"
+              placeholder="Cari ID, nama customer, alamat, kontak, email..."
+              class="w-full min-h-[36px] pl-9 pr-8 py-1.5 text-[13px] rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600 text-slate-800"
+            />
+            <button
+              v-if="searchQuery"
+              type="button"
+              aria-label="Hapus pencarian customer"
+              class="ui-icon-btn ui-btn-ghost absolute right-0.5 top-1/2 -translate-y-1/2"
+              @click="searchQuery = ''"
+            >
+              <X class="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <select
+            v-model="cityFilter"
+            aria-label="Filter kota customer"
+            class="min-h-[36px] text-[13px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
+          >
+            <option value="">Semua Kota</option>
+            <option v-for="c in availableCities" :key="c" :value="c">{{ c }}</option>
+          </select>
+        </div>
+      </div>
       <div class="overflow-x-auto">
         <table class="ui-table-wide ui-table w-full text-left text-[13px] border-collapse">
           <thead>
@@ -103,7 +114,7 @@
                 {{ client.email }}
               </td>
               <td class="py-3.5 px-4 text-center whitespace-nowrap">
-                <div class="flex items-center justify-center gap-1.5">
+                <div class="flex flex-wrap items-center justify-center gap-1.5">
                   <button
                     type="button"
                     class="ui-icon-btn ui-btn-ghost"
@@ -169,9 +180,10 @@
           </button>
 
           <button
-            v-for="page in totalPages"
+            v-for="page in displayedPages"
             :key="page"
             type="button"
+            :aria-current="page === currentPage ? 'page' : undefined"
             :class="[
               'ui-btn ui-btn-sm',
               page === currentPage ? 'ui-btn-primary' : 'ui-btn-secondary',
@@ -183,11 +195,20 @@
 
           <button
             type="button"
-            :disabled="currentPage === totalPages || totalPages === 0"
+            :disabled="currentPage >= totalPages || totalPages === 0"
             class="ui-btn ui-btn-secondary ui-btn-sm"
             @click="currentPage++"
           >
             Berikutnya
+          </button>
+
+          <button
+            type="button"
+            :disabled="currentPage >= totalPages || totalPages === 0"
+            class="ui-btn ui-btn-secondary ui-btn-sm"
+            @click="currentPage = totalPages"
+          >
+            Akhir
           </button>
 
           <div class="ml-1">
@@ -248,14 +269,14 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { useRouter } from '../../navigation';
 import AppLayout from '../../components/layout/AppLayout.vue';
 import Modal from '../../components/common/Modal.vue';
 import { store, storeActions, clientSync } from '../../stores/mockData';
 import { useToast } from '../../services/toast';
 import { orderError } from '../../services/orderWorkflow';
-import { Search, Plus, Edit3, Trash2, AlertCircle, ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-vue-next';
+import { Search, X, Plus, Edit3, Trash2, AlertCircle, ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-vue-next';
 
 const router = useRouter();
 const toast = useToast();
@@ -263,6 +284,9 @@ const toast = useToast();
 onMounted(() => storeActions.loadClients());
 const searchQuery = ref('');
 const cityFilter = ref('');
+watch([searchQuery, cityFilter], () => {
+  currentPage.value = 1;
+});
 
 // Sorting
 const clientColumns = [
@@ -347,6 +371,16 @@ const filteredClients = computed(() => {
 
 const totalItems = computed(() => filteredClients.value.length);
 const totalPages = computed(() => Math.ceil(totalItems.value / itemsPerPage.value) || 1);
+const displayedPages = computed(() => {
+  const total = totalPages.value;
+  const cur = currentPage.value;
+  let start = Math.max(1, cur - 2);
+  let end = Math.min(total, start + 4);
+  if (end - start < 4) start = Math.max(1, end - 4);
+  const pages = [];
+  for (let i = start; i <= end; i++) pages.push(i);
+  return pages;
+});
 
 const startItemIndex = computed(() => totalItems.value ? (currentPage.value - 1) * itemsPerPage.value + 1 : 0);
 const endItemIndex = computed(() => Math.min(currentPage.value * itemsPerPage.value, totalItems.value));

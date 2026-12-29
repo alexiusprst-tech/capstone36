@@ -117,7 +117,7 @@ class PurchaseApiTest extends TestCase
         $response->assertStatus(201)
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.purchase_code', 'PB20261014114148')
-            ->assertJsonPath('data.payment_method', 'VA / QRIS');
+            ->assertJsonPath('data.payment_method', 'Transfer');
 
         $purchaseId = $response->json('data.id');
 

@@ -173,7 +173,7 @@ class Sprint2HandoverEndToEndTest extends TestCase
             'unit' => 'PAKET',
             'stock' => 5,
             'min_stock' => 1,
-            'sell_price' => 5549550,
+            'sell_price' => 5549549.55,
             'hpp' => 4500000,
             'status' => 'Tersedia',
         ]);
@@ -538,8 +538,8 @@ class Sprint2HandoverEndToEndTest extends TestCase
     public function test_companion_branches_boundary_5m_director_revision_and_procurement_qc_replacement(): void
     {
         Product::create([
-            'sku' => 'BND-ITEM',
-            'name' => 'Unit Perangkat Uji Batas Approval',
+            'sku' => 'BND-ITEM-UNDER',
+            'name' => 'Unit Perangkat Uji Di Bawah Lima Juta',
             'category' => 'Elektronik',
             'unit' => 'UNIT',
             'stock' => 10,
@@ -548,9 +548,53 @@ class Sprint2HandoverEndToEndTest extends TestCase
             'hpp' => 3800000,
             'status' => 'Tersedia',
         ]);
+        Product::create([
+            'sku' => 'BND-ITEM',
+            'name' => 'Unit Perangkat Uji Batas Approval',
+            'category' => 'Elektronik',
+            'unit' => 'UNIT',
+            'stock' => 10,
+            'min_stock' => 1,
+            'sell_price' => 4504504.50,
+            'hpp' => 3800000,
+            'status' => 'Tersedia',
+        ]);
+        Product::create([
+            'sku' => 'BND-ITEM-OVER',
+            'name' => 'Unit Perangkat Uji Batas Di Atas Lima Juta',
+            'category' => 'Elektronik',
+            'unit' => 'UNIT',
+            'stock' => 10,
+            'min_stock' => 1,
+            'sell_price' => 4504505.41,
+            'hpp' => 3800000,
+            'status' => 'Tersedia',
+        ]);
 
-        // Branch A1: Exactly Rp5.000.000 (price 4.504.504,50 + 11% = Rp5.000.000) bypasses Director -> Siap Invoice
+        // Branch A0: Under Rp5.000.000 (Rp4.999.999) bypasses Director -> straight to Siap Invoice
         Sanctum::actingAs($this->marketing);
+        $under5m = $this->putJson('/api/orders/ORD-S2-UNDER-4999999', [
+            'version' => 0,
+            'details' => [
+                'clientId' => $this->schoolCustomer->id,
+                'clientName' => $this->schoolCustomer->name,
+                'projectName' => 'Uji Di Bawah Lima Juta Tanpa Approval Direktur',
+            ],
+            'items' => [[
+                'sku' => 'BND-ITEM-UNDER',
+                'name' => 'Unit Perangkat Uji Di Bawah Lima Juta',
+                'unit' => 'UNIT',
+                'qty' => 1,
+                'price' => 4504504,
+            ]],
+        ])->assertOk()->json('data');
+
+        $this->assertSame(4999999, $under5m['grandTotal']);
+        $this->postJson('/api/orders/ORD-S2-UNDER-4999999/submit', ['version' => $under5m['version']])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'Siap Invoice');
+
+        // Branch A1: Exactly Rp5.000.000 (>= Rp5.000.000) requires Director -> Menunggu Verifikasi
         $exact5m = $this->putJson('/api/orders/ORD-S2-BND-5000000', [
             'version' => 0,
             'details' => [
@@ -581,8 +625,8 @@ class Sprint2HandoverEndToEndTest extends TestCase
                 'projectName' => 'Uji Batas Di Atas Lima Juta & Revisi Direktur',
             ],
             'items' => [[
-                'sku' => 'BND-ITEM',
-                'name' => 'Unit Perangkat Uji Batas Approval',
+                'sku' => 'BND-ITEM-OVER',
+                'name' => 'Unit Perangkat Uji Batas Di Atas Lima Juta',
                 'unit' => 'UNIT',
                 'qty' => 1,
                 'price' => 4504505.41,

@@ -100,21 +100,17 @@
             <p class="mt-0.5 text-xs text-slate-500">Ringkasan terpadu progres penerbitan dan kesiapan berkas per proyek</p>
           </div>
 
-          <div role="group" aria-label="Filter status proyek SPJ" class="inline-flex flex-wrap gap-1.5">
+          <div role="group" aria-label="Filter status proyek SPJ" class="inline-flex flex-wrap gap-2">
             <button
               v-for="tab in filterTabs"
               :key="tab.key"
               type="button"
               :aria-pressed="activeFilter === tab.key"
               @click="activeFilter = tab.key"
-              :class="[
-                'px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border',
-                activeFilter === tab.key
-                  ? 'bg-alpharo-50 text-alpharo-700 border-alpharo-200'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-              ]"
+              :class="['ui-tab', { 'ui-tab-active': activeFilter === tab.key }]"
             >
-              {{ tab.label }} ({{ tab.count }})
+              <span>{{ tab.label }}</span>
+              <span class="ui-count">{{ tab.count }}</span>
             </button>
           </div>
         </div>
@@ -216,6 +212,7 @@ import AppLayout from '../../components/layout/AppLayout.vue';
 import KpiCard from '../../components/common/KpiCard.vue';
 import ActivityLogCard from '../../components/common/ActivityLogCard.vue';
 import spjService from '../../services/spjService';
+import { store, storeActions } from '../../stores/mockData';
 import { summarizeSpjProjectsForDashboard } from '../../utils/spjReportModel';
 
 const projects = ref([]);
@@ -246,12 +243,42 @@ const filteredProjects = computed(() => {
 
 const firstIncompleteProject = computed(() => summary.value.rows.find((row) => row.statusKey !== 'complete') || null);
 
+function syncSpjActivityLogs(projectList) {
+  for (const project of projectList || []) {
+    const docs = Array.isArray(project?.documents) ? project.documents : [];
+    const issuedDocs = docs.filter((d) => (d.status === 'FINAL' && d.file_path) || (d.status === 'DOKUMEN_EKSTERNAL' && d.source_file_path));
+    if (issuedDocs.length > 0) {
+      const latestStamp = issuedDocs
+        .map((d) => d.updated_at || project.updated_at)
+        .filter(Boolean)
+        .sort()
+        .slice(-1)[0] || project.updated_at || new Date().toISOString();
+      const id = `spj-progress-${project.project_id}-${issuedDocs.length}`;
+      if (!store.activityLogs.some((log) => log.id === id)) {
+        store.activityLogs.unshift({
+          id,
+          action: issuedDocs.length >= 15 ? 'SPJ Lengkap Terbit (15/15)' : `Penerbitan Berkas SPJ (${issuedDocs.length}/15)`,
+          target: project.project_id,
+          details: `${project.customer_name || 'Instansi'} — ${project.project_name || 'Proyek SPJ'}`,
+          user: store.currentUser?.role === 'ADMINISTRASI' ? store.currentUser.name : 'Divisi Administrasi',
+          role: 'ADMINISTRASI',
+          timestamp: latestStamp,
+        });
+      }
+    }
+  }
+}
+
 async function loadProjects() {
   loaded.value = false;
   error.value = '';
   try {
-    const { data } = await spjService.getProjects();
+    const [{ data }] = await Promise.all([
+      spjService.getProjects(),
+      storeActions.loadOrders().catch(() => {}),
+    ]);
     projects.value = Array.isArray(data) ? data : [];
+    syncSpjActivityLogs(projects.value);
     loaded.value = true;
   } catch {
     error.value = 'Daftar proyek SPJ belum dapat dimuat.';

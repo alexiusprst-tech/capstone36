@@ -9,6 +9,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
@@ -80,8 +83,20 @@ class AuthController extends Controller
      */
     public function user(Request $request): JsonResponse
     {
+        $user = $request->user();
+
         return response()->json([
-            'user' => $request->user(),
+            'user' => $user?->only([
+                'id',
+                'name',
+                'email',
+                'role',
+                'must_change_password',
+                'customer_id',
+                'supplier_id',
+                'password_changed_at',
+                'created_at',
+            ]),
         ]);
     }
 
@@ -157,6 +172,22 @@ class AuthController extends Controller
                     'created_at' => now(),
                 ]
             );
+
+            try {
+                $resetUrl = rtrim((string) config('app.url', 'http://localhost:8000'), '/').'/login?reset_token='.urlencode($plainToken).'&email='.urlencode($email);
+                Mail::raw(
+                    "Permintaan reset kata sandi akun ERP CV Alpharo Artha Jaya.\n\nToken Reset: {$plainToken}\nTautan Reset: {$resetUrl}\n\nToken berlaku selama 60 menit. Abaikan pesan ini bila Anda tidak merasa meminta reset kata sandi.",
+                    function ($message) use ($user) {
+                        $message->to($user->email, $user->name)
+                            ->subject('Reset Kata Sandi ERP CV Alpharo Artha Jaya');
+                    }
+                );
+            } catch (\Throwable $error) {
+                Log::warning('Password reset email dispatch failed.', [
+                    'user_id' => $user->id,
+                    'error' => $error->getMessage(),
+                ]);
+            }
         }
 
         return response()->json([
@@ -173,7 +204,12 @@ class AuthController extends Controller
         $validated = $request->validate([
             'email' => ['required', 'string', 'email'],
             'token' => ['required', 'string', 'max:255'],
-            'password' => ['required', 'string', 'confirmed', Password::defaults()],
+            'password' => [
+                'required',
+                'string',
+                'confirmed',
+                Password::min(8)->mixedCase()->numbers()->symbols(),
+            ],
         ]);
 
         $email = strtolower(trim($validated['email']));
@@ -195,8 +231,13 @@ class AuthController extends Controller
 
         DB::transaction(function () use ($user, $email, $validated) {
             $user->password = $validated['password'];
+            $user->must_change_password = false;
+            $user->password_changed_at = now();
             $user->save();
             $user->tokens()->delete();
+            if (Schema::hasTable('sessions')) {
+                DB::table('sessions')->where('user_id', $user->id)->delete();
+            }
             DB::table('password_reset_tokens')->where('email', $email)->delete();
         });
 

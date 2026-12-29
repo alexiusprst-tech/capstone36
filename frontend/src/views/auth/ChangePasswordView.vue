@@ -48,7 +48,7 @@
               :type="showPasswords ? 'text' : 'password'"
               required
               autocomplete="current-password"
-              placeholder="Masukkan kata sandi awal (password123)"
+              placeholder="Masukkan kata sandi saat ini"
               class="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
             />
           </div>

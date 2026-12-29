@@ -273,6 +273,12 @@ export async function settleOrderWithProof(browser, info, finPage, orderNumber, 
 
 export async function approveOrderAsDirector(browser, info, orderNumber) {
   const dir = await openStaffPage(browser, info, 'DIREKTUR', '/director/verification');
+  const ordersRes = await api(dir.page, 'GET', '/orders');
+  const current = (ordersRes.body?.data || []).find((o) => o.orderNumber === orderNumber);
+  if (current && current.status === 'Siap Invoice') {
+    await dir.context.close();
+    return current;
+  }
   const approved = await api(dir.page, 'POST', `/orders/${encodeURIComponent(orderNumber)}/approve`, {
     notes: 'Disetujui Direktur (automated test).',
   });

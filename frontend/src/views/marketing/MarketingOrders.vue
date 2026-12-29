@@ -5,7 +5,7 @@
         <div>
           <h1 class="text-2xl font-semibold text-slate-900 tracking-tight">Kelola Order & Proyek</h1>
           <p class="text-sm text-slate-500 mt-1">
-            Jika stok kurang, ajukan pemenuhan stok ke Warehouse terlebih dahulu. Setelah stok di-ACC Warehouse atau tersedia penuh, ajukan pesanan ke Direktur untuk persetujuan sebelum Finance menerbitkan invoice.
+            Jika stok kurang, ajukan pemenuhan stok ke Warehouse terlebih dahulu. Setelah stok siap, pesanan senilai &ge; Rp 5.000.000 diajukan ke Direktur untuk approval, sedangkan pesanan &lt; Rp 5.000.000 langsung diteruskan ke Finance (Siap Invoice).
           </p>
         </div>
         <div class="flex items-center gap-2">
@@ -51,89 +51,61 @@
       </div>
     </div>
 
-    <!-- QUICK STATUS TABS & SEARCH -->
-    <div class="ui-panel bg-white p-4 rounded-xl border border-slate-200 mb-5 space-y-3">
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div class="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
-          <button
-            type="button"
-            :class="['ui-tab', !statusFilter ? 'ui-tab-active' : '']"
-            @click="statusFilter = ''"
-          >
-            Semua ({{ totalOrdersCount }})
-          </button>
+    <!-- QUICK STATUS TABS (FULL-WIDTH WRAP, NO HORIZONTAL SCROLL, ANTI BOX-IN-BOX) -->
+    <div
+      role="group"
+      aria-label="Filter status pesanan"
+      class="flex flex-wrap items-center gap-x-2 gap-y-2.5 mb-4"
+    >
+      <button
+        v-for="tab in statusTabs"
+        :key="tab.value || 'all'"
+        type="button"
+        :aria-pressed="statusFilter === tab.value"
+        :class="['ui-tab px-3 py-1.5 gap-1.5 min-h-[34px]', statusFilter === tab.value ? 'ui-tab-active' : '']"
+        @click="statusFilter = tab.value"
+      >
+        <span>{{ tab.label }}</span>
+        <span class="ui-count">{{ tab.count }}</span>
+      </button>
+    </div>
 
+    <!-- ORDERS TABLE -->
+    <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
+      <div class="px-4 py-3 bg-slate-50/70 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-sm font-semibold text-slate-900">Daftar Pesanan Proyek</h2>
+          <span class="ui-count">{{ filteredOrders.length }}</span>
           <button
+            v-if="statusFilter || searchQuery.trim()"
             type="button"
-            :class="['ui-tab', statusFilter === 'Diajukan Client' ? 'ui-tab-active' : '']"
-            @click="statusFilter = 'Diajukan Client'"
+            class="ml-1 text-xs font-medium text-alpharo-600 hover:text-alpharo-700 hover:underline cursor-pointer"
+            @click="statusFilter = ''; searchQuery = ''"
           >
-            <span>Pengajuan Client</span>
-            <span
-              v-if="pendingClientOrders.length > 0"
-              :class="statusFilter === 'Diajukan Client' ? 'bg-white/20 text-white' : 'bg-alpharo-50 text-alpharo-700 border border-alpharo-200'"
-              class="px-1.5 py-0.5 rounded-md text-xs font-semibold"
-            >
-              {{ pendingClientOrders.length }}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            :class="['ui-tab', statusFilter === 'Draft' ? 'ui-tab-active' : '']"
-            @click="statusFilter = 'Draft'"
-          >
-            Draft ({{ getStatusCount('Draft') }})
-          </button>
-
-          <button
-            type="button"
-            :class="['ui-tab', statusFilter === 'Menunggu Verifikasi' ? 'ui-tab-active' : '']"
-            @click="statusFilter = 'Menunggu Verifikasi'"
-          >
-            Menunggu Verifikasi ({{ getStatusCount('Menunggu Verifikasi') }})
-          </button>
-
-          <button
-            type="button"
-            :class="['ui-tab', statusFilter === 'Siap Invoice' ? 'ui-tab-active' : '']"
-            @click="statusFilter = 'Siap Invoice'"
-          >
-            Siap Invoice ({{ getStatusCount('Siap Invoice') }})
-          </button>
-
-          <button
-            type="button"
-            :class="['ui-tab', statusFilter === 'Diproses' ? 'ui-tab-active' : '']"
-            @click="statusFilter = 'Diproses'"
-          >
-            Diproses ({{ getStatusCount('Diproses') }})
-          </button>
-
-          <button
-            type="button"
-            :class="['ui-tab', statusFilter === 'Selesai' ? 'ui-tab-active' : '']"
-            @click="statusFilter = 'Selesai'"
-          >
-            Selesai ({{ getStatusCount('Selesai') }})
+            Reset filter
           </button>
         </div>
 
-        <div class="relative w-full lg:w-72 shrink-0">
-          <Search class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+        <div class="relative w-full sm:w-72 lg:w-80 shrink-0">
+          <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             v-model="searchQuery"
             type="text"
             aria-label="Cari nomor order, instansi client, atau proyek"
             placeholder="Cari no. order, instansi, proyek..."
-            class="w-full pl-9 pr-3.5 py-2 text-[13px] rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
+            class="w-full pl-9 pr-8 py-1.5 min-h-[36px] text-[13px] rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
           />
+          <button
+            v-if="searchQuery"
+            type="button"
+            aria-label="Hapus pencarian"
+            class="ui-icon-btn ui-btn-ghost absolute right-0.5 top-1/2 -translate-y-1/2"
+            @click="searchQuery = ''"
+          >
+            <X class="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
-    </div>
-
-    <!-- ORDERS TABLE -->
-    <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
       <div class="overflow-x-auto">
         <table class="ui-table-wide ui-table w-full text-left text-[13px] border-collapse">
           <thead>
@@ -151,7 +123,7 @@
               v-for="order in filteredOrders"
               :key="order.id"
               :class="[
-                order.status === 'Diajukan Client' ? 'bg-alpharo-50/30 hover:bg-alpharo-50/60' : 'hover:bg-slate-50/70',
+                isClientPortalPending(order) ? 'bg-alpharo-50/30 hover:bg-alpharo-50/60' : 'hover:bg-slate-50/70',
                 'transition-colors'
               ]"
             >
@@ -168,8 +140,11 @@
               <td class="py-3.5 px-4">
                 <span class="font-semibold text-slate-900 block">{{ order.clientName }}</span>
                 <span class="text-xs text-slate-500 block truncate max-w-xs">{{ order.projectName }}</span>
+                <span v-if="isClientPortalPending(order) && order.contactPerson" class="text-xs text-alpharo-700 font-medium block mt-0.5">
+                  Pemohon: {{ order.contactPerson }}
+                </span>
                 <span v-if="order.marketingName" class="text-xs text-slate-500 inline-block mt-0.5">
-                  PIC: {{ order.marketingName }}
+                  PIC Marketing: {{ order.marketingName }}
                 </span>
               </td>
               <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap">
@@ -195,8 +170,19 @@
               <td class="py-3.5 px-4 text-right whitespace-nowrap">
                 <div class="flex items-center justify-end gap-1.5">
                   <template v-if="['Draft', 'Diajukan Client'].includes(order.status) || (!order.serverManaged && order.status === 'Menunggu Verifikasi')">
+                    <button
+                      v-if="isClientPortalPending(order)"
+                      type="button"
+                      class="ui-btn ui-btn-primary ui-btn-sm"
+                      title="Tinjau rincian pengajuan portal client, lengkapi data SPJ, terima atau tolak pengajuan"
+                      :disabled="orderSync.busy || orderSync.loading"
+                      @click="openReviewModal(order)"
+                    >
+                      <ClipboardCheck class="w-3.5 h-3.5" />
+                      <span>Tinjau Pengajuan</span>
+                    </button>
                     <span
-                      v-if="isWaitingWarehouseAcc(order)"
+                      v-else-if="isWaitingWarehouseAcc(order)"
                       class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200"
                       title="Pesanan sudah diajukan ke Warehouse. Menunggu Warehouse melengkapi stok dan klik ACC Stok Siap."
                     >
@@ -218,12 +204,14 @@
                       v-else
                       type="button"
                       class="ui-btn ui-btn-tonal ui-btn-sm"
-                      :title="`Stok siap — ajukan pesanan Rp ${Number(order.grandTotal || 0).toLocaleString('id-ID')} ke Direktur untuk approval`"
+                      :title="requiresDirector(order)
+                        ? `Stok siap — nilai >= Rp 5.000.000 (Rp ${Number(order.grandTotal || 0).toLocaleString('id-ID')}) wajib diajukan ke Direktur untuk approval`
+                        : `Stok siap — nilai < Rp 5.000.000 (Rp ${Number(order.grandTotal || 0).toLocaleString('id-ID')}) langsung diteruskan ke Finance (Siap Invoice)`"
                       :disabled="orderSync.busy || orderSync.loading"
                       @click="submitVerification(order)"
                     >
                       <Send class="w-3.5 h-3.5" />
-                      <span>Ajukan ke Direktur</span>
+                      <span>{{ requiresDirector(order) ? 'Ajukan ke Direktur' : 'Teruskan ke Finance' }}</span>
                     </button>
                   </template>
 
@@ -270,7 +258,7 @@
                 </span>
               </div>
               <p class="text-xs text-slate-600 mt-0.5">
-                Tanggal Pengajuan: <strong class="text-slate-800">{{ reviewOrder.date }}</strong> &bull; Pemohon: <strong class="text-slate-800">{{ reviewOrder.submittedBy }}</strong>
+                Tanggal Pengajuan: <strong class="text-slate-800">{{ reviewOrder.date }}</strong> &bull; Pemohon: <strong class="text-slate-800">{{ reviewOrder.contactPerson || reviewOrder.submittedBy || '-' }}</strong>
               </p>
             </div>
           </div>
@@ -300,14 +288,16 @@
               <p class="text-slate-600 flex items-center gap-1.5 mt-0.5">
                 <Phone class="w-3.5 h-3.5 text-slate-400" />
                 <a
-                  :href="`https://wa.me/${(reviewOrder.phone || '').replace(/[^0-9]/g, '')}`"
+                  v-if="formatWaPhone(reviewOrder.phone)"
+                  :href="`https://wa.me/${formatWaPhone(reviewOrder.phone)}`"
                   target="_blank"
                   rel="noopener noreferrer"
                   class="text-alpharo-600 font-semibold hover:underline flex items-center gap-1"
                 >
-                  {{ reviewOrder.phone || '-' }}
+                  {{ reviewOrder.phone }}
                   <ExternalLink class="w-3 h-3" />
                 </a>
+                <span v-else>{{ reviewOrder.phone || '-' }}</span>
               </p>
               <p class="text-slate-600 flex items-center gap-1.5 mt-0.5">
                 <Mail class="w-3.5 h-3.5 text-slate-400" />
@@ -469,10 +459,12 @@
                 />
                 <div>
                   <span class="text-[13px] font-semibold text-slate-900 block">
-                    Terima &amp; Ajukan ke Direktur
+                    {{ reviewGrandTotal >= DIRECTOR_APPROVAL_THRESHOLD ? 'Terima & Ajukan ke Direktur' : 'Terima & Teruskan ke Finance' }}
                   </span>
                   <span class="text-xs text-slate-600 leading-relaxed block mt-0.5">
-                    Stok wajib terpenuhi. Seluruh pesanan (Rp {{ reviewGrandTotal.toLocaleString('id-ID') }}) memerlukan verifikasi &amp; approval Direktur sebelum diterbitkan invoice oleh Finance.
+                    Stok wajib terpenuhi. {{ reviewGrandTotal >= DIRECTOR_APPROVAL_THRESHOLD
+                      ? `Pesanan Rp ${reviewGrandTotal.toLocaleString('id-ID')} (>= Rp 5.000.000) memerlukan approval Direktur sebelum diterbitkan invoice.`
+                      : `Pesanan Rp ${reviewGrandTotal.toLocaleString('id-ID')} (< Rp 5.000.000) langsung masuk antrean Siap Invoice di Finance tanpa approval Direktur.` }}
                   </span>
                 </div>
               </label>
@@ -519,7 +511,7 @@
             </button>
             <Link
               v-if="reviewOrder"
-              :href="`/marketing/orders/create?fromOrderId=${reviewOrder.id}`"
+              :href="reviewOrder.serverManaged ? `/marketing/orders/${reviewOrder.id}/edit` : `/marketing/orders/create?fromOrderId=${reviewOrder.id}`"
               class="ui-btn ui-btn-secondary"
               @click="reviewModalOpen = false"
             >
@@ -528,11 +520,12 @@
             </Link>
             <button
               type="button"
+              :disabled="reviewSubmitting"
               class="ui-btn ui-btn-primary"
               @click="executeAcceptOrder"
             >
               <CheckCircle2 class="w-4 h-4" />
-              <span>Konfirmasi Terima & Proses</span>
+              <span>{{ reviewSubmitting ? 'Memproses...' : 'Konfirmasi Terima & Proses' }}</span>
             </button>
           </div>
         </div>
@@ -574,10 +567,11 @@
           </button>
           <button
             type="button"
+            :disabled="rejectSubmitting"
             class="ui-btn ui-btn-danger"
             @click="executeRejectOrder"
           >
-            Kirim Penolakan
+            {{ rejectSubmitting ? 'Memproses...' : 'Kirim Penolakan' }}
           </button>
         </div>
       </div>
@@ -585,9 +579,11 @@
 
     <ConfirmationDialog
       v-model="submitConfirmOpen"
-      title="Ajukan Pesanan ke Direktur?"
-      :message="`Total nilai pesanan adalah Rp ${Number(orderToSubmit?.grandTotal || 0).toLocaleString('id-ID')}. Sesuai ketentuan, setiap pesanan wajib memperoleh persetujuan Direktur terlebih dahulu sebelum Finance dapat menerbitkan invoice dan pembayaran.`"
-      confirm-text="Ajukan ke Direktur"
+      :title="requiresDirector(orderToSubmit) ? 'Ajukan Pesanan ke Direktur?' : 'Teruskan Pesanan ke Finance (Siap Invoice)?'"
+      :message="requiresDirector(orderToSubmit)
+        ? `Total nilai pesanan adalah Rp ${Number(orderToSubmit?.grandTotal || 0).toLocaleString('id-ID')} (>= Rp 5.000.000). Sesuai alur PROBIS TO-BE, pesanan ini wajib memperoleh persetujuan Direktur terlebih dahulu sebelum Finance menerbitkan invoice.`
+        : `Total nilai pesanan adalah Rp ${Number(orderToSubmit?.grandTotal || 0).toLocaleString('id-ID')} (< Rp 5.000.000). Sesuai alur PROBIS TO-BE, pesanan di bawah Rp 5.000.000 langsung diteruskan ke Finance (Siap Invoice) tanpa memerlukan approval Direktur.`"
+      :confirm-text="requiresDirector(orderToSubmit) ? 'Ajukan ke Direktur' : 'Teruskan ke Finance'"
       variant="warning"
       @confirm="executeSubmission"
       @cancel="submitConfirmOpen = false"
@@ -603,7 +599,7 @@
       <div v-if="selectedOrder" class="space-y-5 text-[13px]">
         <!-- BANNER KHUSUS PENGAJUAN CLIENT -->
         <div
-          v-if="selectedOrder.status === 'Diajukan Client'"
+          v-if="isClientPortalPending(selectedOrder)"
           class="pb-4 border-b border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
         >
           <div>
@@ -614,7 +610,7 @@
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <Link
-              :href="`/marketing/orders/create?fromOrderId=${selectedOrder.id}`"
+              :href="selectedOrder.serverManaged ? `/marketing/orders/${selectedOrder.id}/edit` : `/marketing/orders/create?fromOrderId=${selectedOrder.id}`"
               class="ui-btn ui-btn-primary ui-btn-sm"
               @click="detailDrawerOpen = false"
             >
@@ -774,7 +770,7 @@
             <FileText class="w-4 h-4 text-alpharo-600" />
             Kelengkapan Dokumen (PO, Surat Jalan, BAST, Faktur)
           </h2>
-          <DocumentChecklist :documents="selectedOrder.documents" />
+          <DocumentChecklist :documents="selectedOrderDocuments" />
         </div>
 
         <!-- Riwayat proses dan perubahan nilai dalam satu urutan -->
@@ -825,7 +821,7 @@ import ConfirmationDialog from '../../components/common/ConfirmationDialog.vue';
 import DocumentChecklist from '../../components/common/DocumentChecklist.vue';
 import Timeline from '../../components/common/Timeline.vue';
 import OrderAuditTrail from '../../components/common/OrderAuditTrail.vue';
-import { store, storeActions, orderSync } from '../../stores/mockData';
+import { store, storeActions, orderSync, DIRECTOR_APPROVAL_THRESHOLD, orderRequiresDirectorApproval } from '../../stores/mockData';
 import { orderError } from '../../services/orderWorkflow';
 import api from '../../services/api';
 import { useToast } from '../../services/toast';
@@ -833,6 +829,7 @@ import { calculateItemsTaxTotals } from '../../utils/salesTax';
 
 import {
   Search,
+  X,
   Plus,
   Eye,
   Send,
@@ -873,6 +870,7 @@ const orderToSubmit = ref(null);
 
 // Review & Acceptance Modal
 const reviewModalOpen = ref(false);
+const reviewSubmitting = ref(false);
 const reviewOrder = ref(null);
 const reviewForm = reactive({
   notes: '',
@@ -882,6 +880,15 @@ const reviewForm = reactive({
 
 const rejectPromptOpen = ref(false);
 const rejectReason = ref('');
+const rejectSubmitting = ref(false);
+
+const formatWaPhone = (rawPhone) => {
+  const digits = String(rawPhone || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('0')) return `62${digits.slice(1)}`;
+  if (digits.startsWith('8')) return `62${digits}`;
+  return digits;
+};
 
 onMounted(async () => {
   if (route.query.filter === 'diajukan') {
@@ -901,11 +908,16 @@ const totalOrdersCount = computed(() => {
   }).length;
 });
 
+const isClientPortalPending = (order) => Boolean(
+  order && (
+    order.status === 'Diajukan Client'
+    || (order.status === 'Draft' && order.source === 'public_portal' && !order.stockReservedByMarketing)
+  )
+);
+
 const pendingClientOrders = computed(() => {
   return store.orders
-    .filter((o) => {
-      return o.status === 'Diajukan Client';
-    })
+    .filter((o) => isClientPortalPending(o))
     .slice()
     .sort((a, b) => {
       const dateA = a.date || '';
@@ -923,17 +935,31 @@ const getStatusCount = (status) => {
   }).length;
 };
 
+const statusTabs = computed(() => [
+  { value: '', label: 'Semua', count: totalOrdersCount.value },
+  { value: 'Diajukan Client', label: 'Pengajuan Client', count: pendingClientOrders.value.length },
+  { value: 'Draft', label: 'Draft', count: getStatusCount('Draft') },
+  { value: 'Menunggu Verifikasi', label: 'Menunggu Verifikasi', count: getStatusCount('Menunggu Verifikasi') },
+  { value: 'Siap Invoice', label: 'Siap Invoice', count: getStatusCount('Siap Invoice') },
+  { value: 'Menunggu Pembayaran', label: 'Menunggu Pembayaran', count: getStatusCount('Menunggu Pembayaran') },
+  { value: 'Lunas', label: 'Lunas', count: getStatusCount('Lunas') },
+  { value: 'Selesai', label: 'Selesai', count: getStatusCount('Selesai') },
+  { value: 'Ditolak', label: 'Ditolak', count: getStatusCount('Ditolak') },
+]);
+
 const filteredOrders = computed(() => {
   return store.orders
     .filter((o) => {
-
-      const q = searchQuery.value.toLowerCase();
+      const q = searchQuery.value.trim().toLowerCase();
       const matchSearch =
         !q ||
-        o.orderNumber.toLowerCase().includes(q) ||
-        o.clientName.toLowerCase().includes(q) ||
-        o.projectName.toLowerCase().includes(q);
-      const matchStatus = !statusFilter.value || o.status === statusFilter.value;
+        String(o.orderNumber || '').toLowerCase().includes(q) ||
+        String(o.clientName || '').toLowerCase().includes(q) ||
+        String(o.projectName || '').toLowerCase().includes(q);
+      const matchStatus = !statusFilter.value
+        || (statusFilter.value === 'Diajukan Client'
+          ? isClientPortalPending(o)
+          : o.status === statusFilter.value);
       return matchSearch && matchStatus;
     })
     .slice()
@@ -967,11 +993,17 @@ const needsWarehouseRequest = order => Boolean(
   && !isWaitingWarehouseAcc(order)
   && order.stockReadiness && order.stockReadiness.status !== 'Siap Diajukan'
 );
+const requiresDirector = (order) => orderRequiresDirectorApproval(order);
+
 const orderDraftSubstatus = (order) => {
+  if (isClientPortalPending(order)) return { label: 'Pengajuan Portal · Tinjau Marketing', tone: 'text-alpharo-700' };
   if (catalogIssues(order).length) return { label: 'Perbarui barang katalog', tone: 'text-amber-800' };
   if (isWaitingWarehouseAcc(order)) return { label: 'Menunggu ACC Warehouse', tone: 'text-amber-800' };
   if (order.warehouseApprovedAt && order.stockReadiness?.status === 'Siap Diajukan') {
-    return { label: 'Stok Di-ACC WH · Siap ke Direktur', tone: 'text-green-700' };
+    return {
+      label: requiresDirector(order) ? 'Stok Di-ACC WH · Siap ke Direktur' : 'Stok Di-ACC WH · Siap ke Finance',
+      tone: 'text-green-700',
+    };
   }
   if (order.stockReadiness?.status === 'Siap Diajukan') {
     return { label: 'Stok Siap Diajukan', tone: 'text-slate-500' };
@@ -1005,16 +1037,17 @@ const getStockInfo = (sku, requestedQty) => {
       class: 'bg-slate-50 text-slate-600 border border-slate-200',
     };
   }
-  if ((prod.available_stock ?? 0) >= requestedQty) {
+  const available = Number(prod.available_stock ?? prod.availableStock ?? prod.stock ?? 0);
+  if (available >= requestedQty) {
     return {
       status: 'available',
-      label: `Stok Tersedia (${prod.available_stock ?? 0} ${prod.unit})`,
+      label: `Stok Tersedia (${available} ${prod.unit})`,
       class: 'bg-white text-green-700 border border-slate-200',
     };
   }
   return {
     status: 'shortage',
-    label: `Stok Menipis (${prod.available_stock ?? 0}/${requestedQty} ${prod.unit})`,
+    label: `Stok Menipis (${available}/${requestedQty} ${prod.unit})`,
     class: 'bg-white text-amber-700 border border-slate-200',
   };
 };
@@ -1028,22 +1061,30 @@ const openReviewModal = (order) => {
 };
 
 const executeAcceptOrder = async () => {
+  if (!reviewOrder.value || reviewSubmitting.value) return;
+  reviewSubmitting.value = true;
   try {
-  if (!reviewOrder.value) return;
+    const result = await storeActions.acceptClientOrder(reviewOrder.value.id, {
+      notes: reviewForm.notes,
+      actionType: reviewForm.actionType,
+      items: reviewForm.items,
+    });
 
-  const result = await storeActions.acceptClientOrder(reviewOrder.value.id, {
-    notes: reviewForm.notes,
-    actionType: reviewForm.actionType,
-    items: reviewForm.items,
-  });
-
-  reviewModalOpen.value = false;
-  toast.success(
-    reviewForm.actionType === 'draft'
-      ? `Pesanan ${reviewOrder.value.orderNumber} berhasil disimpan ke Draft Penawaran SPH.`
-      : `Pesanan ${result.orderNumber} berhasil diajukan ke Direktur untuk proses approval.`
-  );
-  } catch (error) { toast.error(orderError(error)); }
+    reviewModalOpen.value = false;
+    if (reviewForm.actionType === 'draft') {
+      toast.success(`Pesanan ${reviewOrder.value.orderNumber} berhasil disimpan ke Draft Penawaran SPH.`);
+    } else if (result.status === 'Menunggu Verifikasi') {
+      toast.success(`Pesanan ${result.orderNumber} (>= Rp 5.000.000) berhasil diajukan ke Direktur untuk proses approval.`);
+    } else if (result.status === 'Siap Invoice') {
+      toast.success(`Pesanan ${result.orderNumber} (< Rp 5.000.000) langsung diteruskan ke Finance (Siap Invoice).`);
+    } else {
+      toast.info(`Pesanan ${result.orderNumber} diterima sebagai Draft. Stok gudang belum mencukupi, silakan klik Ajukan ke Warehouse.`);
+    }
+  } catch (error) {
+    toast.error(orderError(error));
+  } finally {
+    reviewSubmitting.value = false;
+  }
 };
 
 const openRejectPrompt = () => {
@@ -1051,18 +1092,67 @@ const openRejectPrompt = () => {
   rejectPromptOpen.value = true;
 };
 
-const executeRejectOrder = () => {
-  if (!reviewOrder.value) return;
+const executeRejectOrder = async () => {
+  if (!reviewOrder.value || rejectSubmitting.value) return;
   if (!rejectReason.value.trim()) {
     toast.error('Mohon isi alasan penolakan / klarifikasi pesanan.');
     return;
   }
 
-  storeActions.rejectClientOrder(reviewOrder.value.id, rejectReason.value);
-  rejectPromptOpen.value = false;
-  reviewModalOpen.value = false;
-  toast.info(`Pengajuan ${reviewOrder.value.orderNumber} ditolak dengan catatan.`);
+  rejectSubmitting.value = true;
+  try {
+    await storeActions.rejectClientOrder(reviewOrder.value.id, rejectReason.value);
+    const rejectedNumber = reviewOrder.value.orderNumber;
+    rejectPromptOpen.value = false;
+    reviewModalOpen.value = false;
+    toast.info(`Pengajuan ${rejectedNumber} ditolak dengan catatan.`);
+  } catch (error) {
+    toast.error(orderError(error));
+  } finally {
+    rejectSubmitting.value = false;
+  }
 };
+
+const selectedOrderDocuments = computed(() => {
+  const o = selectedOrder.value;
+  if (!o) return {};
+  const base = o.documents || {};
+  const hasApproval = Boolean(o.approvalDate || ['Siap Invoice', 'Menunggu Pembayaran', 'Lunas', 'Selesai'].includes(o.status));
+  const hasInvoice = Boolean(o.invoice?.invoiceNumber);
+  const shippedEvent = (o.timeline || []).find((ev) => /dikirim|pengiriman/i.test(String(ev.stage || '')));
+  const receivedEvent = (o.timeline || []).find((ev) => /diterima pemesan|bast/i.test(String(ev.stage || '')));
+
+  return {
+    po: base.po?.exists ? base.po : {
+      exists: hasApproval,
+      number: o.docNumbers?.penawaran || (hasApproval ? `SPK-${o.projectId || o.orderNumber}` : '-'),
+      status: hasApproval ? 'Disetujui' : 'Belum Dibuat',
+      date: o.approvalDate ? String(o.approvalDate).slice(0, 10) : '-',
+      file: null,
+    },
+    faktur: base.faktur?.exists ? base.faktur : {
+      exists: hasInvoice,
+      number: o.invoice?.invoiceNumber || o.docNumbers?.faktur || '-',
+      status: hasInvoice ? (o.invoice?.status || 'Terbit') : 'Belum Dibuat',
+      date: o.invoice?.invoiceDate || '-',
+      file: null,
+    },
+    suratJalan: base.suratJalan?.exists ? base.suratJalan : {
+      exists: Boolean(shippedEvent || o.status === 'Selesai'),
+      number: o.docNumbers?.suratJalan || (shippedEvent ? `SJ-${o.orderNumber}` : '-'),
+      status: shippedEvent || o.status === 'Selesai' ? 'Terbit' : 'Belum Dibuat',
+      date: shippedEvent?.timestamp ? String(shippedEvent.timestamp).slice(0, 10) : '-',
+      file: null,
+    },
+    bast: base.bast?.exists ? base.bast : {
+      exists: Boolean(receivedEvent || o.status === 'Selesai'),
+      number: receivedEvent || o.status === 'Selesai' ? `BAST-${o.projectId || o.orderNumber}` : '-',
+      status: receivedEvent || o.status === 'Selesai' ? 'Lengkap' : 'Belum Dibuat',
+      date: receivedEvent?.timestamp ? String(receivedEvent.timestamp).slice(0, 10) : '-',
+      file: null,
+    },
+  };
+});
 
 const submitVerification = async (order) => {
   if (orderSync.busy) return;
@@ -1093,7 +1183,11 @@ const executeSubmission = async () => {
   try {
     const result = await storeActions.submitOrderForVerification(orderToSubmit.value.id);
     submitConfirmOpen.value = false;
-    toast.success(`Pesanan ${result.orderNumber} berhasil diajukan ke Direktur (Menunggu Verifikasi).`);
+    toast.success(
+      result.status === 'Menunggu Verifikasi'
+        ? `Pesanan ${result.orderNumber} (>= Rp 5.000.000) berhasil diajukan ke Direktur (Menunggu Verifikasi).`
+        : `Pesanan ${result.orderNumber} (< Rp 5.000.000) langsung diteruskan ke Finance (Siap Invoice).`
+    );
   } catch (error) { toast.error(orderError(error)); }
 };
 

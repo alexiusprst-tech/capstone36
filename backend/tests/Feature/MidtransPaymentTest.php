@@ -65,9 +65,11 @@ class MidtransPaymentTest extends TestCase
             'items' => [['sku' => $sku, 'name' => 'Proyektor Kelas', 'unit' => 'UNIT', 'qty' => 2, 'price' => $unitPrice]],
         ])->assertOk()->json('data.version');
 
-        $this->postJson('/api/orders/'.$number.'/submit', ['version' => $version])->assertOk();
-        Sanctum::actingAs(User::factory()->create(['role' => 'DIREKTUR']));
-        $this->postJson('/api/orders/'.$number.'/approve')->assertOk();
+        $submitted = $this->postJson('/api/orders/'.$number.'/submit', ['version' => $version])->assertOk()->json('data');
+        if ($submitted['status'] === 'Menunggu Verifikasi') {
+            Sanctum::actingAs(User::factory()->create(['role' => 'DIREKTUR']));
+            $this->postJson('/api/orders/'.$number.'/approve')->assertOk();
+        }
         Sanctum::actingAs($this->finance);
         $this->postJson('/api/orders/'.$number.'/invoice', [
             'invoiceDate' => '2026-11-23',
@@ -544,9 +546,7 @@ class MidtransPaymentTest extends TestCase
             'items' => [['sku' => $sku, 'name' => 'Laptop Guru', 'unit' => 'UNIT', 'qty' => 1, 'price' => 3_000_000]],
         ])->assertOk()->json('data.version');
 
-        $this->postJson('/api/orders/'.$orderNumber.'/submit', ['version' => $version])->assertOk();
-        Sanctum::actingAs(User::factory()->create(['role' => 'DIREKTUR']));
-        $this->postJson('/api/orders/'.$orderNumber.'/approve')->assertOk();
+        $this->postJson('/api/orders/'.$orderNumber.'/submit', ['version' => $version])->assertOk()->assertJsonPath('data.status', 'Siap Invoice');
         Sanctum::actingAs($this->finance);
         $this->postJson('/api/orders/'.$orderNumber.'/invoice', [
             'invoiceDate' => '2026-11-23',

@@ -133,7 +133,7 @@ class SpjReadiness
         $missing = [];
         if (! $order) {
             $missing[] = 'Pelunasan invoice pesanan belum terverifikasi.';
-        } elseif (! $order->isApprovedForInvoice() || ! $order->approved_by) {
+        } elseif (! $order->isApprovedForInvoice()) {
             $missing[] = 'Persetujuan pesanan belum lengkap.';
         }
         if ($order && (empty($order->items) || empty($project->items))) {

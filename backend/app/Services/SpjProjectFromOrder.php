@@ -20,9 +20,10 @@ class SpjProjectFromOrder
             $id = $order->order_number;
         }
         $project = SpjOrderProjectIdentity::resolve($order, $id);
+        $customerChanged = $project->exists && trim((string) $project->customer_name) !== trim((string) ($details['clientName'] ?? ''));
         $metadata = $project->metadata ?? [];
         $metadata['source_order_number'] = $order->order_number;
-        if (array_key_exists('customerProfile', $details) && (! $project->exists || $project->customer_name !== $details['clientName'] || ($metadata['customer_profile_source'] ?? 'order') !== 'project')) {
+        if (array_key_exists('customerProfile', $details) && (! $project->exists || $customerChanged || ($metadata['customer_profile_source'] ?? 'order') !== 'project')) {
             $metadata['customer_profile'] = $details['customerProfile'] ?? [];
             $metadata['customer_profile_source'] = 'order';
         }
@@ -33,6 +34,10 @@ class SpjProjectFromOrder
             if (isset($details[$source])) {
                 $values[$target] = $details[$source];
             }
+        }
+        if ($customerChanged) {
+            $values['city_signature'] = $details['kotaTandaTangan'] ?? ($details['customerProfile']['letterheadCity'] ?? '');
+            $values['pic_name'] = $details['penanggungJawabNama'] ?? ($details['contactPerson'] ?? ($details['customerProfile']['contactPerson'] ?? ''));
         }
         if (! empty($details['customerProfile']['code'])) {
             $values['customer_code'] = $details['customerProfile']['code'];

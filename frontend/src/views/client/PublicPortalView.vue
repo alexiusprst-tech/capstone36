@@ -12,7 +12,17 @@
             <span>{{ tab.label }}</span>
           </button>
         </nav>
-        <Link href="/login" class="company-staff-login"><LogIn class="size-4" /><span>Login Staff Internal</span></Link>
+        <div v-if="authenticatedClient" class="flex items-center gap-2 shrink-0">
+          <span class="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 max-w-[200px] truncate" :title="authenticatedClient.name">
+            <User class="size-3.5 text-alpharo-600 shrink-0" />
+            <span class="truncate">{{ authenticatedClient.name }}</span>
+          </span>
+          <button type="button" class="company-staff-login cursor-pointer" @click="handleClientLogout">
+            <LogOut class="size-4" />
+            <span>Keluar</span>
+          </button>
+        </div>
+        <Link v-else href="/login" class="company-staff-login"><LogIn class="size-4" /><span>Masuk</span></Link>
       </div>
     </header>
 
@@ -58,8 +68,8 @@
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
             
             <!-- CARD 1: DATA INSTANSI & PEMOHON -->
-            <div class="ui-panel bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
-              <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+            <div class="ui-panel bg-white rounded-xl border border-slate-200/90 shadow-2xs">
+              <div class="px-5 py-3.5 rounded-t-xl border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                 <div class="flex items-center gap-2">
                   <School class="w-4 h-4 text-alpharo-600" />
                   <h3 class="font-semibold text-slate-800 text-sm">1. Data Instansi & Pemohon</h3>
@@ -80,8 +90,8 @@
                     @change="onClientSelect"
                   >
                     <option value="" disabled selected>Pilih Instansi Rekanan Terdaftar</option>
-                    <option v-for="c in store.clients" :key="c.id" :value="c.id">
-                      {{ c.name }} — {{ c.code }} ({{ c.city }})
+                    <option v-for="c in portalCustomers" :key="c.id" :value="c.id">
+                      {{ c.name }} — {{ c.code }}{{ c.city ? ` (${c.city})` : '' }}
                     </option>
                   </select>
                 </div>
@@ -213,8 +223,8 @@
             </div>
 
             <!-- CARD 2: INFORMASI PROYEK & RENCANA PENGADAAN -->
-            <div class="ui-panel bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
-              <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+            <div class="ui-panel bg-white rounded-xl border border-slate-200/90 shadow-2xs">
+              <div class="px-5 py-3.5 rounded-t-xl border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                 <div class="flex items-center gap-2">
                   <FolderKanban class="w-4 h-4 text-alpharo-600" />
                   <h3 class="font-semibold text-slate-800 text-sm">2. Ruang Lingkup & Waktu Kebutuhan</h3>
@@ -318,8 +328,8 @@
           </div>
 
           <!-- CARD 3: DAFTAR BARANG YANG DIAJUKAN (INTERACTIVE ITEM PICKER) -->
-          <div class="ui-panel bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
-            <div class="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
+          <div class="ui-panel bg-white rounded-xl border border-slate-200/90 shadow-2xs">
+            <div class="px-5 py-4 rounded-t-xl border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
               <div>
                 <div class="flex items-center gap-2">
                   <Boxes class="w-4 h-4 text-alpharo-600" />
@@ -397,15 +407,8 @@
                             {{ item.unit }}
                           </span>
                         </td>
-                        <td class="py-3 px-3 text-right">
-                          <input
-                            v-model.number="item.price"
-                            type="number"
-                            min="0"
-                            step="any"
-                            :aria-label="`Estimasi harga satuan barang ${idx + 1}`"
-                            class="w-28 px-2 py-1 text-xs text-right font-mono border border-slate-300 rounded-lg focus:border-alpharo-600"
-                          />
+                        <td class="py-3 px-3 text-right font-mono tabular-nums text-slate-800 whitespace-nowrap">
+                          Rp {{ Number(item.price || 0).toLocaleString('id-ID') }}
                         </td>
                         <td class="py-3 px-3 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">
                           Rp {{ (Number(item.qty || 0) * Number(item.price || 0)).toLocaleString('id-ID') }}
@@ -508,7 +511,7 @@
 
             <form class="mt-4 flex flex-col sm:flex-row items-center gap-2" @submit.prevent="handleSearchResi">
               <div class="relative w-full">
-                <Search class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Search class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   v-model="trackingInput"
                   type="text"
@@ -1047,7 +1050,7 @@
                           <button
                             type="button"
                             :disabled="portalPaymentBusy"
-                            class="ui-btn ui-btn-primary"
+                            class="ui-btn ui-btn-tonal"
                             @click="startPortalPayment('QRIS')"
                           >
                             {{ portalPaymentBusy ? 'Memproses...' : (portalResult.payment ? 'Buat Kode QRIS Baru' : 'Bayar dengan QRIS') }}
@@ -1236,13 +1239,13 @@
         <!-- Search & Filter Controls -->
         <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
           <div class="sm:col-span-7 relative">
-            <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               v-model="catalogSearch"
               type="text"
               aria-label="Cari SKU atau nama barang"
               placeholder="Cari SKU atau nama barang (misal: Laptop, Meja, Proyektor, Semen)..."
-              class="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600"
+              class="w-full min-h-[36px] pl-9 pr-3 py-1.5 text-[13px] rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
               @input="onCatalogFilterChange"
             />
           </div>
@@ -1250,7 +1253,7 @@
             <select
               v-model="catalogCategory"
               aria-label="Filter kategori katalog"
-              class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white"
+              class="w-full min-h-[36px] px-3 py-1.5 text-[13px] rounded-lg border border-slate-300 bg-white text-slate-700"
               @change="onCatalogFilterChange(true)"
             >
               <option value="">Semua Kategori</option>
@@ -1264,7 +1267,7 @@
         <!-- Catalog List Table -->
         <div class="border-y border-slate-200 max-h-[380px] overflow-auto">
           <table class="ui-table-wide ui-table w-full text-left text-xs">
-            <thead class="bg-slate-50 border-b border-slate-200 sticky top-0 text-slate-600 font-semibold text-xs">
+            <thead class="bg-slate-50 border-b border-slate-200 sticky top-0 z-10 text-slate-600 font-semibold text-xs">
               <tr>
                 <th class="py-2 px-3">SKU & Kategori</th>
                 <th class="py-2 px-3">Nama Barang</th>
@@ -1559,8 +1562,10 @@
           <button type="button" class="text-alpharo-600 font-semibold hover:underline cursor-pointer" @click="setTab('request')">Ajukan Kebutuhan</button>
           <span>&bull;</span>
           <button type="button" class="text-alpharo-600 font-semibold hover:underline cursor-pointer" @click="setTab('tracking')">Lacak Pesanan & Pembayaran</button>
-          <span>&bull;</span>
-          <Link href="/login" class="text-slate-700 font-semibold hover:underline">Staff Login</Link>
+          <template v-if="!authenticatedClient">
+            <span>&bull;</span>
+            <Link href="/login" class="text-slate-700 font-semibold hover:underline">Masuk</Link>
+          </template>
         </div>
       </div>
     </footer>
@@ -1569,9 +1574,11 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
+import { usePage } from '@inertiajs/vue3';
 import { useRoute } from '../../navigation';
 import { store } from '../../stores/mockData';
 import api from '../../services/api';
+import { logout } from '../../services/session';
 import { paymentWorkflow, proofLabels } from '../../services/paymentWorkflow';
 import { orderError } from '../../services/orderWorkflow';
 import { useToast } from '../../services/toast';
@@ -1596,6 +1603,8 @@ import {
   Circle,
   AlertCircle,
   LogIn,
+  LogOut,
+  User,
   School,
   Info,
   ClipboardCheck,
@@ -1607,8 +1616,21 @@ import {
   Building2,
 } from 'lucide-vue-next';
 
+const page = usePage();
 const route = useRoute();
 const toast = useToast();
+
+const authenticatedClient = computed(() => {
+  const authUser = page.props?.auth?.user;
+  if (authUser && String(authUser.role || '').toUpperCase() === 'CLIENT') {
+    return authUser;
+  }
+  return null;
+});
+
+const handleClientLogout = async () => {
+  await logout();
+};
 
 // Active tab: 'profile' | 'request' | 'tracking'
 const activeTab = ref('profile');
@@ -1711,8 +1733,36 @@ const onDistrictChange = () => {
   form.subdistrict = '';
 };
 
+const portalCustomersList = ref([]);
+const portalCustomers = computed(() => {
+  return portalCustomersList.value.length > 0 ? portalCustomersList.value : (store.clients || []);
+});
+
+const loadPublicCustomers = async () => {
+  try {
+    const { data } = await api.get('/public/customers');
+    if (Array.isArray(data?.data)) {
+      portalCustomersList.value = data.data;
+      if (portalCustomersList.value.length > 0) {
+        const boundCustomerId = Number(authenticatedClient.value?.customer_id || 0);
+        if (boundCustomerId > 0 && portalCustomersList.value.some((item) => item.id === boundCustomerId)) {
+          form.clientId = boundCustomerId;
+        } else {
+          const exists = portalCustomersList.value.some((item) => item.id === Number(form.clientId));
+          if (!exists) {
+            form.clientId = portalCustomersList.value[0].id;
+          }
+        }
+        onClientSelect();
+      }
+    }
+  } catch {
+    // Fallback to store.clients if offline
+  }
+};
+
 const onClientSelect = () => {
-  const c = store.clients.find((item) => item.id === Number(form.clientId));
+  const c = portalCustomers.value.find((item) => item.id === Number(form.clientId));
   if (c) {
     form.clientName = c.name;
     form.contactPerson = c.contactPerson || '';
@@ -1890,6 +1940,13 @@ const handleSubmitRequest = async () => {
 
   isSubmitting.value = true;
   try {
+    const rawAddr = String(form.address || '').trim();
+    const lowerAddr = rawAddr.toLowerCase();
+    const extraRegion = [form.subdistrict, form.district, form.city]
+      .map((part) => String(part || '').trim())
+      .filter((part) => part && !lowerAddr.includes(part.toLowerCase()));
+    const composedAddress = [rawAddr, ...extraRegion].filter(Boolean).join(', ');
+
     const { data } = await api.post('/public/orders', {
       clientId: form.clientId,
       clientName: form.clientName,
@@ -1897,7 +1954,7 @@ const handleSubmitRequest = async () => {
       phone: form.phone,
       email: form.email,
       marketingName: form.marketingName,
-      address: [form.address, form.subdistrict, form.district, form.city].filter(Boolean).join(', '),
+      address: composedAddress,
       projectName: form.projectName,
       category: form.category,
       urgency: form.urgency,
@@ -2082,7 +2139,6 @@ const submitPortalProof = async () => {
   } catch (error) {
     const msg = orderError(error) || 'Gagal mengunggah bukti pembayaran.';
     portalProofError.value = msg;
-    toast.error(msg);
   } finally {
     portalProofSubmitting.value = false;
   }
@@ -2130,7 +2186,6 @@ const handleSearchResi = async () => {
     portalResult.value = null;
     const msg = orderError(error) || `Nomor order "${normalized}" tidak ditemukan.`;
     lookupError.value = msg;
-    toast.error(msg);
   } finally {
     searchingOrder.value = false;
   }
@@ -2154,7 +2209,6 @@ const handleVerifyCustomerAccess = async () => {
   } catch (error) {
     const msg = orderError(error) || 'Data verifikasi tidak sesuai dengan identitas pemesan.';
     verifyError.value = msg;
-    toast.error(msg);
   } finally {
     verifyingAccess.value = false;
   }
@@ -2378,8 +2432,9 @@ onMounted(() => {
     activeTab.value = 'profile';
   }
 
-  // Prepopulate client data in request form
+  // Prepopulate client data in request form from authoritative server endpoint
   onClientSelect();
+  void loadPublicCustomers();
   unsubscribeShipmentRealtime = onRealtimeShipmentUpdate((payload) => {
     if (
       portalResult.value?.order?.orderNumber
@@ -2394,6 +2449,8 @@ onBeforeUnmount(() => {
   if (typeof window !== 'undefined') {
     window.removeEventListener('pageshow', handlePageShow);
   }
+  clearTimeout(catalogDebounceTimer);
+  clearTimeout(copyOrderTimer);
   clearPortalProofSelection();
   clearReceiptPhotoSelection();
   if (unsubscribeShipmentRealtime) unsubscribeShipmentRealtime();

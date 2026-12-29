@@ -27,6 +27,7 @@ class SecurityHeaders
         }
 
         $scriptEval = app()->environment(['local', 'testing']) ? " 'unsafe-eval'" : '';
+        $wsSchemes = $devOrigin !== '' ? ' ws: wss:' : '';
 
         $response->headers->set(
             'Content-Security-Policy',
@@ -36,7 +37,7 @@ class SecurityHeaders
             ."font-src 'self' data: https://fonts.gstatic.com; "
             ."img-src 'self' data: blob: https:{$devOrigin}; "
             ."frame-src 'self' blob: https://www.google.com https://maps.google.com; "
-            ."connect-src 'self' ws: wss: https://api.sandbox.midtrans.com https://api.midtrans.com{$devOrigin};",
+            ."connect-src 'self'{$wsSchemes} https://api.sandbox.midtrans.com https://api.midtrans.com{$devOrigin};",
             false
         );
 

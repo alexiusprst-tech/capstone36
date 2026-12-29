@@ -28,8 +28,8 @@
       <div class="grid grid-cols-1 md:grid-cols-3 gap-5 items-start">
         
         <!-- CARD 1: IDENTITAS CUSTOMER -->
-        <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div class="px-5 py-3.5 border-b border-slate-100 flex items-center gap-2.5 bg-slate-50/50">
+        <div class="ui-panel bg-white rounded-xl border border-slate-200">
+          <div class="px-5 py-3.5 rounded-t-xl border-b border-slate-100 flex items-center gap-2.5 bg-slate-50/50">
             <User class="w-4 h-4 text-slate-700" />
             <h2 class="font-semibold text-slate-800 text-sm">Identitas Customer</h2>
           </div>
@@ -107,8 +107,8 @@
         </div>
 
         <!-- CARD 2: WILAYAH -->
-        <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div class="px-5 py-3.5 border-b border-slate-100 flex items-center gap-2.5 bg-slate-50/50">
+        <div class="ui-panel bg-white rounded-xl border border-slate-200">
+          <div class="px-5 py-3.5 rounded-t-xl border-b border-slate-100 flex items-center gap-2.5 bg-slate-50/50">
             <MapPin class="w-4 h-4 text-slate-700" />
             <h2 class="font-semibold text-slate-800 text-sm">Wilayah</h2>
           </div>
@@ -119,18 +119,26 @@
                 Provinsi <span class="text-rose-600">*</span>
               </label>
               <input id="client-province"
-                :value="form.province || 'DKI JAKARTA'"
+                v-model="form.province"
+                list="client-province-options"
                 type="text"
-                readonly
-                class="w-full px-3.5 py-2 text-[13px] rounded-lg border border-slate-200 bg-slate-100 text-slate-700 font-medium cursor-not-allowed select-none focus:outline-hidden"
+                required
+                placeholder="DKI JAKARTA"
+                class="w-full px-3.5 py-2 text-[13px] rounded-lg border border-slate-300 bg-white text-slate-800 font-medium focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
+                @change="onProvinceChange"
               />
+              <datalist id="client-province-options">
+                <option value="DKI JAKARTA" />
+                <option value="JAWA BARAT" />
+                <option value="BANTEN" />
+              </datalist>
             </div>
 
             <div>
               <label class="block text-xs font-medium text-slate-700 mb-1.5" for="client-city">
                 Kota <span class="text-rose-600">*</span>
               </label>
-              <select id="client-city"
+              <select v-if="isDkiProvince" id="client-city"
                 v-model="form.city"
                 required
                 class="w-full px-3.5 py-2 text-[13px] rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
@@ -139,13 +147,21 @@
                 <option value="" disabled>Pilih kota</option>
                 <option v-for="c in cityOptions" :key="c" :value="c">{{ c }}</option>
               </select>
+              <input v-else id="client-city"
+                v-model="form.city"
+                type="text"
+                required
+                placeholder="Contoh: KOTA BOGOR"
+                class="w-full px-3.5 py-2 text-[13px] rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
+                @input="form.letterheadCity = form.city"
+              />
             </div>
 
             <div>
               <label class="block text-xs font-medium text-slate-700 mb-1.5" for="client-district">
                 Kecamatan <span class="text-rose-600">*</span>
               </label>
-              <select id="client-district"
+              <select v-if="isDkiProvince" id="client-district"
                 v-model="form.district"
                 required
                 class="w-full px-3.5 py-2 text-[13px] rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
@@ -154,13 +170,20 @@
                 <option value="" disabled>Pilih kecamatan</option>
                 <option v-for="d in districtOptions" :key="d" :value="d">{{ d }}</option>
               </select>
+              <input v-else id="client-district"
+                v-model="form.district"
+                type="text"
+                required
+                placeholder="Contoh: Tanah Sareal"
+                class="w-full px-3.5 py-2 text-[13px] rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
+              />
             </div>
 
             <div>
               <label class="block text-xs font-medium text-slate-700 mb-1.5" for="client-subdistrict">
                 Kelurahan <span class="text-rose-600">*</span>
               </label>
-              <select id="client-subdistrict"
+              <select v-if="isDkiProvince" id="client-subdistrict"
                 v-model="form.subdistrict"
                 required
                 class="w-full px-3.5 py-2 text-[13px] rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
@@ -169,6 +192,13 @@
                 <option value="" disabled>Pilih kelurahan</option>
                 <option v-for="sd in subdistrictOptions" :key="sd" :value="sd">{{ sd }}</option>
               </select>
+              <input v-else id="client-subdistrict"
+                v-model="form.subdistrict"
+                type="text"
+                required
+                placeholder="Contoh: Kedungbadak"
+                class="w-full px-3.5 py-2 text-[13px] rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
+              />
             </div>
 
             <div>
@@ -197,8 +227,8 @@
         </div>
 
         <!-- CARD 3: KONTAK -->
-        <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div class="px-5 py-3.5 border-b border-slate-100 flex items-center gap-2.5 bg-slate-50/50">
+        <div class="ui-panel bg-white rounded-xl border border-slate-200">
+          <div class="px-5 py-3.5 rounded-t-xl border-b border-slate-100 flex items-center gap-2.5 bg-slate-50/50">
             <Phone class="w-4 h-4 text-slate-700" />
             <h2 class="font-semibold text-slate-800 text-sm">Kontak</h2>
           </div>
@@ -340,15 +370,34 @@ const identitySync = customerIdentitySync(form);
 const onNameInput = identitySync.nameChanged;
 const syncLetterheadAddress = identitySync.addressChanged;
 
-// Location options (DKI Jakarta Seeder: 5 Kota, 44 Kecamatan, 267 Kelurahan)
-const cityOptions = computed(() => KOTA_OPTIONS);
+// Location options (DKI Jakarta Seeder + seamless non-DKI preservation such as Bogor / Jawa Barat)
+const isDkiProvince = computed(() => {
+  const prov = String(form.value.province || 'DKI JAKARTA').trim().toUpperCase();
+  return prov === '' || prov === 'DKI JAKARTA' || prov === 'DAERAH KHUSUS IBUKOTA JAKARTA';
+});
+
+const onProvinceChange = () => {
+  if (isDkiProvince.value && !KOTA_OPTIONS.includes(form.value.city)) {
+    form.value.city = KOTA_OPTIONS[0] || 'JAKARTA TIMUR';
+    onCityChange();
+  }
+};
+
+const cityOptions = computed(() => {
+  const curr = String(form.value.city || '').trim();
+  return curr && !KOTA_OPTIONS.includes(curr) ? [...KOTA_OPTIONS, curr] : KOTA_OPTIONS;
+});
 
 const districtOptions = computed(() => {
-  return getKecamatanList(form.value.city);
+  const base = getKecamatanList(form.value.city);
+  const curr = String(form.value.district || '').trim();
+  return curr && !base.includes(curr) ? [...base, curr] : base;
 });
 
 const subdistrictOptions = computed(() => {
-  return getKelurahanList(form.value.city, form.value.district);
+  const base = getKelurahanList(form.value.city, form.value.district);
+  const curr = String(form.value.subdistrict || '').trim();
+  return curr && !base.includes(curr) ? [...base, curr] : base;
 });
 
 const onCityChange = () => {

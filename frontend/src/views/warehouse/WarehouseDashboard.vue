@@ -84,7 +84,8 @@
                 :aria-pressed="activeShipmentTab === tab.key"
                 @click="activeShipmentTab = tab.key"
               >
-                {{ tab.label }} ({{ tab.count }})
+                <span>{{ tab.label }}</span>
+                <span class="ui-count">{{ tab.count }}</span>
               </button>
             </div>
             <Link
@@ -174,32 +175,24 @@
             <p class="text-xs text-slate-500 mt-0.5">Riwayat keluar-masuk stok fisik serta daftar barang yang mendekati batas minimum</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <div role="group" aria-label="Filter stok dan mutasi" class="inline-flex flex-wrap gap-1.5">
+            <div role="group" aria-label="Filter stok dan mutasi" class="inline-flex flex-wrap gap-2">
               <button
                 type="button"
                 :aria-pressed="activeStockTab === 'movements'"
-                :class="[
-                  'px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border',
-                  activeStockTab === 'movements'
-                    ? 'bg-alpharo-50 text-alpharo-700 border-alpharo-200'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50',
-                ]"
+                :class="['ui-tab', { 'ui-tab-active': activeStockTab === 'movements' }]"
                 @click="activeStockTab = 'movements'"
               >
-                Mutasi Terbaru ({{ recentMovements.length }})
+                <span>Mutasi Terbaru</span>
+                <span class="ui-count">{{ recentMovements.length }}</span>
               </button>
               <button
                 type="button"
                 :aria-pressed="activeStockTab === 'low_stock'"
-                :class="[
-                  'px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border',
-                  activeStockTab === 'low_stock'
-                    ? 'bg-alpharo-50 text-alpharo-700 border-alpharo-200'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50',
-                ]"
+                :class="['ui-tab', { 'ui-tab-active': activeStockTab === 'low_stock' }]"
                 @click="activeStockTab = 'low_stock'"
               >
-                Stok Kritis ({{ lowStockProducts.length }})
+                <span>Stok Kritis</span>
+                <span class="ui-count">{{ lowStockProducts.length }}</span>
               </button>
             </div>
             <Link

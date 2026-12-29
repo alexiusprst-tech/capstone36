@@ -194,8 +194,11 @@
             <div v-if="!payPanelOpen" class="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p class="font-semibold text-slate-900">Tagihan siap dibayar</p>
-                <p class="text-xs text-slate-500">
+                <p v-if="manualDemo" class="text-xs text-slate-500">
                   Klik <strong>Bayar</strong> untuk memilih Virtual Account atau QRIS dan mengunggah bukti pembayaran ke Supplier.
+                </p>
+                <p v-else class="text-xs text-slate-500">
+                  Klik <strong>Bayar</strong> untuk membuat instruksi Virtual Account atau QRIS Midtrans dan memverifikasi pelunasan otomatis.
                 </p>
               </div>
               <button
@@ -649,7 +652,17 @@ async function verifyMidtransStatus() {
 }
 
 async function onProofReviewed(updatedPurchase) {
-  if (updatedPurchase) emit('updated', updatedPurchase);
+  if (updatedPurchase) {
+    if (paymentState.value?.proof && updatedPurchase.proof_status) {
+      paymentState.value = {
+        ...paymentState.value,
+        isPaid: updatedPurchase.payment_status === 'PAID' || paymentState.value.isPaid,
+        paymentStatus: updatedPurchase.payment_status || paymentState.value.paymentStatus,
+        proof: { ...paymentState.value.proof, status: updatedPurchase.proof_status },
+      };
+    }
+    emit('updated', updatedPurchase);
+  }
   await loadInvoiceState();
 }
 

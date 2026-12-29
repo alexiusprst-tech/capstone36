@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\SpjController;
 use App\Http\Controllers\Api\SupplierController;
 use App\Http\Controllers\Api\WarehouseShipmentController;
 use App\Http\Middleware\EnsureApiAccess;
+use App\Http\Middleware\EnsurePasswordChanged;
 use Illuminate\Support\Facades\Route;
 
 // Public Auth Routes
@@ -34,11 +35,14 @@ Route::get('/regions/tree', [RegionController::class, 'tree'])->name('api.region
 
 // Midtrans server-to-server notification webhook (authenticated via SHA-512 signature_key).
 Route::post('/payments/midtrans/notification', [PaymentController::class, 'midtransWebhook'])
+    ->middleware('throttle:midtrans-webhook')
     ->name('api.payments.midtrans.notification');
 
 // Customer portal catalog & order/Midtrans payment lookup (payment active only after Finance sends invoice).
 Route::get('/public/catalog', [PublicPortalOrderController::class, 'catalog'])
     ->middleware('throttle:portal-catalog')->name('api.public.catalog');
+Route::get('/public/customers', [PublicPortalOrderController::class, 'customers'])
+    ->middleware('throttle:portal-catalog')->name('api.public.customers');
 Route::post('/public/orders', [PublicPortalOrderController::class, 'store'])
     ->middleware('throttle:portal-create-order')->name('api.public.orders.store');
 Route::get('/public/orders/{orderNumber}', [PublicPortalOrderController::class, 'show'])
@@ -58,7 +62,7 @@ Route::post('/public/orders/{orderNumber}/confirm-receipt', [PublicPortalOrderCo
 Route::get('/public/orders/{orderNumber}/receipt-photo', [PublicPortalOrderController::class, 'receiptPhoto'])
     ->middleware('throttle:portal-order-lookup')->name('api.public.orders.receipt-photo');
 
-Route::middleware(['auth:sanctum', EnsureApiAccess::class])->group(function () {
+Route::middleware(['auth:sanctum', EnsurePasswordChanged::class, EnsureApiAccess::class])->group(function () {
     Route::get('/customers', [CustomerController::class, 'index']);
     Route::post('/customers', [CustomerController::class, 'store']);
     Route::get('/customers/{identifier}', [CustomerController::class, 'show']);
@@ -74,6 +78,8 @@ Route::middleware(['auth:sanctum', EnsureApiAccess::class])->group(function () {
     Route::post('/orders/{order}/stock-check', [SalesOrderController::class, 'stockCheck']);
     Route::post('/orders/{order}/approve', [SalesOrderController::class, 'approve']);
     Route::post('/orders/{order}/revise', [SalesOrderController::class, 'revise']);
+    Route::post('/orders/{order}/reject', [SalesOrderController::class, 'reject']);
+    Route::post('/orders/{order}/remind-marketing', [SalesOrderController::class, 'remindMarketing']);
     Route::post('/orders/{order}/invoice', [SalesOrderController::class, 'invoice']);
     Route::get('/orders/{order}/invoice/download', [SalesOrderController::class, 'downloadInvoice'])->name('api.orders.invoice.download');
     Route::get('/orders/{order}/invoice/delivery', [InvoiceDeliveryController::class, 'show']);
@@ -140,6 +146,7 @@ Route::middleware(['auth:sanctum', EnsureApiAccess::class])->group(function () {
     // Purchases (Transaksi Pembelian & Pembayaran Supplier via Midtrans)
     Route::get('/purchases', [PurchaseController::class, 'getPurchases'])->name('api.purchases.index');
     Route::post('/purchases', [PurchaseController::class, 'storePurchase'])->name('api.purchases.store');
+    Route::post('/purchases/{code}/cancel', [PurchaseController::class, 'cancelPurchase'])->name('api.purchases.cancel');
     Route::post('/purchases/{id}/receive', [PurchaseController::class, 'receivePurchaseShipment'])->name('api.purchases.receive');
     Route::get('/purchases/{id}/receipts/{receipt}/photo', [PurchaseController::class, 'receiptPhoto'])->name('api.purchases.receipts.photo');
     Route::post('/purchases/{purchase}/supplier-invoice', [PurchasePaymentController::class, 'sendInvoice'])->name('api.purchases.supplier-invoice');
@@ -168,6 +175,7 @@ Route::middleware(['auth:sanctum', EnsureApiAccess::class])->group(function () {
     Route::post('/auth/logout', [AuthController::class, 'logout'])->name('api.auth.logout');
     Route::get('/admin/accounts', [AccountController::class, 'index'])->name('api.admin.accounts.index');
     Route::post('/admin/accounts', [AccountController::class, 'store'])->name('api.admin.accounts.store');
+    Route::patch('/admin/accounts/{user}', [AccountController::class, 'update'])->name('api.admin.accounts.update');
     Route::delete('/admin/accounts/{user}', [AccountController::class, 'destroy'])->name('api.admin.accounts.destroy');
 
     Route::post('/document-templates/{id}/upload', [DocumentTemplateController::class, 'upload'])->name('api.templates.upload');

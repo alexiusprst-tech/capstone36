@@ -75,6 +75,10 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(15)->by('heavy-ops|'.$key);
         });
 
+        RateLimiter::for('midtrans-webhook', function (Request $request) {
+            return Limit::perMinute(120)->by('midtrans-webhook|'.$request->ip());
+        });
+
         Event::listen(DiagnosingHealth::class, function () {
             DB::select('SELECT 1');
             $storageApp = storage_path('app');

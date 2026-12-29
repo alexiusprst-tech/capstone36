@@ -7,6 +7,7 @@
 *.env
 *.env.*
 !*.env.example
+!*.production.example
 
 # Dependencies
 node_modules/
@@ -114,8 +115,13 @@ skills-lock.json
 *.sw?
 
 # Temporary exports/dumps & runtime artifacts
+__pycache__/
+*.pyc
 data_barang_*.xlsx
 storage/backups/
+backend/storage/app/backups/
+backend/storage/app/temp/
+scratch/
 frontend/.ui-review/
 docs/testing/playwright-results.json
 

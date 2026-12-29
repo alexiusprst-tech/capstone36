@@ -1,5 +1,6 @@
 <template>
   <div class="min-h-full flex flex-col bg-slate-50 text-slate-900 font-sans">
+    <ToastContainer />
     <div class="flex-1">
       <Head :title="page.props.navigation?.title" />
       <slot />
@@ -10,6 +11,7 @@
 <script setup>
 import { watch } from 'vue';
 import { Head, usePage } from '@inertiajs/vue3';
+import ToastContainer from './components/common/ToastContainer.vue';
 import { storeActions } from './stores/mockData';
 
 const page = usePage();

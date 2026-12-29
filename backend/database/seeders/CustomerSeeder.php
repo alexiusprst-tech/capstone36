@@ -79,7 +79,7 @@ class CustomerSeeder extends Seeder
                 'contact_person' => 'IBU SHIFA',
                 'phone' => '083870292444',
                 'email' => 'smapkp@yahoo.com',
-                'address' => 'I. Lkr. Pkp No.1, RT.1/RW.8, Klp. Dua Wetan, Kec. Ciracas, Kota Jakarta Timur, Daerah Khusus Ibukota Jakarta 13730',
+                'address' => 'Jl. Lkr. Pkp No.1, RT.1/RW.8, Klp. Dua Wetan, Kec. Ciracas, Kota Jakarta Timur, Daerah Khusus Ibukota Jakarta 13730',
                 'city' => 'JAKARTA TIMUR',
                 'profile' => [
                     'orgFullName' => 'SEKOLAH MENENGAH ATAS PKP JAKARTA ISLAMIC SCHOOL',
@@ -282,7 +282,7 @@ class CustomerSeeder extends Seeder
                 'contact_person' => 'PAK GATOT SMA 67',
                 'phone' => '087757770321',
                 'email' => 'info@sman67-jkt.sch.id',
-                'address' => 'alan Squadron, Kelurahan Halim Perdanakusuma, Kecamatan Makasar, Jakarta Timur, DKI Jakarta 13610',
+                'address' => 'Jalan Squadron, Kelurahan Halim Perdanakusuma, Kecamatan Makasar, Jakarta Timur, DKI Jakarta 13610',
                 'city' => 'JAKARTA TIMUR',
                 'profile' => [
                     'orgFullName' => 'SEKOLAH MENENGAH ATAS NEGERI 67 JAKARTA',

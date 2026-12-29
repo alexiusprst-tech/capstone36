@@ -27,7 +27,7 @@
             </span>
           </div>
           <p class="text-xs text-slate-500 font-medium">{{ store.currentUser.division }}</p>
-          <p class="text-xs text-slate-600 font-mono">{{ store.currentUser.email }} &bull; {{ store.currentUser.phone }}</p>
+          <p class="text-xs text-slate-600 font-mono">{{ store.currentUser.email }}<template v-if="store.currentUser.phone"> &bull; {{ store.currentUser.phone }}</template></p>
           <div class="pt-3 flex flex-wrap gap-2 justify-center sm:justify-start">
             <span class="text-xs bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-md text-slate-700 font-medium">CV Alpharo Artha Jaya</span>
             <span class="inline-flex items-center gap-1.5 text-xs bg-white border border-slate-200 text-green-700 px-2.5 py-1 rounded-md font-semibold">
@@ -141,18 +141,18 @@ const currentPermissions = computed(() => {
   }
   if (role === 'DIREKTUR') {
     return [
-      'Hak Eksklusif Verifikasi & Approval / Reject Order',
-      'Pemeriksaan Margin Kontrak & Catatan Penolakan Wajib',
-      'Monitoring Menyeluruh: Warehouse, Administrasi, Finance',
-      'Akses Laporan Analitik Terpadu & Audit Activity Log',
+      'Dashboard Eksekutif: KPI Penjualan, Piutang & Operasional',
+      'Approval / Pengembalian Revisi Seluruh Pesanan (R2)',
+      'Pemeriksaan Margin Kontrak & Catatan Keputusan',
+      'Pengelolaan Akun Pengguna Internal & Mitra',
     ];
   }
   if (role === 'ADMINISTRASI') {
     return [
-      'Penerbitan & Unduh Purchase Order (PO)',
-      'Penerbitan Surat Jalan Pengiriman 3 Rangkap',
-      'Penerbitan Berita Acara Serah Terima (BAST)',
-      'Penerbitan Faktur Pajak & Pengarsipan Berkas Digital',
+      'Penyusunan 15 Dokumen SPJ Proyek',
+      'Cetak Dokumen SPJ dalam Format PDF & Word',
+      'Penyegelan Bundel SPJ Siap Kirim untuk Gudang',
+      'Unggah & Arsip Berkas Eksternal Pendukung SPJ',
     ];
   }
   if (role === 'WAREHOUSE') {
@@ -177,6 +177,14 @@ const currentPermissions = computed(() => {
       'Informasi Rincian Invoice Tagihan & Pembayaran',
       'Pengiriman Konfirmasi Pembayaran & Bukti Transfer Bank',
       'Unduh Berkas Proyek: SPJ, Surat Jalan, dan BAST',
+    ];
+  }
+  if (role === 'SUPPLIER') {
+    return [
+      'Konfirmasi atau Penolakan Purchase Order dari Finance',
+      'Pengiriman Barang & Surat Jalan ke Gudang CV Alpharo',
+      'Pengiriman Invoice Tagihan PO ke Finance (R1)',
+      'Tindak Lanjut Barang Pengganti atas Penolakan Gudang',
     ];
   }
   return [];

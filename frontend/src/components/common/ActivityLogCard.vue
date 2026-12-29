@@ -21,7 +21,7 @@
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <p class="font-medium text-[13px] text-slate-900 break-words min-w-0">{{ log.action || 'Aktivitas sistem' }}</p>
-            <time :datetime="String(log.timestamp || '').replace(' ', 'T')" class="text-xs text-slate-400 tabular-nums whitespace-nowrap">{{ log.timestamp || 'Waktu tidak tersedia' }}</time>
+            <time :datetime="String(log.timestamp || '').replace(' ', 'T')" class="text-xs text-slate-400 tabular-nums whitespace-nowrap">{{ formatActivityTimestamp(log.timestamp) }}</time>
           </div>
           <p class="mt-1 text-xs text-slate-500 break-words leading-relaxed">{{ log.details || 'Tidak ada keterangan tambahan.' }}</p>
           <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
@@ -61,6 +61,21 @@ const activityList = ref(null);
 const role = computed(() => store.currentUser?.role);
 const isInternal = computed(() => INTERNAL_ACTIVITY_ROLES.includes(role.value));
 const roleLabel = key => ACTIVITY_ROLE_LABELS[key] || 'Sistem';
+const wibLogFmt = new Intl.DateTimeFormat('id-ID', {
+  timeZone: 'Asia/Jakarta',
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+function formatActivityTimestamp(raw) {
+  if (!raw) return 'Waktu tidak tersedia';
+  const str = String(raw).trim();
+  const parsed = new Date(str.includes('T') ? str : str.replace(' ', 'T'));
+  if (Number.isNaN(parsed.getTime())) return str;
+  return `${wibLogFmt.format(parsed)} WIB`;
+}
 const scopeDescription = computed(() => role.value === 'DIREKTUR' ? 'Aktivitas seluruh divisi dan portal rekanan.' : `Aktivitas divisi ${roleLabel(role.value)}.`);
 const visibleLogs = computed(() => getVisibleActivityLogs(store.activityLogs, role.value));
 const pageCount = computed(() => Math.max(1, Math.ceil(visibleLogs.value.length / pageSize)));

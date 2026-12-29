@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Product;
+use App\Models\PurchasePayment;
 use App\Models\PurchasePaymentProof;
 use App\Models\PurchaseReceipt;
 use App\Models\PurchaseTransaction;
@@ -18,7 +19,6 @@ use App\Services\SalesOrderInventory;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -55,7 +55,7 @@ class PurchaseController extends Controller
             'procurement_draft' => 'sometimes|required|array:transaction_date,supplier_id,payment_method,discount',
             'procurement_draft.transaction_date' => 'required_with:procurement_draft|date_format:Y-m-d',
             'procurement_draft.supplier_id' => 'required_with:procurement_draft|integer',
-            'procurement_draft.payment_method' => 'nullable|in:VA / QRIS,Virtual Account,QRIS,Transfer',
+            'procurement_draft.payment_method' => 'nullable|in:Transfer,VA / QRIS,Virtual Account,QRIS',
             'procurement_draft.discount' => 'nullable|numeric|decimal:0,2|min:0|max:1000000000000',
         ]);
         $record = InventoryTransaction::run(
@@ -109,7 +109,7 @@ class PurchaseController extends Controller
                 'purchase_code' => DocumentNumberGenerator::purchaseCode(),
                 'transaction_date' => $data['procurement_draft']['transaction_date'],
                 'supplier_id' => $supplier->id, 'default_supplier' => $supplier->name,
-                'payment_method' => 'VA / QRIS',
+                'payment_method' => 'Transfer',
             ];
         }
 
@@ -169,7 +169,12 @@ class PurchaseController extends Controller
             if (! $record instanceof WarehouseRequest) {
                 abort(404, 'Pengajuan Gudang tidak ditemukan.');
             }
-            abort_if($record->purchase_code || PurchaseTransaction::where('warehouse_request_id', $record->id)->exists(), 409, 'Pengajuan sudah memiliki PO dan tidak dapat dibatalkan.');
+            abort_if(
+                $record->purchase_code || PurchaseTransaction::where('warehouse_request_id', $record->id)
+                    ->whereNotIn('status', ['DIBATALKAN', 'CANCELLED'])->exists(),
+                409,
+                'Pengajuan sudah memiliki PO aktif dan tidak dapat dibatalkan.'
+            );
             abort_if($record->status === 'DIBATALKAN', 409, 'Pengajuan sudah dibatalkan.');
             $record->update(['status' => 'DIBATALKAN']);
 
@@ -179,6 +184,79 @@ class PurchaseController extends Controller
         return response()->json(['success' => true, 'data' => $record]);
     }
 
+    public function cancelPurchase(Request $request, string $code): JsonResponse
+    {
+        $data = $request->validate([
+            'reason' => ['nullable', 'string', 'max:2000'],
+        ]);
+        $reason = trim((string) ($data['reason'] ?? '')) ?: 'PO dibatalkan oleh Finance untuk pengalihan pengadaan.';
+
+        $purchase = InventoryTransaction::run(function () use ($request, $code, $reason): PurchaseTransaction {
+            $purchase = PurchaseTransaction::where('purchase_code', $code)->lockForUpdate()->firstOrFail();
+            abort_if(in_array($purchase->status, ['DIBATALKAN', 'CANCELLED'], true), 409, 'PO ini sudah dibatalkan.');
+            abort_if($purchase->status === 'DITERIMA_GUDANG', 409, 'PO yang sudah diterima Gudang tidak dapat dibatalkan.');
+            abort_if($purchase->isPaid(), 409, 'PO yang sudah lunas dibayar tidak dapat dibatalkan.');
+            abort_if(collect($purchase->receiptSummary())->sum('accepted_qty') > 0, 409, 'PO dengan penerimaan barang sebagian tidak dapat dibatalkan.');
+
+            $current = $purchase->supplier_progress ?? ['supplier_status' => 'Menunggu Konfirmasi'];
+            $supplierStatus = (string) ($current['supplier_status'] ?? 'Menunggu Konfirmasi');
+            abort_if(
+                in_array($supplierStatus, ['Dikirim ke Gudang CV', 'Barang Pengganti Dikirim'], true),
+                409,
+                'PO yang sedang dalam pengiriman fisik oleh Supplier tidak dapat dibatalkan.'
+            );
+
+            $nextProgress = [
+                ...$current,
+                'supplier_status' => 'PO Dibatalkan (Dialihkan Finance)',
+                'cancellation_reason' => $reason,
+                'warehouse_arrived' => false,
+            ];
+            $purchase->status = 'DIBATALKAN';
+            $purchase->pending_followup = false;
+            $purchase->supplier_progress = $nextProgress;
+            $purchase->progress_version++;
+            $purchase->progress_history = [...($purchase->progress_history ?? []), [
+                'action' => 'cancel',
+                'version' => $purchase->progress_version,
+                'user_id' => $request->user()->id,
+                'user' => $request->user()->name,
+                'role' => strtoupper((string) $request->user()->role),
+                'timestamp' => now()->toIso8601String(),
+                'before' => $current,
+                'after' => $nextProgress,
+            ]];
+            $purchase->save();
+
+            PurchasePayment::where('purchase_transaction_id', $purchase->id)
+                ->where('status', 'pending')
+                ->update(['status' => 'cancelled']);
+
+            if ($purchase->warehouse_request_id) {
+                $mr = WarehouseRequest::whereKey($purchase->warehouse_request_id)->lockForUpdate()->first();
+                if ($mr && ! in_array($mr->status, ['SELESAI', 'DIBATALKAN'], true)) {
+                    $draft = is_array($mr->procurement_draft) ? $mr->procurement_draft : null;
+                    if ($draft !== null) {
+                        $draft['purchase_code'] = DocumentNumberGenerator::purchaseCode();
+                    }
+                    $mr->update([
+                        'status' => 'MENUNGGU_FINANCE',
+                        'purchase_code' => null,
+                        'procurement_draft' => $draft,
+                    ]);
+                }
+            }
+
+            return $purchase->load('receipts.lines');
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'PO berhasil dibatalkan dan pengajuan Gudang dibuka kembali.',
+            'data' => $purchase,
+        ]);
+    }
+
     private function pendingQuantities(int $orderId): array
     {
         return app(OrderProcurement::class)->summaries([$orderId])[$orderId]['pending'];
@@ -186,46 +264,43 @@ class PurchaseController extends Controller
 
     public function getPurchases(Request $request): JsonResponse
     {
-        return DB::transaction(function () use ($request) {
-            $data = $request->validate(['search' => 'nullable|string|max:255']);
-            $query = PurchaseTransaction::with('receipts.lines')
-                ->addSelect([
-                    'proof_status' => PurchasePaymentProof::select('purchase_payment_proofs.status')
-                        ->join('purchase_payments', 'purchase_payments.id', '=', 'purchase_payment_proofs.purchase_payment_id')
-                        ->whereColumn('purchase_payments.purchase_transaction_id', 'purchase_transactions.id')
-                        ->orderByDesc('purchase_payment_proofs.id')
-                        ->limit(1),
-                ])
-                ->sharedLock();
-            if (strtoupper((string) $request->user()->role) === 'SUPPLIER') {
-                $supplier = Supplier::resolveForUser($request->user());
-                $supplier ? $query->where(fn ($q) => $q->where('supplier_id', $supplier->id)->orWhere(fn ($legacy) => $legacy->whereNull('supplier_id')->where('default_supplier', $supplier->name))) : $query->whereRaw('1 = 0');
-            }
-            if (! empty($data['search'])) {
-                $matchingRequestIds = WarehouseRequest::where('purpose', 'like', '%'.$data['search'].'%')->pluck('id');
-                $query->where(function ($q) use ($data, $matchingRequestIds) {
-                    foreach (['purchase_code', 'invoice_number', 'project_name', 'default_supplier', 'notes'] as $field) {
-                        $q->orWhere($field, 'like', '%'.$data['search'].'%');
-                    }
-                    if ($matchingRequestIds->isNotEmpty()) {
-                        $q->orWhereIn('warehouse_request_id', $matchingRequestIds);
-                    }
-                });
-            }
-            $purchases = $query->latest('id')->get();
-            $orders = WarehouseRequest::with('order')->whereIn('id', $purchases->pluck('warehouse_request_id'))->get()->keyBy('id');
-            foreach ($purchases as $purchase) {
-                if (! $purchase instanceof PurchaseTransaction) {
-                    continue;
+        $data = $request->validate(['search' => 'nullable|string|max:255']);
+        $query = PurchaseTransaction::with('receipts.lines')
+            ->addSelect([
+                'proof_status' => PurchasePaymentProof::select('purchase_payment_proofs.status')
+                    ->join('purchase_payments', 'purchase_payments.id', '=', 'purchase_payment_proofs.purchase_payment_id')
+                    ->whereColumn('purchase_payments.purchase_transaction_id', 'purchase_transactions.id')
+                    ->orderByDesc('purchase_payment_proofs.id')
+                    ->limit(1),
+            ]);
+        if (strtoupper((string) $request->user()->role) === 'SUPPLIER') {
+            $supplier = Supplier::resolveForUser($request->user());
+            $supplier ? $query->where(fn ($q) => $q->where('supplier_id', $supplier->id)->orWhere(fn ($legacy) => $legacy->whereNull('supplier_id')->where('default_supplier', $supplier->name))) : $query->whereRaw('1 = 0');
+        }
+        if (! empty($data['search'])) {
+            $matchingRequestIds = WarehouseRequest::where('purpose', 'like', '%'.$data['search'].'%')->pluck('id');
+            $query->where(function ($q) use ($data, $matchingRequestIds) {
+                foreach (['purchase_code', 'invoice_number', 'project_name', 'default_supplier', 'notes'] as $field) {
+                    $q->orWhere($field, 'like', '%'.$data['search'].'%');
                 }
-                $req = $orders->get($purchase->warehouse_request_id);
-                $req = $req instanceof WarehouseRequest ? $req : null;
-                $purchase->setAttribute('order_number', $req?->order?->order_number);
-                $purchase->setAttribute('request_purpose', $req?->purpose);
+                if ($matchingRequestIds->isNotEmpty()) {
+                    $q->orWhereIn('warehouse_request_id', $matchingRequestIds);
+                }
+            });
+        }
+        $purchases = $query->latest('id')->get();
+        $orders = WarehouseRequest::with('order')->whereIn('id', $purchases->pluck('warehouse_request_id'))->get()->keyBy('id');
+        foreach ($purchases as $purchase) {
+            if (! $purchase instanceof PurchaseTransaction) {
+                continue;
             }
+            $req = $orders->get($purchase->warehouse_request_id);
+            $req = $req instanceof WarehouseRequest ? $req : null;
+            $purchase->setAttribute('order_number', $req?->order?->order_number);
+            $purchase->setAttribute('request_purpose', $req?->purpose);
+        }
 
-            return response()->json(['success' => true, 'data' => $purchases]);
-        });
+        return response()->json(['success' => true, 'data' => $purchases]);
     }
 
     public function storePurchase(Request $request): JsonResponse
@@ -264,7 +339,12 @@ class PurchaseController extends Controller
         if (! $mr instanceof WarehouseRequest) {
             abort(422, 'Pengajuan Gudang tidak ditemukan.');
         }
-        abort_if($mr->purchase_code || PurchaseTransaction::where('warehouse_request_id', $mr->id)->exists(), 409, 'Pengajuan Gudang sudah diterbitkan PO.');
+        abort_if(
+            $mr->purchase_code || PurchaseTransaction::where('warehouse_request_id', $mr->id)
+                ->whereNotIn('status', ['DIBATALKAN', 'CANCELLED'])->exists(),
+            409,
+            'Pengajuan Gudang sudah diterbitkan PO.'
+        );
         abort_if(! empty($data['warehouse_request_code']) && $data['warehouse_request_code'] !== $mr->request_code, 422, 'Referensi pengajuan tidak sama.');
         abort_unless($mr->status === 'MENUNGGU_FINANCE', 422, 'Pengajuan Gudang tidak lagi menunggu proses Finance.');
 
@@ -327,7 +407,7 @@ class PurchaseController extends Controller
             'invoice_number' => $data['invoice_number'] ?? null, 'project_id' => $mr->project_id, 'project_name' => $mr->project_name,
             'supplier_id' => $supplier->id, 'default_supplier' => $supplier->name, 'warehouse_request_id' => $mr->id, 'warehouse_request_code' => $mr->request_code,
             'subtotal' => $subtotal / 100, 'discount' => $discount / 100, 'total_price' => ($subtotal - $discount) / 100,
-            'payment_method' => 'VA / QRIS', 'status' => 'DIPESAN', 'supplier_progress' => ['supplier_status' => 'Menunggu Konfirmasi'],
+            'payment_method' => 'Transfer', 'status' => 'DIPESAN', 'supplier_progress' => ['supplier_status' => 'Menunggu Konfirmasi'],
             'progress_version' => 1, 'items' => $items, 'created_by' => $request->user()->name, 'notes' => $data['notes'] ?? null,
         ]);
         $mr->update(['status' => 'DIPROSES_PEMBELIAN', 'purchase_code' => $purchase->purchase_code]);

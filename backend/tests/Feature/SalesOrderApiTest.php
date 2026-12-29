@@ -82,10 +82,10 @@ class SalesOrderApiTest extends TestCase
         $this->assertSame('Draft', $order->fresh()->status);
     }
 
-    #[TestWith([4_504_504, 4_999_999, 'Menunggu Verifikasi'])]
+    #[TestWith([4_504_504, 4_999_999, 'Siap Invoice'])]
     #[TestWith([4_504_504.5, 5_000_000, 'Menunggu Verifikasi'])]
     #[TestWith([4_504_505, 5_000_001, 'Menunggu Verifikasi'])]
-    #[TestWith([4_000_000, 4_440_000, 'Menunggu Verifikasi'])]
+    #[TestWith([4_000_000, 4_440_000, 'Siap Invoice'])]
     public function test_server_routes_using_total_including_tax(float $subtotal, int $total, string $status): void
     {
         $order = $this->draft($subtotal);
@@ -150,7 +150,7 @@ class SalesOrderApiTest extends TestCase
             ->assertOk()->assertJsonPath('data.stockReadiness.status', 'Siap Diajukan')
             ->assertJsonPath('data.stockReadiness.items.0.catalogFound', true)
             ->assertJsonPath('data.stockReadiness.items.0.allocated', 2);
-        $this->submitOrder('ORD-CATALOG')->assertOk()->assertJsonPath('data.status', 'Menunggu Verifikasi')
+        $this->submitOrder('ORD-CATALOG')->assertOk()->assertJsonPath('data.status', 'Siap Invoice')
             ->assertJsonPath('data.items.0.unit', 'M')->assertJsonPath('data.grandTotal', 222000);
 
         $this->assertDatabaseHas('products', ['sku' => 'A00000714', 'stock' => 100, 'sell_price' => 0]);
@@ -209,25 +209,21 @@ class SalesOrderApiTest extends TestCase
     public function test_invoice_uses_approved_total_and_cannot_be_duplicated(): void
     {
         $order = $this->draft();
-        $this->submitOrder('ORD-T22')->assertOk();
-        $this->loginAsRole('DIREKTUR');
-        $this->postJson('/api/orders/ORD-T22/approve')->assertOk();
+        $this->submitOrder('ORD-T22')->assertOk()->assertJsonPath('data.status', 'Siap Invoice');
         $this->loginAsRole('FINANCE');
         $this->postJson('/api/orders/ORD-T22/invoice', [...$this->invoicePayload(), 'totalAmount' => 1])
             ->assertOk()->assertJsonPath('data.invoice.totalAmount', 4_440_000)
             ->assertJsonPath('data.invoice.terminCount', 1)->assertJsonPath('data.status', 'Menunggu Pembayaran');
         $this->postJson('/api/orders/ORD-T22/invoice', $this->invoicePayload())->assertConflict();
         $this->assertSame(4_440_000, $order->fresh()->invoice['totalAmount']);
-        $this->assertCount(4, $order->fresh()->history);
+        $this->assertCount(3, $order->fresh()->history);
     }
 
     public function test_finance_checks_full_payment_and_current_stock_before_writing_invoice(): void
     {
         $order = $this->draft(stock: 1);
-        $this->submitOrder('ORD-T22')->assertOk();
+        $this->submitOrder('ORD-T22')->assertOk()->assertJsonPath('data.status', 'Siap Invoice');
         $this->postJson('/api/orders/ORD-T22/invoice', $this->invoicePayload())->assertForbidden();
-        $this->loginAsRole('DIREKTUR');
-        $this->postJson('/api/orders/ORD-T22/approve')->assertOk();
         $this->loginAsRole('FINANCE');
         $this->postJson('/api/orders/ORD-T22/invoice', [...$this->invoicePayload(), 'paymentType' => 'Termin', 'terminCount' => 4])
             ->assertUnprocessable()->assertJsonValidationErrors(['paymentType', 'terminCount']);

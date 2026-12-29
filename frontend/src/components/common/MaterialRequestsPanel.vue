@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
-import { Eye, Plus, RefreshCw, Search } from 'lucide-vue-next';
+import { Eye, Plus, RefreshCw, Search, X } from 'lucide-vue-next';
 import StatusBadge from './StatusBadge.vue';
 import MaterialRequestForm from './MaterialRequestForm.vue';
 import Modal from './Modal.vue';
@@ -116,22 +116,48 @@ function openDetail(request) { detailCode.value = code(request); detailOpen.valu
     <p v-if="error && !showForm" role="alert" class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{{ error }}</p>
     <MaterialRequestForm v-if="showForm" :products="products" :suppliers="suppliers" :prefill-order="prefillOrder" :busy="busy" :error="error" :actor="store.currentUser?.name || ''" @submit="submit" @clear-error="error = ''" @cancel="showForm = false; error = ''; emit('clear-prefill')" />
     <section aria-labelledby="mr-list-title" class="@container min-w-0 rounded-xl border border-slate-200 bg-white shadow-xs">
-      <header class="flex flex-col gap-4 border-b border-slate-200 p-4 @3xl:flex-row @3xl:items-center @3xl:justify-between @3xl:px-5">
-        <div>
-          <h3 id="mr-list-title" class="flex items-center gap-2 text-base font-semibold text-slate-900">
+      <header class="flex flex-col gap-3 border-b border-slate-200 bg-slate-50/70 px-4 py-3 @3xl:flex-row @3xl:items-center @3xl:justify-between">
+        <div class="flex flex-wrap items-center gap-2">
+          <h3 id="mr-list-title" class="text-sm font-semibold text-slate-900">
             Daftar Pengajuan Kebutuhan
-            <span class="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium tabular-nums text-slate-600">{{ requests.length }}</span>
           </h3>
+          <span class="ui-count">{{ filteredRequests.length }}</span>
+          <button
+            v-if="search.trim() || status"
+            type="button"
+            class="ml-1 text-xs font-medium text-alpharo-600 hover:text-alpharo-700 hover:underline cursor-pointer"
+            @click="search = ''; status = ''"
+          >
+            Reset filter
+          </button>
         </div>
         <div class="grid min-w-0 gap-2 @md:grid-cols-[minmax(0,1fr)_auto]">
           <div class="relative">
             <label for="mr-list-search" class="sr-only">Cari Pengajuan</label>
-            <Search aria-hidden="true" class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500" />
-            <input id="mr-list-search" v-model="search" type="search" placeholder="Cari kode, supplier, keperluan…"
-              class="min-h-11 w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm @3xl:w-72" />
+            <Search aria-hidden="true" class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+            <input
+              id="mr-list-search"
+              v-model="search"
+              type="text"
+              placeholder="Cari kode, supplier, keperluan…"
+              class="min-h-[36px] w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-9 pr-8 text-[13px] focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600 @3xl:w-72"
+            />
+            <button
+              v-if="search"
+              type="button"
+              aria-label="Hapus pencarian pengajuan"
+              class="ui-icon-btn ui-btn-ghost absolute right-0.5 top-1/2 -translate-y-1/2"
+              @click="search = ''"
+            >
+              <X class="size-3.5" />
+            </button>
           </div>
           <label for="mr-list-status" class="sr-only">Filter Status Pengajuan</label>
-          <select id="mr-list-status" v-model="status" class="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700">
+          <select
+            id="mr-list-status"
+            v-model="status"
+            class="min-h-[36px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[13px] text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
+          >
             <option value="">Semua Status</option>
             <option v-for="(text, value) in statuses" :key="value" :value="value">{{ text }}</option>
           </select>

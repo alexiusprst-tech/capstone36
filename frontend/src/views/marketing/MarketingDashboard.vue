@@ -109,7 +109,7 @@
                   v-for="order in recentOrders"
                   :key="order.id"
                   :class="[
-                    order.status === 'Diajukan Client' ? 'bg-alpharo-50/30 hover:bg-alpharo-50/60' : 'hover:bg-slate-50/60',
+                    isClientPortalPending(order) ? 'bg-alpharo-50/30 hover:bg-alpharo-50/60' : 'hover:bg-slate-50/60',
                     'transition-colors'
                   ]"
                 >
@@ -133,7 +133,7 @@
                   </td>
                   <td class="py-3 px-4 text-center whitespace-nowrap">
                     <Link
-                      v-if="order.status === 'Diajukan Client'"
+                      v-if="isClientPortalPending(order)"
                       href="/marketing/orders?filter=diajukan"
                       class="ui-btn ui-btn-primary ui-btn-sm"
                     >
@@ -215,7 +215,7 @@
     >
       <div v-if="selectedOrder" class="space-y-5 text-[13px]">
         <div
-          v-if="selectedOrder.status === 'Diajukan Client'"
+          v-if="isClientPortalPending(selectedOrder)"
           class="pb-4 border-b border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
         >
           <div>
@@ -285,7 +285,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import AppLayout from '../../components/layout/AppLayout.vue';
 import KpiCard from '../../components/common/KpiCard.vue';
 import ActivityLogCard from '../../components/common/ActivityLogCard.vue';
@@ -293,7 +293,7 @@ import StatusBadge from '../../components/common/StatusBadge.vue';
 import Drawer from '../../components/common/Drawer.vue';
 import Timeline from '../../components/common/Timeline.vue';
 import DocumentChecklist from '../../components/common/DocumentChecklist.vue';
-import { store, orderSync } from '../../stores/mockData';
+import { store, storeActions, orderSync } from '../../stores/mockData';
 
 import {
   Users,
@@ -307,12 +307,24 @@ import {
 const drawerOpen = ref(false);
 const selectedOrder = ref(null);
 
+const isClientPortalPending = (order) => Boolean(
+  order && (
+    order.status === 'Diajukan Client'
+    || (order.status === 'Draft' && order.source === 'public_portal' && !order.stockReservedByMarketing)
+  )
+);
+
+onMounted(() => {
+  storeActions.loadClients();
+  storeActions.loadOrders();
+});
+
 const totalClients = computed(() => store.clients.length);
-const activeClients = computed(() => store.clients.filter((c) => c.status === 'Aktif').length);
-const pendingClientOrders = computed(() => store.orders.filter((o) => o.status === 'Diajukan Client').length);
+const activeClients = computed(() => store.clients.filter((c) => !c.status || c.status === 'Aktif' || c.is_active !== false).length);
+const pendingClientOrders = computed(() => store.orders.filter((o) => isClientPortalPending(o)).length);
 const waitingVerification = computed(() => store.orders.filter((o) => o.status === 'Menunggu Verifikasi').length);
 const approvedOrders = computed(() => store.orders.filter((o) => o.status === 'Siap Invoice').length);
-const inProcessOrders = computed(() => store.orders.filter((o) => o.status === 'Diproses').length);
+const inProcessOrders = computed(() => store.orders.filter((o) => ['Menunggu Pembayaran', 'Lunas', 'Dikirim', 'Diproses'].includes(o.status)).length);
 const completedOrders = computed(() => store.orders.filter((o) => o.status === 'Selesai').length);
 
 const recentOrders = computed(() => store.orders.slice(0, 5));

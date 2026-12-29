@@ -1,7 +1,7 @@
 import { reactive } from 'vue';
 import api from './api';
 import { store, storeActions } from '../stores/mockData';
-import { warehouseShipmentService, warehouseShipmentState } from './warehouseShipmentService';
+import { warehouseShipmentService } from './warehouseShipmentService';
 
 const wibDateFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' });
 const wibDateTimeFormatter = new Intl.DateTimeFormat('id-ID', {
@@ -13,11 +13,11 @@ const wibDateTimeFormatter = new Intl.DateTimeFormat('id-ID', {
   timeZone: 'Asia/Jakarta',
 });
 
-export function todayWibIso() {
+function todayWibIso() {
   return wibDateFormatter.format(new Date());
 }
 
-export function toWibDateKey(value) {
+function toWibDateKey(value) {
   if (!value) return '';
   if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return String(value);
   const parsed = new Date(value);
@@ -57,12 +57,23 @@ export const directorExecutiveState = reactive({
 });
 
 let inflightRefresh = null;
+// Katalog ~2.000+ SKU dan daftar instansi tidak perlu diunduh ulang setiap polling 15 detik.
+const PRODUCT_CACHE_TTL_MS = 5 * 60 * 1000;
+let productsFetchedAt = 0;
+let customersFetchedAt = 0;
 
-export async function refreshDirectorExecutiveData({ silent = false } = {}) {
+export async function refreshDirectorExecutiveData({ silent = false, forceProducts = false } = {}) {
   if (inflightRefresh) return inflightRefresh;
   if (!silent && !directorExecutiveState.loaded) {
     directorExecutiveState.loading = true;
   }
+
+  const shouldFetchProducts = forceProducts
+    || !directorExecutiveState.products.length
+    || Date.now() - productsFetchedAt > PRODUCT_CACHE_TTL_MS;
+  const shouldFetchCustomers = forceProducts
+    || !directorExecutiveState.customers.length
+    || Date.now() - customersFetchedAt > PRODUCT_CACHE_TTL_MS;
 
   inflightRefresh = (async () => {
     const results = await Promise.allSettled([
@@ -70,9 +81,9 @@ export async function refreshDirectorExecutiveData({ silent = false } = {}) {
       api.get('/payments'),
       api.get('/purchases'),
       api.get('/warehouse/requests'),
-      api.get('/products?per_page=-1'),
+      shouldFetchProducts ? api.get('/products?per_page=-1') : Promise.resolve(null),
       api.get('/spj/projects'),
-      api.get('/customers?per_page=-1'),
+      shouldFetchCustomers ? api.get('/customers?per_page=-1') : Promise.resolve(null),
       warehouseShipmentService.fetchShipments(),
     ]);
 
@@ -88,16 +99,18 @@ export async function refreshDirectorExecutiveData({ silent = false } = {}) {
     if (requestsRes.status === 'fulfilled') {
       directorExecutiveState.warehouseRequests = Array.isArray(requestsRes.value.data?.data) ? requestsRes.value.data.data : [];
     }
-    if (productsRes.status === 'fulfilled') {
+    if (productsRes.status === 'fulfilled' && productsRes.value) {
       const list = Array.isArray(productsRes.value.data?.data) ? productsRes.value.data.data : [];
       directorExecutiveState.products = list;
+      productsFetchedAt = Date.now();
       if (list.length) store.products = list;
     }
     if (spjRes.status === 'fulfilled') {
       directorExecutiveState.spjProjects = Array.isArray(spjRes.value.data?.data) ? spjRes.value.data.data : [];
     }
-    if (customersRes.status === 'fulfilled') {
+    if (customersRes.status === 'fulfilled' && customersRes.value) {
       directorExecutiveState.customers = Array.isArray(customersRes.value.data?.data) ? customersRes.value.data.data : [];
+      customersFetchedAt = Date.now();
     }
 
     const anySucceeded = results.some(item => item.status === 'fulfilled');
@@ -154,20 +167,14 @@ export function computeOrderFinancials(order, catalogProducts = []) {
     ? Math.round((grossMarginRp / subtotal) * 100)
     : null;
 
-  let marginFeasibility = hpp === null
-    ? 'Data HPP belum lengkap'
-    : 'Subtotal bernilai nol';
   let marginTone = 'neutral';
 
   if (grossMarginPct !== null) {
     if (grossMarginPct >= 20) {
-      marginFeasibility = `Margin Sehat (${grossMarginPct}%)`;
       marginTone = 'green';
     } else if (grossMarginPct >= 10) {
-      marginFeasibility = `Margin Wajar (${grossMarginPct}%)`;
       marginTone = 'amber';
     } else {
-      marginFeasibility = `Margin Rendah (${grossMarginPct}%)`;
       marginTone = 'rose';
     }
   }
@@ -180,7 +187,6 @@ export function computeOrderFinancials(order, catalogProducts = []) {
     hpp,
     grossMarginRp,
     grossMarginPct,
-    marginFeasibility,
     marginTone,
     tax,
     grandTotal,
@@ -331,138 +337,4 @@ export function summarizeSpjProject(project) {
     updatedAt: project.updated_at || project.created_at || '',
     dateKey: toWibDateKey(project.updated_at || project.created_at),
   };
-}
-
-export function getUnifiedShipmentRows() {
-  const queueRows = (warehouseShipmentState.queue || []).map(q => ({
-    key: `queue-${q.order_number}`,
-    kind: 'queue',
-    orderNumber: q.order_number,
-    trackingNumber: q.order_number,
-    shipmentNumber: '-',
-    clientName: q.customer_name || '-',
-    projectName: q.project_name || '-',
-    driverName: q.spj_driver_name || 'Menunggu Penugasan',
-    totalQty: Number(q.total_qty || 0),
-    spjSummary: `${Number(q.spj_final_docs_count || 0)}/15 Dokumen`,
-    dispatchedAt: '',
-    arrivedAt: '',
-    dateKey: toWibDateKey(q.paid_at),
-    status: q.ready_to_ship ? 'Siap Dikirim' : 'Menunggu SPJ',
-  }));
-
-  const sentRows = (warehouseShipmentState.shipments || []).map(s => ({
-    key: `ship-${s.shipment_number || s.id}`,
-    kind: 'shipment',
-    orderNumber: s.order_number,
-    trackingNumber: s.tracking_number || s.order_number,
-    shipmentNumber: s.shipment_number || s.order_number,
-    clientName: s.customer_name || '-',
-    projectName: s.project_name || '-',
-    driverName: s.driver_name || s.courier_name || 'Armada Internal CV Alpharo',
-    totalQty: Number(s.total_qty || 0),
-    spjSummary: 'Surat Jalan Final',
-    dispatchedAt: formatExecutiveDateTime(s.dispatched_at),
-    arrivedAt: s.arrived_at ? formatExecutiveDateTime(s.arrived_at) : '-',
-    dateKey: toWibDateKey(s.arrived_at || s.dispatched_at),
-    status: s.status === 'Dikirim' ? 'Sedang Dikirim' : (s.status || 'Tiba di Lokasi'),
-  }));
-
-  return [...sentRows, ...queueRows];
-}
-
-const poActionLabels = {
-  confirm: 'Konfirmasi PO oleh Supplier',
-  dispatch: 'Pengiriman Barang oleh Supplier',
-  tracking: 'Pembaruan Pengiriman Supplier',
-  arrival: 'Kedatangan Barang di Gudang',
-  receipt: 'Pemeriksaan & Penerimaan Fisik Gudang',
-  discrepancy: 'Laporan Ketidaksesuaian Fisik',
-  followup: 'Tindak Lanjut Retur oleh Finance',
-  replacement: 'Pengiriman Pengganti oleh Supplier',
-  reject: 'Penolakan PO oleh Supplier',
-};
-
-export function buildExecutiveAuditTrail({
-  orders = [],
-  purchases = [],
-  payments = [],
-  fallbackLogs = [],
-} = {}) {
-  const entries = [];
-
-  for (const order of orders) {
-    for (const ev of order?.timeline || []) {
-      if (!ev) continue;
-      entries.push({
-        id: `ord-${order.orderNumber}-${ev.id || ev.timestamp || ev.stage}`,
-        rawTimestamp: ev.timestamp || order.date || '',
-        timestamp: formatExecutiveDateTime(ev.timestamp || order.date),
-        dateKey: toWibDateKey(ev.timestamp || order.date),
-        user: ev.user || 'Sistem',
-        role: ev.role || 'INTERNAL',
-        module: 'Order Proyek',
-        action: ev.stage || 'Pembaruan Order',
-        target: order.orderNumber,
-        clientName: order.clientName || '',
-        details: ev.notes || `${order.clientName || ''} — ${order.projectName || ''}`,
-      });
-    }
-  }
-
-  for (const po of purchases) {
-    for (const ev of po?.progress_history || []) {
-      if (!ev) continue;
-      entries.push({
-        id: `po-${po.purchase_code}-${ev.version || ev.timestamp}`,
-        rawTimestamp: ev.timestamp || po.transaction_date || '',
-        timestamp: formatExecutiveDateTime(ev.timestamp || po.transaction_date),
-        dateKey: toWibDateKey(ev.timestamp || po.transaction_date),
-        user: ev.user || po.created_by || 'Petugas',
-        role: ev.role || 'WAREHOUSE',
-        module: 'Pengadaan & PO',
-        action: poActionLabels[ev.action] || `Progres PO (${ev.action})`,
-        target: po.purchase_code,
-        clientName: po.default_supplier || '',
-        details: `${po.default_supplier || 'Supplier'} — ${po.request_purpose || po.project_name || 'Pengadaan stok gudang'}`,
-      });
-    }
-  }
-
-  for (const pay of payments) {
-    if (!pay) continue;
-    const stamp = pay.paidAt || pay.createdAt || '';
-    const isPaid = String(pay.status || '').toLowerCase() === 'paid';
-    entries.push({
-      id: `pay-${pay.id || pay.providerOrderId}`,
-      rawTimestamp: stamp,
-      timestamp: formatExecutiveDateTime(stamp),
-      dateKey: toWibDateKey(stamp),
-      user: pay.verifiedBy || (isPaid ? 'Midtrans / Finance' : 'Portal Pelanggan'),
-      role: 'FINANCE',
-      module: 'Pembayaran',
-      action: isPaid ? 'Pelunasan Invoice Terverifikasi' : `Instruksi Pembayaran (${pay.statusLabel || pay.status})`,
-      target: pay.invoiceNumber || pay.orderNumber || '-',
-      clientName: pay.customerName || '',
-      details: `${pay.paymentMethod || 'Midtrans'} ${pay.paymentChannel ? `(${pay.paymentChannel})` : ''} — ${formatRupiah(pay.amount)}`,
-    });
-  }
-
-  if (entries.length === 0 && Array.isArray(fallbackLogs) && fallbackLogs.length > 0) {
-    return fallbackLogs.map((log, idx) => ({
-      id: `local-${log.id || idx}`,
-      rawTimestamp: log.timestamp || '',
-      timestamp: log.timestamp || '-',
-      dateKey: toWibDateKey(log.timestamp),
-      user: log.user || 'Pengguna',
-      role: log.role || 'INTERNAL',
-      module: 'Aktivitas',
-      action: log.action || '-',
-      target: log.target || '-',
-      clientName: '',
-      details: log.details || '-',
-    }));
-  }
-
-  return entries.sort((a, b) => String(b.rawTimestamp || '').localeCompare(String(a.rawTimestamp || '')));
 }

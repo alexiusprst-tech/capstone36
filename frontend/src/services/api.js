@@ -2,6 +2,7 @@ import axios from 'axios';
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
+  allowAbsoluteUrls: false,
   headers: {
     'Accept': 'application/json',
     'Content-Type': 'application/json',
@@ -10,18 +11,11 @@ const api = axios.create({
   withCredentials: true,
 });
 
-// Request interceptor to attach JWT/Sanctum token
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
+let loggingOut = false;
 
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
+export function setLoggingOut(active) {
+  loggingOut = Boolean(active);
+}
 
 // Response interceptor for auth errors
 api.interceptors.response.use(
@@ -30,7 +24,16 @@ api.interceptors.response.use(
     if (error.response && error.response.status === 401) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      if (window.location.pathname !== '/login' && window.location.pathname !== '/register' && window.location.pathname !== '/') {
+      if (loggingOut) {
+        return Promise.reject(error);
+      }
+      const pathname = window.location.pathname || '';
+      const isPublicPage = pathname === '/login'
+        || pathname === '/register'
+        || pathname === '/'
+        || pathname.startsWith('/portal')
+        || pathname.startsWith('/invoice-access');
+      if (!isPublicPage) {
         window.location.href = '/login';
       }
     }

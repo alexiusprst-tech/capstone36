@@ -44,7 +44,7 @@ Receipt memuat `line_index`, `accepted_qty`, `rejected_qty`, `reason`. Summary s
 
 | Domain | State/transisi aktif | Catatan |
 | --- | --- | --- |
-| SalesOrder | `Draft → Menunggu Verifikasi → Siap Invoice → Menunggu Pembayaran` | Cabang ≤Rp5 juta melompati Menunggu Verifikasi setelah submit; bukan bypass submit |
+| SalesOrder | `Draft → Menunggu Verifikasi → Siap Invoice → Menunggu Pembayaran → Lunas → Dikirim → Selesai` | Cabang `< Rp5.000.000` melompati `Menunggu Verifikasi` langsung ke `Siap Invoice` setelah submit; `>= Rp5.000.000` wajib melewati Direktur |
 | SalesOrder legacy | Model mengenali `Selesai` | Tidak membuktikan ada endpoint lunas/dispatch/selesai aktif |
 | MR | `MENUNGGU_FINANCE → DIPROSES_PEMBELIAN`; receipt dapat menjadi `DITERIMA_SEBAGIAN`, `PERLU_TINDAK_LANJUT` atau `SELESAI`; followup kebutuhan tersisa kembali `DIPROSES_PEMBELIAN`; `DIBATALKAN` sebelum PO | Status diperbarui service sesuai hasil QC, bukan hanya jalur lurus hingga selesai |
 | PO | `DIPESAN → DITERIMA_SEBAGIAN` atau `PERLU_TINDAK_LANJUT → DIPESAN` setelah followup → `DITERIMA_GUDANG` | Penerimaan parsial dan pengganti berulang sampai seluruhnya layak |

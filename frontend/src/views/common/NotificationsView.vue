@@ -12,6 +12,7 @@
           <button
             type="button"
             class="ui-btn ui-btn-secondary"
+            :disabled="busyNotifAction"
             @click="markAllAsRead"
           >
             <CheckCheck class="w-4 h-4 text-green-600" />
@@ -21,6 +22,7 @@
             v-if="readCount > 0"
             type="button"
             class="ui-btn ui-btn-danger-ghost"
+            :disabled="busyNotifAction"
             @click="clearReadNotifs"
           >
             <Trash2 class="w-4 h-4" />
@@ -30,57 +32,49 @@
       </div>
     </template>
 
-    <!-- Context Info Per Role -->
-    <div class="mb-4 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
-      <div class="flex items-center gap-2">
-        <Bell class="w-4 h-4 text-slate-500 shrink-0" />
-        <span>
-          Menampilkan notifikasi masuk khusus untuk peran aktif: <strong class="text-slate-900 uppercase">{{ store.currentUser.role }}</strong> ({{ store.currentUser.name }})
-        </span>
+    <!-- FILTER TABS (MARKETING TAB STANDARD: FULL-WIDTH WRAP, ANTI BOX-IN-BOX) -->
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-2.5" role="group" aria-label="Filter notifikasi">
+        <button
+          type="button"
+          class="ui-tab"
+          :class="{ 'ui-tab-active': filterTab === 'all' }"
+          :aria-pressed="filterTab === 'all'"
+          @click="filterTab = 'all'"
+        >
+          <span>Semua</span>
+          <span class="ui-count">{{ roleNotifs.length }}</span>
+        </button>
+        <button
+          type="button"
+          class="ui-tab"
+          :class="{ 'ui-tab-active': filterTab === 'unread' }"
+          :aria-pressed="filterTab === 'unread'"
+          @click="filterTab = 'unread'"
+        >
+          <span>Belum Dibaca</span>
+          <span class="ui-count">{{ unreadCount }}</span>
+        </button>
+        <button
+          type="button"
+          class="ui-tab"
+          :class="{ 'ui-tab-active': filterTab === 'read' }"
+          :aria-pressed="filterTab === 'read'"
+          @click="filterTab = 'read'"
+        >
+          <span>Sudah Dibaca</span>
+          <span class="ui-count">{{ readCount }}</span>
+        </button>
       </div>
-      <span class="px-2 py-0.5 bg-white border border-slate-200 text-alpharo-700 font-semibold rounded-md text-xs">
-        {{ unreadCount }} Belum Dibaca
-      </span>
+
+      <div class="flex items-center gap-1.5 text-xs text-slate-500">
+        <Bell class="w-3.5 h-3.5 text-slate-400 shrink-0" />
+        <span>Peran aktif: <strong class="text-slate-800 uppercase">{{ store.currentUser.role }}</strong> ({{ store.currentUser.name }})</span>
+      </div>
     </div>
 
     <!-- MAIN NOTIFICATIONS CONTAINER -->
     <div class="ui-panel bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
-      <!-- Filter Tabs -->
-      <div class="p-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
-        <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Filter notifikasi">
-          <button
-            type="button"
-            class="ui-tab"
-            :class="{ 'ui-tab-active': filterTab === 'all' }"
-            :aria-pressed="filterTab === 'all'"
-            @click="filterTab = 'all'"
-          >
-            Semua ({{ roleNotifs.length }})
-          </button>
-          <button
-            type="button"
-            class="ui-tab"
-            :class="{ 'ui-tab-active': filterTab === 'unread' }"
-            :aria-pressed="filterTab === 'unread'"
-            @click="filterTab = 'unread'"
-          >
-            <span>Belum Dibaca ({{ unreadCount }})</span>
-          </button>
-          <button
-            type="button"
-            class="ui-tab"
-            :class="{ 'ui-tab-active': filterTab === 'read' }"
-            :aria-pressed="filterTab === 'read'"
-            @click="filterTab = 'read'"
-          >
-            Sudah Dibaca ({{ readCount }})
-          </button>
-        </div>
-
-        <div class="text-slate-500 text-xs">
-          Otomatis diperbarui saat terjadi alur kerja antar role
-        </div>
-      </div>
 
       <!-- Notifications List -->
       <div class="divide-y divide-slate-100">
@@ -130,6 +124,7 @@
                   type="button"
                   class="ui-icon-btn ui-btn-danger-ghost"
                   title="Hapus notifikasi ini"
+                  :disabled="busyNotifAction"
                   :aria-label="`Hapus notifikasi ${notif.title}`"
                   @click="deleteSingleNotif(notif.id)"
                 >
@@ -196,10 +191,12 @@ import {
 
 const toast = useToast();
 const filterTab = ref('all'); // 'all' | 'unread' | 'read'
+const busyNotifAction = ref(false);
 
 const roleNotifs = computed(() => {
+  const currentRole = store.currentUser.role;
   return (store.notifications || []).filter(
-    (n) => n.role === store.currentUser.role || n.role === 'ALL'
+    (n) => n.role === 'ALL' || (Array.isArray(n.role) ? n.role.includes(currentRole) : n.role === currentRole)
   );
 });
 
@@ -220,29 +217,64 @@ onMounted(() => {
   fetchServerNotifications();
 });
 
-const markSingleAsRead = (notif) => {
-  if (!notif || notif.isRead) return;
-  markNotificationsRead([notif.id]);
+const markSingleAsRead = async (notif) => {
+  if (!notif || notif.isRead || busyNotifAction.value) return;
+  busyNotifAction.value = true;
+  try {
+    await markNotificationsRead([notif.id]);
+  } finally {
+    busyNotifAction.value = false;
+  }
 };
 
 const markAllAsRead = async () => {
+  if (busyNotifAction.value) return;
   const keys = roleNotifs.value.filter((n) => !n.isRead).map((n) => n.id);
-  await markNotificationsRead(keys);
-  toast.success('Semua notifikasi berhasil ditandai telah dibaca.');
+  if (!keys.length) {
+    toast.info('Semua notifikasi sudah ditandai dibaca.');
+    return;
+  }
+  busyNotifAction.value = true;
+  try {
+    await markNotificationsRead(keys);
+    toast.success('Semua notifikasi berhasil ditandai telah dibaca.');
+  } finally {
+    busyNotifAction.value = false;
+  }
 };
 
 const clearReadNotifs = async () => {
+  if (busyNotifAction.value) return;
   const keys = roleNotifs.value.filter((n) => n.isRead).map((n) => n.id);
-  await dismissNotificationsApi(keys);
-  toast.info('Notifikasi yang sudah dibaca telah dibersihkan.');
+  if (!keys.length) return;
+  busyNotifAction.value = true;
+  try {
+    await dismissNotificationsApi(keys);
+    toast.info('Notifikasi yang sudah dibaca telah dibersihkan.');
+  } finally {
+    busyNotifAction.value = false;
+  }
 };
 
 const deleteSingleNotif = async (notifId) => {
-  await dismissNotificationsApi([notifId]);
+  if (busyNotifAction.value) return;
+  busyNotifAction.value = true;
+  try {
+    await dismissNotificationsApi([notifId]);
+  } finally {
+    busyNotifAction.value = false;
+  }
 };
 
 const getCategoryBadge = (category) => {
   switch (category) {
+    case 'order':
+      return {
+        label: 'Pesanan & Proyek',
+        icon: ShoppingBag,
+        iconClass: 'text-alpharo-600',
+        badgeClass: 'bg-white text-alpharo-700 border border-slate-200',
+      };
     case 'procurement':
     case 'purchase':
       return {

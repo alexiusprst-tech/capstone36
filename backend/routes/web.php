@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn (Request $request) => redirect(
-    config('pages.homes.'.$request->user()?->role, '/login'),
+    config('pages.homes.'.$request->user()?->role, '/portal'),
 ));
 
 Route::post('/login', [SessionController::class, 'store'])->middleware('throttle:auth-login');
@@ -29,6 +29,9 @@ Route::post('/invoice-access/{token}/check-status', [CustomerInvoiceController::
 
 Route::get('/templates/{filename}', function (string $filename) {
     $cleanFilename = basename(urldecode($filename));
+    $allowed = ['data_barang_template (2).xlsx', 'data_barang_template.xlsx'];
+    abort_unless(in_array($cleanFilename, $allowed, true), 404, 'Berkas template data barang tidak ditemukan.');
+
     $paths = [
         public_path('templates/'.$cleanFilename),
         public_path('templates/data_barang_template (2).xlsx'),
@@ -44,7 +47,7 @@ Route::get('/templates/{filename}', function (string $filename) {
     }
 
     abort(404, 'Berkas template data barang tidak ditemukan.');
-})->where('filename', '.*');
+})->middleware('auth')->where('filename', '.*');
 
 foreach (config('pages.routes') as $page) {
     if (isset($page['redirect'])) {
@@ -57,6 +60,6 @@ foreach (config('pages.routes') as $page) {
     if ($page['role']) {
         $route->middleware(['auth', EnsurePasswordChanged::class, EnsurePageRole::class.':'.$page['role']]);
     } elseif (! empty($page['auth'])) {
-        $route->middleware(['auth']);
+        $route->middleware(['auth', EnsurePasswordChanged::class]);
     }
 }

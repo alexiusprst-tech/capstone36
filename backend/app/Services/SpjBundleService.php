@@ -190,13 +190,20 @@ class SpjBundleService
             if (! is_file($pdfPath)) {
                 continue;
             }
-            $pageCount = $fpdi->setSourceFile($pdfPath);
-            for ($pageNo = 1; $pageNo <= $pageCount; $pageNo++) {
-                $tplId = $fpdi->importPage($pageNo);
-                $size = $fpdi->getTemplateSize($tplId);
-                $orientation = ($size['width'] > $size['height']) ? 'L' : 'P';
-                $fpdi->AddPage($orientation, [$size['width'], $size['height']]);
-                $fpdi->useTemplate($tplId, 0, 0, $size['width'], $size['height'], true);
+            try {
+                $pageCount = $fpdi->setSourceFile($pdfPath);
+                for ($pageNo = 1; $pageNo <= $pageCount; $pageNo++) {
+                    $tplId = $fpdi->importPage($pageNo);
+                    $size = $fpdi->getTemplateSize($tplId);
+                    $orientation = ($size['width'] > $size['height']) ? 'L' : 'P';
+                    $fpdi->AddPage($orientation, [$size['width'], $size['height']]);
+                    $fpdi->useTemplate($tplId, 0, 0, $size['width'], $size['height'], true);
+                }
+            } catch (\Throwable $e) {
+                $badFile = basename($pdfPath);
+                throw ValidationException::withMessages([
+                    'document' => "Berkas PDF eksternal ({$badFile}) rusak atau menggunakan kompresi PDF yang tidak dapat digabungkan otomatis. Silakan unggah ulang hasil cetak/scan PDF standar (PDF 1.4) atau format gambar JPG/PNG.",
+                ]);
             }
         }
 

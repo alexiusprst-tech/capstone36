@@ -182,7 +182,7 @@ test.describe('Sheet 06 — Modul Warehouse (Barang, Driver, MR, Cek Resi 3 Foto
     expect(res.status).toBe(422);
   });
 
-  test('[TC.Whs.003.003] Warehouse mengajukan pengadaan otomatis berdasarkan kekurangan stok order dengan dropdown Supplier dan metode VA / QRIS (R7 & R8)', async ({ browser }, info) => {
+  test('[TC.Whs.003.003] Warehouse mengajukan pengadaan otomatis berdasarkan kekurangan stok order dengan dropdown Supplier dan metode Transfer (R7)', async ({ browser }, info) => {
     const wh = await openStaffPage(browser, info, 'WAREHOUSE', '/warehouse/products');
     const mkt = await openStaffPage(browser, info, 'MARKETING', '/marketing/orders');
     const fin = await openStaffPage(browser, info, 'FINANCE', '/finance/suppliers');
@@ -210,7 +210,7 @@ test.describe('Sheet 06 — Modul Warehouse (Barang, Driver, MR, Cek Resi 3 Foto
 
     await expect(wh.page.getByText(new RegExp(`Pengadaan Otomatis untuk Pesanan ${ordNum}`))).toBeVisible();
     await expect(wh.page.getByLabel(`Jumlah Pengadaan ${prod.sku}`)).toHaveValue('5');
-    await expect(wh.page.locator('#mr-payment')).toHaveValue('VA / QRIS');
+    await expect(wh.page.locator('#mr-payment')).toHaveValue('Transfer');
     await wh.page.locator('#mr-default-supplier').selectOption(String(sup.id));
     await wh.page.getByRole('button', { name: 'Simpan Pengajuan' }).click();
 

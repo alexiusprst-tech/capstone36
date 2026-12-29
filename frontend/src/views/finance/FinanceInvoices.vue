@@ -23,19 +23,10 @@
     <!-- ANTREAN PESANAN SIAP INVOICE -->
     <div class="mb-5 ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
       <div class="px-5 py-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div class="flex items-center flex-wrap gap-2.5">
+        <div class="flex items-center flex-wrap gap-2">
           <span class="w-2.5 h-2.5 rounded-full" :class="readyOrders.length > 0 ? 'bg-amber-500' : 'bg-green-600'"></span>
           <h2 id="invoice-queue-heading" class="text-sm font-semibold text-slate-900">Antrean Pesanan Masuk (Siap Diterbitkan Invoice)</h2>
-          <span
-            :class="[
-              readyOrders.length > 0
-                ? 'bg-white text-amber-700 border border-slate-200 font-semibold'
-                : 'bg-slate-50 text-slate-600 border border-slate-200 font-medium',
-              'px-2 py-0.5 rounded-md text-xs'
-            ]"
-          >
-            {{ readyOrders.length }} Pesanan Menunggu
-          </span>
+          <span class="ui-count">{{ readyOrders.length }}</span>
         </div>
         <span class="text-slate-500 text-xs">
           Pesanan terverifikasi yang menunggu penerbitan berkas invoice resmi oleh Finance
@@ -75,17 +66,25 @@
               </td>
               <td class="py-3.5 px-4 text-center whitespace-nowrap">
                 <span
+                  v-if="orderRequiresDirectorApproval(ord) || ord.approvalDate"
                   class="text-xs font-medium text-alpharo-700"
-                  title="Telah diverifikasi dan disetujui Direktur"
+                  title="Nilai >= Rp 5.000.000 — telah diverifikasi dan disetujui Direktur"
                 >
                   Disetujui Direktur
+                </span>
+                <span
+                  v-else
+                  class="text-xs font-medium text-slate-600"
+                  title="Nilai < Rp 5.000.000 — langsung diteruskan ke Finance tanpa approval Direktur sesuai PROBIS TO-BE"
+                >
+                  Langsung Finance (&lt; 5 Juta)
                 </span>
               </td>
               <td class="py-3.5 px-4 text-center whitespace-nowrap">
                 <StatusBadge status="Siap Invoice" />
               </td>
               <td class="py-3.5 px-4 text-right whitespace-nowrap">
-                <div class="flex items-center justify-end gap-1.5">
+                <div class="flex flex-wrap items-center justify-end gap-1.5">
                   <button
                     type="button"
                     class="ui-btn ui-btn-ghost ui-btn-sm"
@@ -122,8 +121,8 @@
       </div>
     </div>
 
-    <!-- FILTER STATUS PEMBAYARAN INVOICE -->
-    <div role="group" aria-label="Status invoice" class="flex flex-wrap items-center gap-2 mb-5">
+    <!-- FILTER STATUS PEMBAYARAN INVOICE (MARKETING TAB STANDARD) -->
+    <div role="group" aria-label="Status invoice" class="flex flex-wrap items-center gap-x-2 gap-y-2.5 mb-4">
       <button
         v-for="st in ['Semua', 'Belum Dibayar', 'Lunas', 'Jatuh Tempo']"
         :key="st"
@@ -132,15 +131,46 @@
         :class="['ui-tab', activeFilter === st ? 'ui-tab-active' : '']"
         @click="activeFilter = st"
       >
-        {{ st }}
+        <span>{{ st }}</span>
+        <span class="ui-count">{{ invoiceTabCount(st) }}</span>
       </button>
     </div>
 
     <!-- INVOICES TABLE -->
     <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
-      <div class="px-5 py-3.5 bg-slate-50/70 border-b border-slate-200 flex items-center justify-between text-xs">
-        <h2 id="issued-invoices-heading" class="font-semibold text-slate-900 text-sm">Daftar Tagihan Invoice Terbit</h2>
-        <span class="text-slate-500">{{ filteredInvoices.length }} Berkas Invoice</span>
+      <div class="px-4 py-3 bg-slate-50/70 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 id="issued-invoices-heading" class="font-semibold text-slate-900 text-sm">Daftar Tagihan Invoice Terbit</h2>
+          <span class="ui-count">{{ filteredInvoices.length }}</span>
+          <button
+            v-if="activeFilter !== 'Semua' || invoiceSearch.trim()"
+            type="button"
+            class="ml-1 text-xs font-medium text-alpharo-600 hover:text-alpharo-700 hover:underline cursor-pointer"
+            @click="activeFilter = 'Semua'; invoiceSearch = ''"
+          >
+            Reset filter
+          </button>
+        </div>
+
+        <div class="relative w-full sm:w-72 lg:w-80 shrink-0">
+          <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            v-model="invoiceSearch"
+            type="text"
+            aria-label="Cari nomor invoice, nomor pesanan, atau instansi"
+            placeholder="Cari no. invoice, pesanan, instansi..."
+            class="w-full min-h-[36px] pl-9 pr-8 py-1.5 text-[13px] rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
+          />
+          <button
+            v-if="invoiceSearch"
+            type="button"
+            aria-label="Hapus pencarian invoice"
+            class="ui-icon-btn ui-btn-ghost absolute right-0.5 top-1/2 -translate-y-1/2"
+            @click="invoiceSearch = ''"
+          >
+            <X class="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
       <div role="region" aria-labelledby="issued-invoices-heading" tabindex="0" class="overflow-x-auto">
@@ -224,7 +254,7 @@
     <Modal v-model="createModalOpen" title="Terbitkan Invoice Tagihan Baru" subtitle="Tetapkan tanggal penerbitan dan jatuh tempo tagihan" size="lg">
       <form class="space-y-4 text-[13px]" @submit.prevent="saveInvoice">
         <div>
-          <label for="invoice-order" class="block text-[13px] font-medium text-slate-700 mb-1">Pilih Order Disetujui</label>
+          <label for="invoice-order" class="block text-[13px] font-medium text-slate-700 mb-1">Pilih Pesanan Siap Invoice</label>
           <select id="invoice-order" v-model="form.orderNumber" required class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
             <option disabled value="">Pilih pesanan Siap Invoice</option>
             <option v-for="o in readyOrders" :key="o.orderNumber" :value="o.orderNumber">
@@ -251,7 +281,9 @@
 
         <div v-if="reviewOrder" class="space-y-2">
           <p class="font-semibold text-slate-900">{{ reviewOrder.projectName }} · {{ reviewOrder.clientName }}</p>
-          <p class="text-[13px] text-slate-600">Disetujui Direktur · Stok terpenuhi</p>
+          <p class="text-[13px] text-slate-600">
+            {{ (orderRequiresDirectorApproval(reviewOrder) || reviewOrder.approvalDate) ? 'Disetujui Direktur' : 'Langsung Finance (< Rp 5.000.000)' }} · Stok terpenuhi
+          </p>
           <ul class="divide-y divide-slate-200 border-y border-slate-200">
             <li v-for="item in reviewOrder.items" :key="item.sku" class="flex flex-wrap justify-between gap-2 py-1.5">
               <span>{{ item.name }} · {{ item.qty }} {{ item.unit }}</span>
@@ -589,7 +621,7 @@ import Modal from '../../components/common/Modal.vue';
 import Drawer from '../../components/common/Drawer.vue';
 import InvoiceDeliveryPanel from './InvoiceDeliveryPanel.vue';
 import InvoiceProofReview from './InvoiceProofReview.vue';
-import { issuedInvoices, readyInvoiceOrders as readyOrders, storeActions, orderSync } from '../../stores/mockData';
+import { issuedInvoices, readyInvoiceOrders as readyOrders, storeActions, orderSync, orderRequiresDirectorApproval } from '../../stores/mockData';
 import { orderError, orderWorkflow } from '../../services/orderWorkflow';
 import { paymentWorkflow } from '../../services/paymentWorkflow';
 import { isInvoiceOverdue } from '../../utils/financeSummary';
@@ -603,6 +635,8 @@ import {
   CheckCircle2,
   Receipt,
   Bell,
+  Search,
+  X,
 } from 'lucide-vue-next';
 
 const toast = useToast();
@@ -615,10 +649,29 @@ onMounted(async () => {
 });
 
 const activeFilter = ref('Semua');
+const invoiceSearch = ref('');
 const filteredInvoices = computed(() => {
-  if (activeFilter.value === 'Semua') return issuedInvoices.value;
-  return issuedInvoices.value.filter(i => i.status === activeFilter.value);
+  const q = invoiceSearch.value.trim().toLowerCase();
+  return issuedInvoices.value.filter((i) => {
+    const matchStatus = activeFilter.value === 'Semua'
+      || (activeFilter.value === 'Jatuh Tempo'
+        ? isInvoiceOverdue(i.dueDate, i.status)
+        : i.status === activeFilter.value);
+    const matchQuery = !q
+      || String(i.invoiceNumber || '').toLowerCase().includes(q)
+      || String(i.orderNumber || '').toLowerCase().includes(q)
+      || String(i.clientName || '').toLowerCase().includes(q);
+    return matchStatus && matchQuery;
+  });
 });
+
+const invoiceTabCount = (status) => {
+  if (status === 'Semua') return issuedInvoices.value.length;
+  if (status === 'Jatuh Tempo') {
+    return issuedInvoices.value.filter((i) => isInvoiceOverdue(i.dueDate, i.status)).length;
+  }
+  return issuedInvoices.value.filter((i) => i.status === status).length;
+};
 
 const createModalOpen = ref(false);
 const detailDrawerOpen = ref(false);
@@ -800,11 +853,20 @@ const triggerIframePrint = () => {
   }
 };
 
-const remindMarketing = (inv) => {
-  storeActions.sendPaymentReminderToMarketing(
-    inv.invoiceNumber,
-    `Tagihan invoice ${inv.invoiceNumber} (${inv.clientName}) belum lunas (Sisa: Rp ${Number(inv.remainingAmount || 0).toLocaleString('id-ID')}). Mohon bantu koordinasi dengan PIC client.`
-  );
-  toast.success(`Pengingat penagihan ${inv.invoiceNumber} berhasil dikirim ke Marketing.`);
+const remindingOrder = ref('');
+const remindMarketing = async (inv) => {
+  if (!inv || remindingOrder.value === inv.invoiceNumber) return;
+  remindingOrder.value = inv.invoiceNumber;
+  try {
+    await storeActions.sendPaymentReminderToMarketing(
+      inv.invoiceNumber,
+      `Tagihan invoice ${inv.invoiceNumber} (${inv.clientName}) belum lunas (Sisa: Rp ${Number(inv.remainingAmount || 0).toLocaleString('id-ID')}). Mohon bantu koordinasi dengan PIC client.`
+    );
+    toast.success(`Pengingat penagihan ${inv.invoiceNumber} berhasil dikirim ke Marketing.`);
+  } catch (error) {
+    toast.error(orderError(error));
+  } finally {
+    remindingOrder.value = '';
+  }
 };
 </script>

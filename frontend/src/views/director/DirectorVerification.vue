@@ -5,7 +5,7 @@
         <div>
           <h1 class="text-2xl font-semibold text-slate-900 tracking-tight">Approval Pesanan</h1>
           <p class="text-sm text-slate-500 mt-1">
-            Otorisasi eksekutif Direktur atas setiap pesanan dengan stok teralokasi penuh sebelum Finance dapat menerbitkan invoice dan pembayaran.
+            Otorisasi eksekutif Direktur atas pesanan senilai &ge; Rp 5.000.000 dengan stok teralokasi penuh sebelum Finance menerbitkan invoice (pesanan &lt; Rp 5.000.000 langsung diteruskan ke Finance).
           </p>
         </div>
         <button
@@ -25,7 +25,7 @@
     </p>
 
     <!-- 2 CLEAN TABS: PENDING QUEUE & EXECUTIVE DECISION HISTORY -->
-    <div role="group" aria-label="Filter verifikasi pesanan" class="flex flex-wrap items-center gap-2 mb-5">
+    <div role="group" aria-label="Filter verifikasi pesanan" class="flex flex-wrap items-center gap-x-2 gap-y-2.5 mb-4">
       <button
         type="button"
         :class="['ui-tab', activeTab === 'pending' ? 'ui-tab-active' : '']"
@@ -33,12 +33,7 @@
         @click="switchTab('pending')"
       >
         <span>Antrean Menunggu Telaah</span>
-        <span
-          :class="[
-            'px-1.5 py-0.5 rounded-md text-xs font-semibold',
-            activeTab === 'pending' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700',
-          ]"
-        >
+        <span class="ui-count">
           {{ syncMessage ? '—' : pendingOrders.length }}
         </span>
       </button>
@@ -51,12 +46,7 @@
       >
         <Clock class="w-3.5 h-3.5" />
         <span>Riwayat Keputusan</span>
-        <span
-          :class="[
-            'px-1.5 py-0.5 rounded-md text-xs font-semibold',
-            activeTab === 'history' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700',
-          ]"
-        >
+        <span class="ui-count">
           {{ syncMessage ? '—' : pastDecisions.length }}
         </span>
       </button>
@@ -65,12 +55,13 @@
     <!-- TAB 1: PENDING APPROVAL TABLE -->
     <div v-if="activeTab === 'pending'" class="space-y-5">
       <div class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div class="px-5 py-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <div class="px-4 py-3 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full" :class="pendingOrders.length > 0 ? 'bg-amber-500' : 'bg-green-600'"></span>
             <h2 id="pending-orders-heading" class="text-sm font-semibold text-slate-900">
-              Antrean Menunggu Telaah Direktur <span v-if="!syncMessage">({{ pendingOrders.length }} Order)</span>
+              Antrean Menunggu Telaah Direktur
             </h2>
+            <span v-if="!syncMessage" class="ui-count">{{ pendingOrders.length }}</span>
           </div>
           <span class="text-xs text-slate-500">
             Klik <strong class="text-alpharo-600 font-semibold">Telaah &amp; Putuskan</strong> untuk memeriksa margin, stok, lalu menyetujui atau meminta revisi Marketing
@@ -162,12 +153,13 @@
 
     <!-- TAB 2: EXECUTIVE DECISION HISTORY (APPROVALS + REVISIONS) -->
     <div v-else class="ui-panel bg-white rounded-xl border border-slate-200 overflow-hidden">
-      <div class="px-5 py-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+      <div class="px-4 py-3 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <Clock class="w-4 h-4 text-alpharo-600" />
           <h2 id="order-history-heading" class="font-semibold text-slate-900 text-sm">
-            Riwayat Keputusan Otorisasi Direktur ({{ pastDecisions.length }} Keputusan)
+            Riwayat Keputusan Otorisasi Direktur
           </h2>
+          <span class="ui-count">{{ pastDecisions.length }}</span>
         </div>
         <span class="text-xs text-slate-500">Mencakup persetujuan ke Finance maupun instruksi revisi ke Marketing</span>
       </div>
@@ -273,7 +265,7 @@
 
               <div class="border-y border-slate-200 max-h-64 overflow-auto">
                 <table class="ui-table w-full text-left text-xs">
-                  <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold sticky top-0">
+                  <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold sticky top-0 z-10">
                     <tr>
                       <th class="py-2 px-2">Barang / SKU</th>
                       <th class="py-2 px-2 text-center whitespace-nowrap">Qty</th>
@@ -340,17 +332,6 @@
                   <dd :class="['font-mono tabular-nums font-semibold', computedFinancials.grossMarginRp === null ? 'text-slate-500' : computedFinancials.grossMarginRp < 0 ? 'text-rose-700' : 'text-green-700']">
                     {{ formatCost(computedFinancials.grossMarginRp) }}
                     <span v-if="computedFinancials.grossMarginPct !== null" class="text-xs">({{ computedFinancials.grossMarginPct }}%)</span>
-                  </dd>
-                </div>
-                <div class="flex items-center justify-between text-xs">
-                  <dt class="text-slate-500">Indikator Kelaikan:</dt>
-                  <dd
-                    class="inline-flex items-center gap-1.5 font-semibold"
-                    :class="computedFinancials.marginTone === 'green' ? 'text-green-700' : computedFinancials.marginTone === 'amber' ? 'text-amber-700' : computedFinancials.marginTone === 'rose' ? 'text-rose-700' : 'text-slate-600'"
-                  >
-                    <CheckCircle2 v-if="computedFinancials.marginTone === 'green'" class="w-3.5 h-3.5 text-green-600" />
-                    <AlertTriangle v-else class="w-3.5 h-3.5 text-amber-600" />
-                    <span>{{ computedFinancials.marginFeasibility }}</span>
                   </dd>
                 </div>
                 <div class="pt-2 border-t border-slate-200 flex justify-between text-slate-600">
@@ -449,7 +430,6 @@ import {
   Building,
   Box,
   DollarSign,
-  AlertTriangle,
   RefreshCw,
   RotateCcw,
 } from 'lucide-vue-next';

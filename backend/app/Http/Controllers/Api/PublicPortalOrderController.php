@@ -104,6 +104,46 @@ class PublicPortalOrderController extends Controller
     }
 
     /**
+     * Public read-only list of active partner institutions for the customer portal request form.
+     */
+    public function customers(): JsonResponse
+    {
+        $rows = Customer::query()
+            ->orderBy('name')
+            ->get()
+            ->filter(static function (Customer $customer): bool {
+                $status = strtolower(trim((string) ($customer->profile['status'] ?? 'Aktif')));
+
+                return $status !== 'nonaktif' && $status !== 'inactive';
+            })
+            ->map(static function (Customer $customer): array {
+                $presented = $customer->present();
+
+                return [
+                    'id' => $customer->id,
+                    'code' => $customer->code,
+                    'name' => $customer->name,
+                    'type' => (string) ($presented['type'] ?? 'Instansi'),
+                    'contactPerson' => (string) ($customer->contact_person ?? ''),
+                    'phone' => (string) ($customer->phone ?? ''),
+                    'email' => (string) ($customer->email ?? ''),
+                    'address' => (string) ($customer->address ?? ''),
+                    'province' => (string) ($presented['province'] ?? ''),
+                    'city' => (string) ($customer->city ?: ($presented['city'] ?? '')),
+                    'district' => (string) ($presented['district'] ?? ''),
+                    'subdistrict' => (string) ($presented['subdistrict'] ?? ''),
+                    'postalCode' => (string) ($presented['postalCode'] ?? ''),
+                ];
+            })
+            ->values();
+
+        return response()->json([
+            'success' => true,
+            'data' => $rows,
+        ]);
+    }
+
+    /**
      * Customer submits a new procurement request from /portal -> persisted as a real Draft SalesOrder
      * so Marketing sees it immediately and the customer can track it by order_number right away.
      */
@@ -164,7 +204,9 @@ class PublicPortalOrderController extends Controller
                 $product = $rawSku !== '' ? $catalog->get(strtolower($rawSku)) : null;
                 abort_unless($product instanceof Product, 422, 'Semua barang wajib dipilih dari Master Katalog produk aktif (item custom tidak diperbolehkan).');
                 $qty = (int) $item['qty'];
-                $price = (float) $item['price'];
+                $catalogPrice = (float) ($product->sell_price ?? 0);
+                $price = $catalogPrice > 0 ? $catalogPrice : (float) ($item['price'] ?? 0);
+                abort_if($price <= 0, 422, "Barang {$product->name} belum memiliki harga jual resmi pada katalog.");
                 $priceCents = (int) round($price * 100);
                 $subtotalCents += $qty * $priceCents;
                 abort_if($subtotalCents > 100_000_000_000_000, 422, 'Nilai pesanan melebihi batas sistem.');
@@ -213,7 +255,6 @@ class PublicPortalOrderController extends Controller
                         ...collect($customer->present())->only(SpjLetterhead::FIELDS)->all(),
                         'code' => $customer->code,
                         'name' => $customer->name,
-                        'contactPerson' => trim((string) $data['contactPerson']),
                         'phone' => trim((string) $data['phone']),
                     ],
                 ],

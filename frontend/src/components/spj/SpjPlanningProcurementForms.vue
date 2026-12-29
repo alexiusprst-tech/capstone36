@@ -14,7 +14,7 @@
       </button>
     </div>
 
-    <div class="ui-panel rounded-xl border-2 border-slate-300 bg-white p-5 sm:p-6 space-y-5 text-xs">
+    <div class="ui-panel rounded-xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5 text-xs">
       <div class="text-center space-y-2 border-b border-slate-100 pb-4">
         <img
           v-if="context.school.logoDataUrl"
@@ -57,7 +57,7 @@
         <textarea id="spj-coverprojectform-keterangan" v-model="coverForm.keterangan" rows="2" placeholder="Kosongkan bila tidak ada catatan tambahan pada sampul" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800"></textarea>
       </div>
 
-      <div class="rounded-lg border border-slate-200 bg-slate-50 p-4 text-center space-y-0.5">
+      <div class="rounded-lg bg-slate-50/70 p-4 text-center space-y-0.5">
         <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">Kaki Sampul Instansi</p>
         <p class="font-medium text-slate-700">{{ context.school.governmentName }}</p>
         <p class="font-semibold text-slate-800">{{ context.school.departmentName }}</p>
@@ -75,7 +75,7 @@
         <Printer class="h-4 w-4" /><span>Cetak Cover PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
-      <button type="button" class="ui-btn ui-btn-primary" @click="$emit('save', 'cover_project')">
+      <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'cover_project')">
         <CheckCircle2 class="h-4 w-4" /><span>Simpan</span>
       </button>
     </div>
@@ -184,13 +184,13 @@
             <tr v-for="(it, idx) in perencanaanForm.items" :key="idx" class="hover:bg-slate-50/50">
               <td class="p-2 text-center font-medium text-slate-500">{{ idx + 1 }}</td>
               <td class="p-2">
-                <input type="text" v-model="it.item_name" :aria-label="`Nama barang baris ${idx + 1}`" placeholder="Nama spesifikasi barang" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-medium text-slate-900" />
+                <input type="text" v-model="it.item_name" :readonly="Boolean(linkedOrder)" :aria-label="`Nama barang baris ${idx + 1}`" placeholder="Nama spesifikasi barang" :class="['w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-medium text-slate-900', linkedOrder ? 'bg-slate-100 cursor-not-allowed' : 'bg-white']" />
               </td>
               <td class="p-2 text-center">
-                <input type="number" min="1" v-model.number="it.quantity" :aria-label="`Jumlah baris ${idx + 1}`" class="w-24 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-center font-semibold text-slate-900" />
+                <input type="number" min="1" v-model.number="it.quantity" :readonly="Boolean(linkedOrder)" :aria-label="`Jumlah baris ${idx + 1}`" :class="['w-24 rounded-lg border border-slate-300 px-2 py-1.5 text-center font-semibold text-slate-900', linkedOrder ? 'bg-slate-100 cursor-not-allowed' : 'bg-white']" />
               </td>
               <td class="p-2 text-center">
-                <input type="text" v-model="it.unit" :aria-label="`Satuan baris ${idx + 1}`" placeholder="UNIT" class="w-24 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-center text-slate-800" />
+                <input type="text" v-model="it.unit" :readonly="Boolean(linkedOrder)" :aria-label="`Satuan baris ${idx + 1}`" placeholder="UNIT" :class="['w-24 rounded-lg border border-slate-300 px-2 py-1.5 text-center text-slate-800', linkedOrder ? 'bg-slate-100 cursor-not-allowed' : 'bg-white']" />
               </td>
               <td v-if="!linkedOrder" class="p-2 text-center">
                 <button type="button" class="ui-btn ui-icon-btn ui-btn-danger-ghost" :aria-label="`Hapus barang baris ${idx + 1}`" @click="$emit('remove-perencanaan-item', idx)">
@@ -217,7 +217,7 @@
         <Printer class="h-4 w-4" /><span>Cetak Perencanaan PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
-      <button type="button" class="ui-btn ui-btn-primary" @click="$emit('save', 'perencanaan')">
+      <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'perencanaan')">
         <CheckCircle2 class="h-4 w-4" /><span>Simpan</span>
       </button>
     </div>
@@ -256,7 +256,7 @@
         </div>
         <div>
           <label for="spj-hpsform-pagu" class="mb-1 block font-medium text-slate-600">Pagu Anggaran (Rp)</label>
-          <input id="spj-hpsform-pagu" type="number" v-model.number="hpsForm.budget_ceiling" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-900" />
+          <input id="spj-hpsform-pagu" type="number" min="0" v-model.number="hpsForm.budget_ceiling" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-900" />
         </div>
         <div>
           <label for="spj-hpsform-account-code" class="mb-1 block font-medium text-slate-600">No. Rekening</label>
@@ -291,7 +291,7 @@
         <Printer class="h-4 w-4" /><span>Cetak HPS PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
-      <button type="button" class="ui-btn ui-btn-primary" @click="$emit('save', 'hps')">Simpan</button>
+      <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'hps')">Simpan</button>
     </div>
   </div>
 
@@ -323,11 +323,11 @@
             <label for="spj-spphform-doc-date" class="mb-1 block font-medium text-slate-600">Tanggal Surat *</label>
             <input id="spj-spphform-doc-date" type="text" v-model="spphForm.doc_date" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-900" />
           </div>
-          <div class="sm:col-span-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-600">
+          <div class="sm:col-span-2 rounded-lg bg-slate-50/70 px-3 py-2 text-slate-600">
             Sifat: <strong class="text-slate-800">Biasa</strong> · Lampiran: <strong class="text-slate-800">-</strong> · Perihal: <strong class="text-slate-800">Permintaan Penawaran Harga</strong>
           </div>
         </div>
-        <div class="md:col-span-5 rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-0.5">
+        <div class="md:col-span-5 rounded-lg bg-slate-50/70 p-3 space-y-0.5">
           <p class="text-slate-500">{{ cityDate(spphForm.doc_date) }}</p>
           <p class="font-semibold text-slate-800 pt-1">Kepada: {{ context.companyName }}</p>
           <p class="text-slate-600">Ruko Cibubur Indah Blok B No. 6, Jl. Lapangan Tembak Cibubur - Jakarta Timur</p>
@@ -380,7 +380,7 @@
         </div>
       </div>
 
-      <p class="rounded-lg border border-slate-100 bg-slate-50 p-3 text-slate-600 leading-relaxed">
+      <p class="rounded-lg bg-slate-50/70 p-3 text-slate-600 leading-relaxed">
         Untuk itu kami mohon kepada saudara untuk dapat mengirimkan spesifikasi yang lebih rinci, mengenai daftar harga, serta sistem pembayarannya. Perihal pemesanan barang tersebut, akan segera kami lakukan setelah mendapatkan informasi kembali dari saudara. Atas perhatiannya kami ucapkan terima kasih.
       </p>
     </div>
@@ -399,7 +399,7 @@
         <Printer class="h-4 w-4" /><span>Cetak SPPH PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
-      <button type="button" class="ui-btn ui-btn-primary" @click="$emit('save', 'spph')">
+      <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'spph')">
         <CheckCircle2 class="h-4 w-4" /><span>Simpan</span>
       </button>
     </div>
@@ -432,7 +432,7 @@
           <label for="spj-penawaranform-doc-date" class="mb-1 block font-medium text-slate-600">Tanggal</label>
           <input id="spj-penawaranform-doc-date" type="text" v-model="penawaranForm.doc_date" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-900" />
         </div>
-        <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 flex items-center text-slate-600">
+        <div class="rounded-lg bg-slate-50/70 px-3 py-2 flex items-center text-slate-600">
           Perihal: <strong class="ml-1 text-slate-900">Surat Penawaran Harga</strong>
         </div>
       </div>
@@ -450,7 +450,7 @@
         price-field="price_offer"
       />
 
-      <div class="rounded-lg border border-slate-100 bg-slate-50 p-3 text-slate-600 space-y-1">
+      <div class="rounded-lg bg-slate-50/70 p-3 text-slate-600 space-y-1">
         <p class="font-semibold text-slate-700">Keterangan pada Surat Penawaran:</p>
         <p>• Harga tersebut sudah termasuk PPN dan biaya pengiriman ke lokasi.</p>
         <p>• Penawaran ini berlaku selama 14 (empat belas) hari kalender sejak tanggal surat ini.</p>
@@ -467,7 +467,7 @@
         <Printer class="h-4 w-4" /><span>Cetak Penawaran PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
-      <button type="button" class="ui-btn ui-btn-primary" @click="$emit('save', 'penawaran')">Simpan</button>
+      <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'penawaran')">Simpan</button>
     </div>
   </div>
 
@@ -548,6 +548,7 @@
               <td class="p-2 text-right">
                 <input
                   type="number"
+                  min="0"
                   :readonly="linkedOrder"
                   v-model.number="it.nego_price"
                   :aria-label="`Harga negosiasi baris ${idx + 1}`"
@@ -578,7 +579,7 @@
         <Printer class="h-4 w-4" /><span>Cetak Nego PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
-      <button type="button" class="ui-btn ui-btn-primary" @click="$emit('save', 'klarifikasi_nego')">Simpan</button>
+      <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'klarifikasi_nego')">Simpan</button>
     </div>
   </div>
 </template>

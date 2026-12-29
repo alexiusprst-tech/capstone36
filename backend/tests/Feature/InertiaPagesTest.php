@@ -48,10 +48,14 @@ class InertiaPagesTest extends TestCase
 
     public function test_guest_portal_and_login_render_inertia_without_a_token(): void
     {
+        $this->get('/')->assertRedirect('/portal');
         $this->get('/login')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('auth/LoginView')->where('auth.user', null)->etc());
         $this->get('/portal?tab=tracking&resi=RESI-123')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('client/PublicPortalView')->where('auth.user', null)->url('/portal?resi=RESI-123&tab=tracking')->etc());
+
+        $marketing = User::factory()->create(['role' => 'MARKETING']);
+        $this->actingAs($marketing)->get('/')->assertRedirect('/marketing/dashboard');
     }
 
     public function test_wrong_role_cannot_receive_another_divisions_page(): void

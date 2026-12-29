@@ -61,8 +61,8 @@ class SpjService
             case 'penawaran':
                 $order = $this->sourceOrder($project);
                 if ($order
-                    ? ! ($order->approved_by && $order->approved_at)
-                    : ($project->director_approval['status'] ?? '') !== 'Disetujui') {
+                    ? ! $order->isApprovedForInvoice()
+                    : ((int) ($project->project_value ?? 0) >= SalesOrder::DIRECTOR_APPROVAL_THRESHOLD && ($project->director_approval['status'] ?? '') !== 'Disetujui')) {
                     $missing[] = 'Persetujuan untuk penawaran belum tercatat pada pesanan.';
                 }
                 break;

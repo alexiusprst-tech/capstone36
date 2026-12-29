@@ -535,11 +535,11 @@
         />
       </div>
 
-      <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-200">
+      <div class="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-slate-200">
         <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="goBackToList">Batal</button>
-        <button type="button" class="ui-btn ui-btn-primary" @click="saveProjectData">
+        <button type="button" :disabled="isSavingDoc" class="ui-btn ui-btn-primary" @click="saveProjectData">
           <CheckCircle2 class="w-4 h-4" />
-          <span>Simpan Data Project</span>
+          <span>{{ isSavingDoc ? 'Menyimpan...' : 'Simpan Data Project' }}</span>
         </button>
       </div>
     </div>
@@ -676,9 +676,10 @@ const selectedDocKeys = ref([]);
 
 const isBulkGenerating = ref(false);
 const isGeneratingKey = ref(null);
+const isSavingDoc = ref(false);
 const bundleDownloadingFormat = ref('');
 const isUploading = ref(false);
-const formBusy = computed(() => Boolean(isGeneratingKey.value) || isBulkGenerating.value);
+const formBusy = computed(() => Boolean(isGeneratingKey.value) || isBulkGenerating.value || isSavingDoc.value);
 const canDownloadBundle = computed(() => Boolean(
   activeProject.value
   && selectableDocuments.value.length > 0
@@ -1039,10 +1040,11 @@ function initDocumentForms() {
   const sjDoc = getDocumentByKey('surat_jalan');
   const sjSaved = sjDoc?.form_data || {};
   const whData = p.warehouse_data || {};
+  const resolvedDriverName = whData.driver_name || sjSaved.nama_supir || activeDrivers.value[0]?.name || '';
   suratJalanForm.value = {
     doc_number: sjDoc?.doc_number || sjSaved.doc_number || '',
     doc_date: sjDoc?.doc_date || sjSaved.doc_date || '',
-    nama_supir: whData.driver_name || sjSaved.nama_supir || activeDrivers.value[0]?.name || '',
+    nama_supir: resolvedDriverName,
     items: !linkedOrder.value && sjSaved.items?.length
       ? JSON.parse(JSON.stringify(sjSaved.items)).map((it) => ({
           code: it.code || it.item_name || '',
@@ -1055,6 +1057,12 @@ function initDocumentForms() {
           unit: it.unit || 'UNIT',
         })),
   };
+  if (projectForm.value) {
+    projectForm.value.warehouse_data = {
+      ...(projectForm.value.warehouse_data || {}),
+      driver_name: whData.driver_name || sjSaved.nama_supir || projectForm.value.warehouse_data?.driver_name || '',
+    };
+  }
 
   // 13. Faktur
   const fakturDoc = getDocumentByKey('faktur');
@@ -1273,7 +1281,12 @@ async function persistDocumentForm(docKey, formPayload, successMessage, notify =
       form_data: formPayload,
     });
     if (syncProjectPatch && !linkedOrder.value) {
-      await spjService.updateProject(selectedProjectId.value, syncProjectPatch);
+      const safePatch = { ...syncProjectPatch };
+      delete safePatch.items;
+      delete safePatch.warehouse_data;
+      if (Object.keys(safePatch).length > 0) {
+        await spjService.updateProject(selectedProjectId.value, safePatch);
+      }
     }
     if (res.success && notify) {
       toast.success(successMessage);
@@ -1388,6 +1401,8 @@ async function setDocumentationPhoto(event, photo) {
 }
 
 async function saveProjectData() {
+  if (isSavingDoc.value) return;
+  isSavingDoc.value = true;
   try {
     const payload = { ...projectForm.value, metadata: { customer_profile: projectForm.value.metadata.customer_profile } };
     if (linkedOrder.value) {
@@ -1401,6 +1416,8 @@ async function saveProjectData() {
     }
   } catch (err) {
     toast.error(await documentError(err));
+  } finally {
+    isSavingDoc.value = false;
   }
 }
 
@@ -1481,11 +1498,15 @@ const saveHandlers = {
     const res = await persistDocumentForm('bukti_foto', payload, 'Lampiran Bukti Foto berhasil disimpan.', notify);
     const serverPhotos = res?.data?.form_data?.photos;
     if (Array.isArray(serverPhotos) && serverPhotos.some((p) => p?.file_path)) {
+      const activeSeq = photoPreviewSeq;
+      const targetProjectId = selectedProjectId.value;
       serverPhotos.forEach((saved, idx) => {
         const current = buktiFotoForm.value.photos?.[idx];
         if (!current) return;
         if (saved.file_path && current.data_url && !current.preview_url) {
           fetch(current.data_url).then((r) => r.blob()).then((blob) => {
+            if (activeSeq !== photoPreviewSeq || selectedProjectId.value !== targetProjectId) return;
+            if (current.preview_url) URL.revokeObjectURL(current.preview_url);
             current.preview_url = URL.createObjectURL(blob);
           }).catch(() => {});
         }
@@ -1500,12 +1521,18 @@ const saveHandlers = {
   },
 };
 
-function saveByDocKey(docKey) {
-  return saveHandlers[docKey]?.(true);
+async function saveByDocKey(docKey) {
+  if (formBusy.value) return;
+  isSavingDoc.value = true;
+  try {
+    return await saveHandlers[docKey]?.(true);
+  } finally {
+    isSavingDoc.value = false;
+  }
 }
 
 async function handleSaveAndGenerate(docKey, format) {
-  if (isGeneratingKey.value || isBulkGenerating.value) return;
+  if (formBusy.value) return;
   const projectId = selectedProjectId.value;
   isGeneratingKey.value = docKey;
   try {
@@ -1599,7 +1626,7 @@ function handleFileUploadChange(e) {
 }
 
 async function submitUploadExternal() {
-  if (!selectedUploadFile.value || !uploadDocItem.value) return;
+  if (isUploading.value || !selectedUploadFile.value || !uploadDocItem.value) return;
   isUploading.value = true;
   try {
     const res = await spjService.uploadExternal(selectedProjectId.value, uploadDocItem.value.doc_key, selectedUploadFile.value, uploadMeta.value);

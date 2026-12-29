@@ -113,7 +113,8 @@ export const warehouseShipmentService = {
   },
 
   async syncCatalogProducts() {
-    const res = await api.get('/products', { params: { per_page: 100 } });
+    // Muat seluruh katalog agar KPI gudang tidak terpotong 100 SKU pertama.
+    const res = await api.get('/products', { params: { per_page: 5000 } });
     const rows = Array.isArray(res.data?.data) ? res.data.data : [];
     store.products = rows.map((item) => ({
       id: item.id,

@@ -59,14 +59,12 @@ export const WILAYAH_DKI = {
   },
 };
 
-export const PROVINSI_DEFAULT = 'DKI JAKARTA';
-
 export const KOTA_OPTIONS = Object.keys(WILAYAH_DKI);
 
 /**
  * Pemetaan Lengkap Kode Pos Kelurahan se-DKI Jakarta
  */
-export const KODE_POS_MAP = {
+const KODE_POS_MAP = {
   // Jakarta Barat
   'Cengkareng Barat': '11730',
   'Cengkareng Timur': '11730',

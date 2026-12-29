@@ -17,6 +17,11 @@ class DocumentNumberGenerator
         return self::nextSequential('customers', 'code', 'CUS-', 4);
     }
 
+    public static function supplierCode(): string
+    {
+        return self::nextSequential('suppliers', 'code', 'SUP', 5);
+    }
+
     /**
      * @return array{order_number: string, project_id: string}
      */

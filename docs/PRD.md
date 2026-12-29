@@ -22,7 +22,7 @@ Pengajuan Gudang memuat field pembelian sesuai permintaan pengguna sebagai **usu
 | FR-MKT-04 | Lihat alokasi dan kekurangan setiap baris, bukan sekadar stok fisik katalog. | CAPS-10/12 |
 | FR-MKT-05 | Teruskan kebutuhan yang kurang ke antrean Warehouse; MR resmi tetap dibuat Warehouse. | CAPS-13/16 |
 | FR-MKT-06 | Perbarui harga jual/rincian selama Draft, memakai versi terbaru; kunci setelah pengajuan. | CAPS-15/23 |
-| FR-MKT-07 | Ajukan approval hanya setelah seluruh kebutuhan terpenuhi; >Rp5 juta menunggu Direktur, sisanya Siap Invoice. | CAPS-23 |
+| FR-MKT-07 | Ajukan approval hanya setelah seluruh kebutuhan terpenuhi; ≥Rp5 juta menunggu Direktur, <Rp5 juta langsung Siap Invoice. | CAPS-23 |
 | FR-MKT-08 | Pantau status, pengajuan, approval dan kejadian dengan pelaku/waktu server. | CAPS-16/23 |
 
 ### Finance — 11 FR
@@ -30,7 +30,7 @@ Pengajuan Gudang memuat field pembelian sesuai permintaan pengguna sebagai **usu
 | ID | Kebutuhan | Keterlacakan |
 | --- | --- | --- |
 | FR-FIN-01 | Tinjau rincian pengajuan pembelian dan penjualan pada antrean yang terpisah. | CAPS-14/25 |
-| FR-FIN-02 | Tampilkan kebutuhan approval berdasarkan nilai final penjualan server >Rp5 juta. | CAPS-23/25 |
+| FR-FIN-02 | Tampilkan kebutuhan approval berdasarkan nilai final penjualan server ≥Rp5 juta. | CAPS-23/25 |
 | FR-FIN-03 | Terima penjualan yang telah diajukan dan memenuhi approval; tidak menggantikan submit Marketing. | CAPS-23/25 |
 | FR-FIN-04 | Tampilkan status approval dan pelaku/waktunya; tidak membuat persetujuan lokal. | CAPS-23/27 |
 | FR-FIN-05 | Terbitkan satu invoice aktif dari penjualan valid; nomor/nilai unik dan rincian terkunci. | CAPS-25 |
@@ -50,7 +50,7 @@ Pengajuan Gudang memuat field pembelian sesuai permintaan pengguna sebagai **usu
 | FR-WH-03 | Lihat kebutuhan order, alokasi, kekurangan dan sisa pengadaan per SKU. | CAPS-13/16 |
 | FR-WH-04 | Lihat Draft penjualan yang membutuhkan pengadaan tanpa menduplikasi order Marketing. | CAPS-13 |
 | FR-WH-05 | Buat MR kepada Finance untuk kekurangan; form supplier/harga/diskon adalah estimasi. Finance yang memesan supplier. | CAPS-13/14 |
-| FR-WH-06 | Lihat resi supplier dan catat kedatangan/QC parsial/penolakan; Finance menangani tindak lanjut penggantian. | CAPS-17/18 |
+| FR-WH-06 | Lihat resi supplier dan catat kedatangan/QC parsial/penolakan; Supplier dapat langsung mengirim pengganti atau ditindaklanjuti Finance. | CAPS-17/18 |
 | FR-WH-07 | Tampilkan kesiapan secara jujur: stok siap diajukan berbeda dari lunas/SPJ siap dikirim. | CAPS-16/30 |
 | FR-WH-08 | Tampilkan antrean penyiapan pengiriman customer setelah lunas dan SPJ pra-kirim Siap. | CAPS-30 |
 | FR-WH-09 | Simpan proses penyiapan tanpa menganggap kedatangan supplier atau stok teralokasi sebagai sudah dikirim customer. | CAPS-30 |
@@ -73,10 +73,10 @@ Pengajuan Gudang memuat field pembelian sesuai permintaan pengguna sebagai **usu
 
 | ID | Kebutuhan | Keterlacakan |
 | --- | --- | --- |
-| FR-DIR-01 | Lihat antrean pesanan >Rp5 juta setelah Marketing submit dan stok siap. | CAPS-23 |
-| FR-DIR-02 | Setujui pesanan valid melalui server; penolakan/tahan/revisi formal tidak ditambahkan tanpa keputusan proses. | CAPS-23 |
+| FR-DIR-01 | Lihat antrean pesanan ≥Rp5 juta setelah Marketing submit dan stok siap. | CAPS-23 |
+| FR-DIR-02 | Setujui pesanan valid atau kembalikan ke Draft Marketing untuk revisi (tanpa aksi tolak). | CAPS-23 |
 | FR-DIR-03 | Simpan pelaku/waktu/catatan approval dan kunci perubahan rincian setelah pengajuan. | CAPS-23 |
-| FR-DIR-04 | Monitor pesanan ≤Rp5 juta serta invoice/pembayaran/pengiriman sesuai data tersedia; tidak memerlukan approval tambahan. | CAPS-23/27 |
+| FR-DIR-04 | Monitor pesanan <Rp5 juta serta invoice/pembayaran/pengiriman pada Dashboard Eksekutif; tidak memerlukan approval tambahan. | CAPS-23/27 |
 
 ### Customer tanpa akun — 5 FR (target akses Jira)
 

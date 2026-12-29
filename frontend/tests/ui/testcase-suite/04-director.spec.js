@@ -19,7 +19,7 @@ test.describe('Sheet 04 — Modul Direktur (3 Fitur Utama: Dashboard, Approval P
     expect(errors).toEqual([]);
   });
 
-  test('[TC.Dir.002.001] Direktur menelaah dan menyetujui (Approve) order > Rp 5.000.000 sehingga berpindah ke Siap Invoice', async ({ browser }, info) => {
+  test('[TC.Dir.002.001] Direktur menelaah dan menyetujui (Approve) order >= Rp 5.000.000 sehingga berpindah ke Siap Invoice', async ({ browser }, info) => {
     test.setTimeout(60000);
     const wh = await openStaffPage(browser, info, 'WAREHOUSE', '/warehouse/products');
     const prod = await ensureProduct(wh.page, { sell_price: 2500000, stock: 20 });

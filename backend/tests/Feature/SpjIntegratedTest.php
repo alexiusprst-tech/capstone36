@@ -64,9 +64,7 @@ class SpjIntegratedTest extends TestCase
         $number = $portal['orderNumber'];
         $order = SalesOrder::where('order_number', $number)->firstOrFail();
         Sanctum::actingAs($marketing);
-        $this->postJson('/api/orders/'.$number.'/submit', ['version' => $order->version])->assertOk();
-        Sanctum::actingAs(User::factory()->create(['role' => 'DIREKTUR']));
-        $this->postJson('/api/orders/'.$number.'/approve')->assertOk();
+        $this->postJson('/api/orders/'.$number.'/submit', ['version' => $order->version])->assertOk()->assertJsonPath('data.status', 'Siap Invoice');
         Sanctum::actingAs($finance);
         $this->postJson('/api/orders/'.$number.'/invoice', ['invoiceDate' => now()->toDateString(),
             'dueDate' => now()->addWeek()->toDateString(), 'paymentType' => 'Penuh'])->assertOk();

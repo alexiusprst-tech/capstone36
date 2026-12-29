@@ -9,7 +9,7 @@ import { useToast } from '../../services/toast';
 const route = useRoute(), router = useRouter(), toast = useToast();
 const requests = ref([]), suppliers = ref([]), selectedCode = ref(''), supplierId = ref(''), lines = ref([]);
 const loading = ref(true), busy = ref(false), error = ref(''), discount = ref(0), notes = ref('');
-const payment = 'VA / QRIS';
+const payment = 'Transfer';
 const date = ref(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }));
 const pending = computed(() => requests.value.filter(record => record.status === 'MENUNGGU_FINANCE' && !record.requirements_changed));
 const selected = computed(() => pending.value.find(record => record.request_code === selectedCode.value));
@@ -19,13 +19,24 @@ const lineCents = line => Number(line.qty) * Math.max(0, cents(line.price));
 const subtotal = computed(() => lines.value.reduce((total, line) => total + lineCents(line), 0));
 const total = computed(() => subtotal.value - cents(discount.value));
 const money = value => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 2 }).format(value / 100);
+const resolveQuerySupplierId = () => {
+  const qId = route.query.supplier_id;
+  const qCode = String(route.query.supplier_code || '').trim().toLowerCase();
+  const qName = String(route.query.supplier || '').trim().toLowerCase();
+  const matched = suppliers.value.find((record) =>
+    (qId && Number(record.id) === Number(qId))
+    || (qCode && String(record.code || '').toLowerCase() === qCode)
+    || (qName && String(record.name || '').toLowerCase() === qName)
+  );
+  return matched?.id || '';
+};
 watch(selectedCode, () => {
   const record = selected.value, draft = record?.procurement_draft;
   lines.value = (record?.items || []).map(line => ({
     ...line,
     price: Math.max(0, Number(line.est_price || 0) - Number(line.est_discount || 0)),
   }));
-  supplierId.value = draft?.supplier_id || '';
+  supplierId.value = draft?.supplier_id || resolveQuerySupplierId();
   date.value = draft?.transaction_date || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
   discount.value = Number(draft?.discount || 0);
   notes.value = record?.notes || '';
@@ -37,6 +48,9 @@ async function load() {
     requests.value = records; suppliers.value = (master.data.data || []).filter(record => record.is_active !== false);
     const requested = route.query.requestCode || route.query.request_id;
     selectedCode.value = records.find(record => record.request_code === requested || String(record.id) === String(requested))?.request_code || '';
+    if (!supplierId.value) {
+      supplierId.value = resolveQuerySupplierId();
+    }
   } catch (cause) { error.value = orderError(cause); } finally { loading.value = false; }
 }
 async function save() {
@@ -66,9 +80,9 @@ onMounted(load);
       <label for="purchase-date" class="block text-[13px] font-medium text-slate-700">Tanggal Transaksi<input id="purchase-date" v-model="date" type="date" required class="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2.5 text-[13px]" /></label>
     </div>
     <div v-if="lines.length" class="overflow-x-auto"><table class="ui-table w-full text-left text-[13px]"><caption class="mb-3 text-left text-xs text-slate-600">SKU, jumlah, dan satuan mengikuti pengajuan. Isi harga beli net per unit; diskon pembelian (opsional) dikurangi sekali dari subtotal.</caption><thead><tr class="border-b border-slate-200 bg-slate-50"><th class="p-2.5">Barang</th><th class="p-2.5">Jumlah</th><th class="p-2.5">Harga Beli / Unit (Rp)</th><th class="p-2.5">Subtotal</th></tr></thead><tbody><tr v-for="line in lines" :key="line.sku" class="border-b border-slate-100"><td class="p-2.5">{{ line.name }}<span class="block text-xs text-slate-500">{{ line.sku }} · {{ line.unit }}</span></td><td class="p-2.5">{{ line.qty }}</td><td class="p-2.5"><input v-model.number="line.price" :aria-label="`Harga Beli ${line.sku}`" type="number" min="0" max="1000000000" step="0.01" required class="w-40 rounded-lg border border-slate-300 p-2 text-[13px]" /></td><td class="p-2.5 whitespace-nowrap tabular-nums">{{ money(lineCents(line)) }}</td></tr></tbody></table></div>
-    <div class="grid gap-4 sm:grid-cols-2"><label for="purchase-discount" class="block text-[13px] font-medium text-slate-700">Diskon Pembelian (Rp) <span class="font-normal text-slate-500">(Opsional)</span><input id="purchase-discount" v-model.number="discount" type="number" min="0" :max="subtotal / 100" step="0.01" required class="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2.5 text-[13px]" /></label><label for="purchase-method" class="block text-[13px] font-medium text-slate-700">Metode Pembayaran Supplier<input id="purchase-method" :value="payment" readonly class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-100 p-2.5 text-[13px] font-medium text-slate-800" /></label></div>
+    <div class="grid gap-4 sm:grid-cols-2"><label for="purchase-discount" class="block text-[13px] font-medium text-slate-700">Diskon Pembelian (Rp) <span class="font-normal text-slate-500">(Opsional)</span><input id="purchase-discount" v-model.number="discount" type="number" min="0" :max="subtotal / 100" step="0.01" required class="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2.5 text-[13px]" /></label><label for="purchase-method" class="block text-[13px] font-medium text-slate-700">Metode Pembayaran Supplier<input id="purchase-method" value="Transfer (Midtrans VA / QRIS)" readonly disabled tabindex="-1" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-100 p-2.5 text-[13px] font-semibold text-slate-700 cursor-not-allowed pointer-events-none select-none" /></label></div>
     <label for="purchase-notes" class="block text-[13px] font-medium text-slate-700">Catatan<textarea id="purchase-notes" v-model="notes" maxlength="5000" rows="2" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2.5 text-[13px]"></textarea></label>
-    <dl class="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-[13px]"><div class="flex justify-between gap-3"><dt class="text-slate-600">Subtotal Barang</dt><dd class="tabular-nums">{{ money(subtotal) }}</dd></div><div class="flex justify-between gap-3"><dt class="text-slate-600">Diskon Pembelian</dt><dd class="tabular-nums">{{ money(cents(discount)) }}</dd></div><div class="flex justify-between gap-3 font-semibold text-slate-900"><dt>Total Pembelian</dt><dd class="tabular-nums text-alpharo-600">{{ money(total) }}</dd></div></dl>
+    <dl class="space-y-2 rounded-lg bg-slate-50 p-4 text-[13px]"><div class="flex justify-between gap-3"><dt class="text-slate-600">Subtotal Barang</dt><dd class="tabular-nums">{{ money(subtotal) }}</dd></div><div class="flex justify-between gap-3"><dt class="text-slate-600">Diskon Pembelian</dt><dd class="tabular-nums">{{ money(cents(discount)) }}</dd></div><div class="flex justify-between gap-3 font-semibold text-slate-900"><dt>Total Pembelian</dt><dd class="tabular-nums text-alpharo-600">{{ money(total) }}</dd></div></dl>
     <button type="submit" :disabled="!selected || !supplier || busy" class="ui-btn ui-btn-primary">{{ busy ? 'Menyimpan…' : 'Simpan Pembelian' }}</button>
   </fieldset></form></div></AppLayout>
 </template>

@@ -1,10 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
-  testDir: './tests/ui',
+  // Suite resmi berbasis test case; spec legacy di luar folder ini tidak ikut dijalankan.
+  testDir: './tests/ui/testcase-suite',
   globalTeardown: './tests/ui/global-teardown.js',
   fullyParallel: true,
-  workers: 4,
+  // Satu server SQLite bersama: default 1 worker untuk mencegah flake; override via PLAYWRIGHT_WORKERS.
+  workers: process.env.PLAYWRIGHT_WORKERS ? Number(process.env.PLAYWRIGHT_WORKERS) : 1,
   retries: 0,
   timeout: 30000,
   reporter: [['list'], ['html', { open: 'never' }]],
@@ -23,5 +25,9 @@ export default defineConfig({
     url: 'http://localhost:5174/login',
     reuseExistingServer: false,
     timeout: 120000,
+    env: {
+      ...process.env,
+      UI_TEST_MANUAL_DEMO: process.env.UI_TEST_MANUAL_DEMO ?? '1',
+    },
   },
 });

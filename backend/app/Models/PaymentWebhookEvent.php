@@ -12,6 +12,7 @@ class PaymentWebhookEvent extends Model
         'event_key',
         'provider_order_id',
         'invoice_payment_id',
+        'purchase_payment_id',
         'signature_valid',
         'decision',
         'payload',
@@ -30,5 +31,10 @@ class PaymentWebhookEvent extends Model
     public function payment(): BelongsTo
     {
         return $this->belongsTo(InvoicePayment::class, 'invoice_payment_id');
+    }
+
+    public function purchasePayment(): BelongsTo
+    {
+        return $this->belongsTo(PurchasePayment::class, 'purchase_payment_id');
     }
 }

@@ -84,9 +84,9 @@
           <p class="company-eyebrow">TEMUI KAMI</p>
           <h2 id="company-location-heading">Kantor & workshop.<br><em>Siap melayani Anda.</em></h2>
           <dl class="company-contact">
-            <div><MapPin class="size-5" /><div><dt>Alamat kantor</dt><dd>Ciracas / Cipayung, Jakarta Timur</dd><p>Daerah Khusus Ibukota Jakarta</p></div></div>
+            <div><MapPin class="size-5" /><div><dt>Alamat kantor</dt><dd>Ruko Cibubur Indah Blok B No. 6, Jl. Lapangan Tembak, Cibubur, Ciracas</dd><p>Jakarta Timur, DKI Jakarta 13720</p></div></div>
             <div><Clock class="size-5" /><div><dt>Jam operasional</dt><dd>Senin – Jumat, 08.00 – 17.00 WIB</dd><p>Pengajuan melalui portal tersedia 24 jam</p></div></div>
-            <div><CreditCard class="size-5" /><div><dt>Rekening resmi perusahaan</dt><dd class="tabular-nums">BCA · 52323628813</dd><p>Bank BCA Jakarta a.n. CV ALPHARO ARTHA JAYA</p></div></div>
+            <div><CreditCard class="size-5" /><div><dt>Rekening resmi perusahaan</dt><dd class="tabular-nums">Bank DKI Jakarta · 52323628813</dd><p>a.n. CV ALPHARO ARTHA JAYA</p></div></div>
           </dl>
           <a href="https://maps.app.goo.gl/3qdNy8ETp7YdoGuU9" target="_blank" rel="noopener noreferrer" class="company-text-link">Buka di Google Maps <ArrowUpRight class="size-4" /></a>
         </div>

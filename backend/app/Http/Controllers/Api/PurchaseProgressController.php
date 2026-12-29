@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\PurchasePayment;
 use App\Models\PurchaseTransaction;
 use App\Models\Supplier;
 use App\Models\WarehouseRequest;
+use App\Services\DocumentNumberGenerator;
 use App\Services\InventoryTransaction;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -78,19 +80,50 @@ class PurchaseProgressController extends Controller
                 abort_unless($supplier && $supplier->ownsPurchase($purchase), 403, 'PO ini bukan milik Supplier Anda.');
             }
             abort_if($purchase->status === 'DITERIMA_GUDANG', 409, 'PO sudah diterima Gudang.');
+            abort_if(in_array($purchase->status, ['DIBATALKAN', 'CANCELLED'], true), 409, 'PO sudah dibatalkan.');
             abort_unless($purchase->progress_version === (int) $data['version'], 409, 'Status PO sudah berubah. Muat ulang terlebih dahulu.');
             $current = $purchase->supplier_progress ?? ['supplier_status' => 'Menunggu Konfirmasi'];
             $progress = $data['progress'] ?? [];
             if ($action === 'followup') {
                 abort_unless($purchase->pending_followup || in_array($current['supplier_status'], ['Ketidaksesuaian Fisik (Menunggu Retur)', 'Ketidaksesuaian', 'Ditolak Supplier'], true), 409, 'PO tidak sedang memerlukan tindak lanjut.');
-                $remaining = collect($purchase->receiptSummary())->sum('remaining_qty');
-                $progress = [...$current, 'followup_reference' => $progress['followup_reference'], 'followup_notes' => $progress['followup_notes'],
-                    'supplier_status' => $remaining > 0 ? 'Barang Pengganti Dipesan' : 'Diterima Gudang (Lengkap & Sesuai)', 'warehouse_arrived' => false];
-                $purchase->pending_followup = false;
-                $purchase->status = $remaining > 0 ? 'DIPESAN' : 'DITERIMA_GUDANG';
-                WarehouseRequest::whereKey($purchase->warehouse_request_id)->update(['status' => $remaining > 0 ? 'DIPROSES_PEMBELIAN' : 'SELESAI']);
+                $acceptedQty = collect($purchase->receiptSummary())->sum('accepted_qty');
+                if (($current['supplier_status'] ?? '') === 'Ditolak Supplier' && $acceptedQty === 0 && ! $purchase->isPaid()) {
+                    $progress = [
+                        ...$current,
+                        'followup_reference' => $progress['followup_reference'],
+                        'followup_notes' => $progress['followup_notes'],
+                        'supplier_status' => 'PO Dibatalkan (Dialihkan Finance)',
+                        'warehouse_arrived' => false,
+                    ];
+                    $purchase->pending_followup = false;
+                    $purchase->status = 'DIBATALKAN';
+                    PurchasePayment::where('purchase_transaction_id', $purchase->id)
+                        ->where('status', 'pending')
+                        ->update(['status' => 'cancelled']);
+                    if ($purchase->warehouse_request_id) {
+                        $mr = WarehouseRequest::whereKey($purchase->warehouse_request_id)->lockForUpdate()->first();
+                        if ($mr) {
+                            $draft = is_array($mr->procurement_draft) ? $mr->procurement_draft : null;
+                            if ($draft !== null) {
+                                $draft['purchase_code'] = DocumentNumberGenerator::purchaseCode();
+                            }
+                            $mr->update([
+                                'status' => 'MENUNGGU_FINANCE',
+                                'purchase_code' => null,
+                                'procurement_draft' => $draft,
+                            ]);
+                        }
+                    }
+                } else {
+                    $remaining = collect($purchase->receiptSummary())->sum('remaining_qty');
+                    $progress = [...$current, 'followup_reference' => $progress['followup_reference'], 'followup_notes' => $progress['followup_notes'],
+                        'supplier_status' => $remaining > 0 ? 'Barang Pengganti Dipesan' : 'Diterima Gudang (Lengkap & Sesuai)', 'warehouse_arrived' => false];
+                    $purchase->pending_followup = false;
+                    $purchase->status = $remaining > 0 ? 'DIPESAN' : 'DITERIMA_GUDANG';
+                    WarehouseRequest::whereKey($purchase->warehouse_request_id)->update(['status' => $remaining > 0 ? 'DIPROSES_PEMBELIAN' : 'SELESAI']);
+                }
             } elseif ($action === 'recover') {
-                abort_unless($purchase->supplier_progress === null && in_array($progress['supplier_status'] ?? '', ['Dikonfirmasi Supplier', 'Sedang Disiapkan', 'Dikirim ke Gudang CV', 'Barang Pengganti Dikirim', 'Ditolak Supplier']), 409, 'Data PO sudah tersimpan di server.');
+                abort_unless($purchase->supplier_progress === null && in_array($progress['supplier_status'] ?? '', ['Dikonfirmasi Supplier', 'Sedang Disiapkan', 'Dikirim ke Gudang CV', 'Ditolak Supplier'], true), 409, 'Data PO sudah tersimpan di server.');
                 $progress = array_intersect_key($progress, array_flip(['supplier_status', 'supplier_notes', 'supplier_confirmation_date', 'delivery_info', 'rejection_reason']));
                 $progress['warehouse_arrived'] = false;
             } else {

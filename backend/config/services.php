@@ -2,13 +2,6 @@
 
 return [
 
-    'jira' => [
-        'host' => env('JIRA_HOST', ''),
-        'email' => env('JIRA_USER_EMAIL'),
-        'token' => env('JIRA_API_TOKEN'),
-        'project_key' => env('JIRA_PROJECT_KEY'),
-    ],
-
     'invoice' => ['soffice' => env('INVOICE_SOFFICE')],
 
     'mailtrap_sandbox' => [
@@ -26,7 +19,7 @@ return [
         'manual_demo' => filter_var(env('INVOICE_MANUAL_DEMO', false), FILTER_VALIDATE_BOOL),
         'is_production' => filter_var(env('MIDTRANS_IS_PRODUCTION', false), FILTER_VALIDATE_BOOL),
         'server_key' => env('MIDTRANS_SERVER_KEY'),
-        'signature_secret_key' => env('MIDTRANS_SIGNATURE_SECRET_KEY'),
+        'signature_secret_key' => env('MIDTRANS_SIGNATURE_SECRET_KEY') ?: env('MIDTRANS_SERVER_KEY'),
         'client_key' => env('MIDTRANS_CLIENT_KEY'),
         'merchant_id' => env('MIDTRANS_MERCHANT_ID'),
         'va_expiry_minutes' => (int) env('MIDTRANS_VA_EXPIRY_MINUTES', 1440),

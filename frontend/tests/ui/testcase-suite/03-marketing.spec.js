@@ -3,12 +3,15 @@ import { signIn } from '../helpers/session';
 import { api, createSubmittedOrder, ensureCustomer, ensureProduct, openStaffPage, uid } from './_helpers';
 
 test.describe('Sheet 03 — Modul Marketing (Dashboard, Client & Order Proyek)', () => {
-  test('[TC.Mkt.001.001] Dashboard Marketing memuat KPI ringkasan dan navigasi cepat tanpa error', async ({ page }) => {
+  test('[TC.Mkt.001.001] Dashboard Marketing memuat KPI ringkasan dan navigasi cepat tanpa error', async ({ page }, testInfo) => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await signIn(page, 'MARKETING');
     await page.goto('/marketing/dashboard');
     await expect(page.locator('h1')).toBeVisible();
+    if (testInfo.project.use.isMobile) {
+      await page.getByRole('button', { name: 'Buka navigasi', exact: true }).click();
+    }
     await expect(page.locator('#app-sidebar')).toBeVisible();
     expect(errors).toEqual([]);
   });
@@ -39,6 +42,7 @@ test.describe('Sheet 03 — Modul Marketing (Dashboard, Client & Order Proyek)',
 
     await page.getByRole('button', { name: /Simpan/i }).click();
     await expect(page).toHaveURL(/\/marketing\/clients$/);
+    await page.getByLabel('Cari ID, nama customer, alamat, kontak, atau email').fill(name);
     await expect(page.getByRole('main')).toContainText(name);
   });
 
@@ -54,8 +58,7 @@ test.describe('Sheet 03 — Modul Marketing (Dashboard, Client & Order Proyek)',
     });
     expect(res.status).toBe(200);
     await page.reload();
-    const searchBox = page.locator('input[type="text"], input[type="search"]').first();
-    if (await searchBox.count()) await searchBox.fill(updatedName);
+    await page.getByLabel('Cari ID, nama customer, alamat, kontak, atau email').fill(updatedName);
     await expect(page.getByRole('main')).toContainText(updatedName);
   });
 
@@ -178,15 +181,21 @@ test.describe('Sheet 03 — Modul Marketing (Dashboard, Client & Order Proyek)',
     await mkt.context.close();
   });
 
-  test('[TC.Mkt.004.001] Seluruh pengajuan order (termasuk <= Rp 5.000.000) wajib masuk Approval Direktur terlebih dahulu sebelum Finance dapat menerbitkan invoice (R2)', async ({ browser }, info) => {
+  test('[TC.Mkt.004.001] Pengajuan order < Rp 5.000.000 langsung Siap Invoice, sedangkan >= Rp 5.000.000 wajib melewati Approval Direktur sebelum Finance menerbitkan invoice (R2)', async ({ browser }, info) => {
     const wh = await openStaffPage(browser, info, 'WAREHOUSE', '/warehouse/products');
-    const prod = await ensureProduct(wh.page, { sell_price: 1000000, stock: 20 });
+    const prod = await ensureProduct(wh.page, { sell_price: 1000000, stock: 30 });
     await wh.context.close();
 
     const mkt = await openStaffPage(browser, info, 'MARKETING', '/marketing/orders');
     const fin = await openStaffPage(browser, info, 'FINANCE', '/finance/invoices');
     const cust = await ensureCustomer(mkt.page);
-    const submitted = await createSubmittedOrder(mkt.page, cust, prod, { qty: 2 });
+
+    // Order < Rp 5.000.000 (2 x Rp 1.000.000 + 11% PPN = Rp 2.220.000) langsung Siap Invoice
+    const smallSubmitted = await createSubmittedOrder(mkt.page, cust, prod, { qty: 2 });
+    expect(smallSubmitted.status).toBe('Siap Invoice');
+
+    // Order >= Rp 5.000.000 (5 x Rp 1.000.000 + 11% PPN = Rp 5.550.000) wajib Menunggu Verifikasi Direktur
+    const submitted = await createSubmittedOrder(mkt.page, cust, prod, { qty: 5 });
     expect(submitted.status).toBe('Menunggu Verifikasi');
 
     const blockedInv = await api(fin.page, 'POST', `/orders/${submitted.orderNumber}/invoice`, {
@@ -199,7 +208,7 @@ test.describe('Sheet 03 — Modul Marketing (Dashboard, Client & Order Proyek)',
     await Promise.all([mkt.context.close(), fin.context.close()]);
   });
 
-  test('[TC.Mkt.004.002] Pengajuan Order bernilai > Rp 5.000.000 dengan stok cukup masuk antrean verifikasi Direktur', async ({ browser }, info) => {
+  test('[TC.Mkt.004.002] Pengajuan Order bernilai >= Rp 5.000.000 dengan stok cukup masuk antrean verifikasi Direktur (R2)', async ({ browser }, info) => {
     const wh = await openStaffPage(browser, info, 'WAREHOUSE', '/warehouse/products');
     const prod = await ensureProduct(wh.page, { sell_price: 2000000, stock: 20 });
     await wh.context.close();
@@ -276,7 +285,7 @@ test.describe('Sheet 03 — Modul Marketing (Dashboard, Client & Order Proyek)',
     const saved = await api(mkt.page, 'PUT', `/orders/${ordNum}`, {
       version: 0,
       details: { clientId: cust.id, clientName: cust.name, projectName: 'Proyek Stok Kurang R6', date: '2026-12-10' },
-      items: [{ sku: prod.sku, name: prod.name, unit: prod.unit, qty: 4, price: 1000000 }],
+      items: [{ sku: prod.sku, name: prod.name, unit: prod.unit, qty: 5, price: 1000000 }],
     });
     expect(saved.status).toBe(200);
 

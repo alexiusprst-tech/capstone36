@@ -22,7 +22,7 @@
           >
             <ShieldCheck class="w-4 h-4" />
             <span>Approval Pesanan</span>
-            <span class="ml-0.5 px-1.5 py-0.5 rounded-md text-xs font-mono font-semibold bg-white/20 text-white">
+            <span class="ui-count">
               {{ waitingOrders.length }}
             </span>
           </Link>
@@ -432,7 +432,7 @@ const recentDecisions = computed(() =>
 
 function marginSummaryLabel(order) {
   const fin = computeOrderFinancials(order, catalogSource.value);
-  return fin.grossMarginPct === null ? 'HPP Belum Diisi' : `${fin.grossMarginPct}% (${fin.marginTone === 'green' ? 'Sehat' : fin.marginTone === 'amber' ? 'Wajar' : 'Rendah'})`;
+  return fin.grossMarginPct === null ? 'HPP Belum Diisi' : `${fin.grossMarginPct}%`;
 }
 
 function marginTextClass(order) {

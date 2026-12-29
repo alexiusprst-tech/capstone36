@@ -4,7 +4,6 @@
  * - Silent Real-time Synchronization (visual only, no audio)
  * - Reactive Store Updates & Live Floating Toast Notifications
  * - Real-time Purchase & Delivery Synchronization across Roles
- * - Laravel Echo / Reverb WebSockets Integration
  */
 
 import { store, storeActions, STORAGE_KEY } from '../stores/mockData';
@@ -58,7 +57,7 @@ export function broadcastShipmentUpdate(shipment) {
 }
 
 // Dispatch notification to current tab and broadcast to all other open tabs
-export function broadcastNotification(notif) {
+function broadcastNotification(notif) {
   if (!notif) return;
 
   // 1. Broadcast to other open browser tabs/windows
@@ -79,7 +78,7 @@ export function broadcastNotification(notif) {
 }
 
 // Broadcast purchase/delivery changes in real-time across tabs
-export function broadcastPurchaseUpdate(purchase) {
+function broadcastPurchaseUpdate(purchase) {
   if (!purchase) return;
 
   if (channel) {
@@ -96,11 +95,11 @@ export function broadcastPurchaseUpdate(purchase) {
 }
 
 // Process incoming notification (locally dispatched or received from other tab)
-export function handleIncomingNotification(notif, isLocalSender = false) {
+function handleIncomingNotification(notif, isLocalSender = false) {
   if (!notif) return;
 
   const currentRole = store.currentUser?.role;
-  const isTarget = notif.role === 'ALL' || notif.role === currentRole;
+  const isTarget = notif.role === 'ALL' || (Array.isArray(notif.role) ? notif.role.includes(currentRole) : notif.role === currentRole);
 
   // Notify registered UI listeners (e.g. AppLayout bell badge pulse)
   listeners.forEach((cb) => {
@@ -171,12 +170,3 @@ if (typeof window !== 'undefined') {
   window.__alpharoRealtimeDispatch = broadcastNotification;
   window.__alpharoRealtimePurchaseSync = broadcastPurchaseUpdate;
 }
-
-export default {
-  broadcastNotification,
-  broadcastPurchaseUpdate,
-  broadcastShipmentUpdate,
-  onRealtimeNotification,
-  onRealtimeShipmentUpdate,
-  handleIncomingNotification,
-};

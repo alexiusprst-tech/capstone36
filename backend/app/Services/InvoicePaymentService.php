@@ -10,10 +10,10 @@ use App\Models\PaymentWebhookEvent;
 use App\Models\PurchasePayment;
 use App\Models\SalesOrder;
 use App\Models\User;
+use App\Services\Concerns\InteractsWithMidtransPayments;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -23,6 +23,8 @@ use Throwable;
 
 class InvoicePaymentService
 {
+    use InteractsWithMidtransPayments;
+
     public static function manualDemoEnabled(): bool
     {
         return app()->environment('local', 'testing')
@@ -51,16 +53,14 @@ class InvoicePaymentService
      */
     public function streamProofResponse(InvoicePaymentProof $proof, array $extraHeaders = []): StreamedResponse
     {
-        $disk = Storage::disk('local');
-        abort_unless($disk->exists($proof->file_path), 404, 'File bukti tidak tersedia.');
-        $extension = $proof->mime_type === 'image/png' ? 'png' : 'jpg';
-
-        return $disk->response($proof->file_path, 'bukti-'.$proof->id.'.'.$extension, [
-            'Content-Type' => $proof->mime_type,
-            'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-            ...$extraHeaders,
-        ]);
+        return $this->streamStoredProofFile(
+            $proof->file_path,
+            $proof->mime_type,
+            'bukti-',
+            $proof->id,
+            'File bukti tidak tersedia.',
+            $extraHeaders,
+        );
     }
 
     public function submitProof(SalesOrder $order, int $paymentId, UploadedFile $file): InvoicePaymentProof
@@ -301,6 +301,11 @@ class InvoicePaymentService
         $eventKey = $this->eventKey($payload, $signatureValid);
 
         if (! $signatureValid) {
+            $boundedPayload = collect($payload)
+                ->only(['order_id', 'transaction_id', 'transaction_status', 'fraud_status', 'status_code', 'gross_amount', 'payment_type', 'currency'])
+                ->map(fn ($value) => is_scalar($value) || $value === null ? $value : null)
+                ->all();
+
             PaymentWebhookEvent::firstOrCreate(
                 ['event_key' => $eventKey],
                 [
@@ -308,7 +313,7 @@ class InvoicePaymentService
                     'provider_order_id' => $providerOrderId !== '' ? $providerOrderId : null,
                     'signature_valid' => false,
                     'decision' => 'rejected_signature',
-                    'payload' => $payload,
+                    'payload' => $boundedPayload,
                     'processed_at' => now(),
                 ]
             );
@@ -469,23 +474,11 @@ class InvoicePaymentService
         return $remote;
     }
 
-    private function matchesAmount(InvoicePayment $payment, array $data): bool
-    {
-        return preg_match('/^'.(int) $payment->amount.'(?:\.0+)?$/D', (string) ($data['gross_amount'] ?? '')) === 1
-            && strtoupper((string) ($data['currency'] ?? 'IDR')) === $payment->currency;
-    }
-
     /**
-     * Return latest payment attempt for an order (auto-expiring stale local pending status).
+     * Return latest payment attempt for an order without mutating database state on read.
      */
     public function latestForOrder(SalesOrder $order): ?InvoicePayment
     {
-        InvoicePayment::where('sales_order_id', $order->id)
-            ->where('status', 'pending')
-            ->whereNotNull('expires_at')
-            ->where('expires_at', '<=', now())
-            ->update(['status' => 'expired']);
-
         $paid = InvoicePayment::where('sales_order_id', $order->id)
             ->where('status', 'paid')
             ->latest('id')
@@ -494,8 +487,13 @@ class InvoicePaymentService
             return $paid;
         }
 
+        $now = now();
         $activeInstruction = InvoicePayment::where('sales_order_id', $order->id)
             ->where('status', 'pending')
+            ->where(function ($q) use ($now) {
+                $q->whereNull('expires_at')
+                    ->orWhere('expires_at', '>', $now);
+            })
             ->where(function ($q) {
                 $q->whereNotNull('va_number')
                     ->orWhereNotNull('qris_url')
@@ -656,16 +654,7 @@ class InvoicePaymentService
             }
 
             $txStatus = strtolower((string) ($payload['transaction_status'] ?? ''));
-            $fraudStatus = strtolower((string) ($payload['fraud_status'] ?? ''));
-            $mapped = match (true) {
-                $txStatus === 'settlement' => 'paid',
-                $txStatus === 'capture' && ($fraudStatus === '' || $fraudStatus === 'accept') => 'paid',
-                $txStatus === 'pending' => 'pending',
-                $txStatus === 'expire' => 'expired',
-                $txStatus === 'cancel' => 'cancelled',
-                in_array($txStatus, ['deny', 'failure'], true) => 'failed',
-                default => null,
-            };
+            $mapped = $this->mapMidtransStatus($payload);
 
             if ($mapped === null) {
                 PaymentWebhookEvent::create([
@@ -1005,84 +994,8 @@ class InvoicePaymentService
         ];
     }
 
-    /**
-     * @param  array<string, mixed>  $charge
-     * @return array{va_number: ?string, va_bank: ?string, qris_url: ?string, qris_string: ?string, expires_at: Carbon}
-     */
-    private function extractChargeDetails(array $charge, string $method, string $channel): array
-    {
-        $vaNumber = null;
-        $vaBank = null;
-        $qrisUrl = null;
-        $qrisString = null;
-
-        if ($method === 'Virtual Account') {
-            if (! empty($charge['permata_va_number'])) {
-                $vaNumber = (string) $charge['permata_va_number'];
-                $vaBank = 'permata';
-            } elseif (! empty($charge['va_numbers'][0]['va_number'])) {
-                $vaNumber = (string) $charge['va_numbers'][0]['va_number'];
-                $vaBank = strtolower((string) ($charge['va_numbers'][0]['bank'] ?? $channel));
-            } else {
-                $vaBank = $channel;
-            }
-        } else {
-            $qrisString = isset($charge['qr_string']) ? (string) $charge['qr_string'] : null;
-            foreach (($charge['actions'] ?? []) as $action) {
-                if (($action['name'] ?? '') === 'generate-qr-code' && ! empty($action['url'])) {
-                    $qrisUrl = (string) $action['url'];
-                    break;
-                }
-            }
-        }
-
-        $fallbackMinutes = $method === 'QRIS'
-            ? (int) config('services.midtrans.qris_expiry_minutes', 30)
-            : (int) config('services.midtrans.va_expiry_minutes', 1440);
-        $expiresAt = $this->parseMidtransTime($charge['expiry_time'] ?? null) ?? now()->addMinutes($fallbackMinutes);
-
-        return [
-            'va_number' => $vaNumber,
-            'va_bank' => $vaBank,
-            'qris_url' => $qrisUrl,
-            'qris_string' => $qrisString,
-            'expires_at' => $expiresAt,
-        ];
-    }
-
-    private function parseMidtransTime(?string $value): ?Carbon
-    {
-        if (! filled($value)) {
-            return null;
-        }
-        try {
-            return Carbon::parse($value, config('app.business_timezone', 'Asia/Jakarta'))->utc();
-        } catch (Throwable) {
-            return null;
-        }
-    }
-
     private function generateProviderOrderId(string $invoiceNumber): string
     {
         return DocumentNumberGenerator::paymentReference($invoiceNumber);
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    private function eventKey(array $payload, bool $signatureValid, string $source = 'webhook'): string
-    {
-        $parts = [
-            $source,
-            $signatureValid ? '1' : '0',
-            (string) ($payload['order_id'] ?? ''),
-            (string) ($payload['transaction_id'] ?? ''),
-            strtolower((string) ($payload['transaction_status'] ?? '')),
-            strtolower((string) ($payload['fraud_status'] ?? '')),
-            (string) ($payload['status_code'] ?? ''),
-            (string) ($payload['gross_amount'] ?? ''),
-        ];
-
-        return hash('sha256', implode('|', $parts));
     }
 }

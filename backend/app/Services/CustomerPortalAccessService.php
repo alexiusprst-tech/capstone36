@@ -62,11 +62,6 @@ class CustomerPortalAccessService
         return Customer::query()->whereRaw('LOWER(email) = ?', [$userEmail])->limit(2)->count() === 1;
     }
 
-    public function isAuthorizedForOrder(Request $request, SalesOrder $order): bool
-    {
-        return $this->resolveAuthorizedOrderContext($request, $order)['authorized'];
-    }
-
     /**
      * Resolves whether the request is authorized as the owner of the order and returns any active InvoiceDelivery bound to the session.
      *
@@ -151,14 +146,6 @@ class CustomerPortalAccessService
         return ['authorized' => false, 'delivery' => null, 'source' => null];
     }
 
-    public function isAuthorizedForLegacyProject(Request $request, SpjProject $project): bool
-    {
-        $customer = $this->resolveLegacyCustomer($project);
-        $user = $request->user('sanctum') ?? $request->user();
-
-        return $this->isAuthenticatedCustomerOwner($user, $customer?->id, $customer);
-    }
-
     public function issueOrderToken(
         SalesOrder $order,
         int $ttlSeconds = 43200,
@@ -214,57 +201,6 @@ class CustomerPortalAccessService
             'iat' => $now,
             'exp' => $now + max(60, $ttlSeconds),
         ]);
-    }
-
-    public function isAuthorizedForProofFile(Request $request, SalesOrder $order, InvoicePaymentProof $proof): bool
-    {
-        if (! $this->canExposeDeliveredInvoice($order)) {
-            return false;
-        }
-
-        $requestedVersion = $request->query('v');
-        if ($requestedVersion !== null && (string) $requestedVersion !== '' && (int) $requestedVersion !== (int) $proof->id) {
-            return false;
-        }
-
-        $order->loadMissing('customer:id,code,name,email,phone');
-        $user = $request->user('sanctum') ?? $request->user();
-        if ($this->isAuthenticatedCustomerOwner($user, $order->customer_id, $order->customer)) {
-            return true;
-        }
-
-        $queryToken = $request->query('proof_token') ?? $request->query('access_token');
-        $token = is_string($queryToken) && trim($queryToken) !== ''
-            ? trim($queryToken)
-            : $this->extractToken($request);
-
-        if ($token === null || ! str_starts_with($token, self::TOKEN_PREFIX)) {
-            return false;
-        }
-
-        $payload = $this->verifySignedPayload($token);
-        if (! $payload || ($payload['typ'] ?? null) !== 'proof_file') {
-            return false;
-        }
-
-        if ((int) ($payload['oid'] ?? 0) !== (int) $order->id
-            || (int) ($payload['cid'] ?? -1) !== (int) ($order->customer_id ?? 0)
-            || (int) ($payload['pid'] ?? 0) !== (int) $proof->id) {
-            return false;
-        }
-
-        $expectedFileHash = substr(hash('sha256', (string) $proof->file_path), 0, 24);
-        if (! hash_equals($expectedFileHash, (string) ($payload['fph'] ?? ''))) {
-            return false;
-        }
-
-        $did = (int) ($payload['did'] ?? 0);
-        $dth = (string) ($payload['dth'] ?? '');
-        if ($did <= 0 || $dth === '') {
-            return false;
-        }
-
-        return $this->findActiveDeliveryByIdAndHash($order, $did, $dth) !== null;
     }
 
     public function buildOrderDeliveryCookieValue(Request $request, SalesOrder $order, string $plainHexToken): string

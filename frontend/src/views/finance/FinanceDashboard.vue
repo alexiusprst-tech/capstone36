@@ -188,7 +188,7 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
-                  <tr v-for="pay in verifiedPayments.slice(0, 5)" :key="pay.id" class="hover:bg-slate-50/60 transition-colors">
+                  <tr v-for="pay in recentPaidEntries.slice(0, 5)" :key="pay.id" class="hover:bg-slate-50/60 transition-colors">
                     <td class="py-3 px-4 font-mono font-semibold text-slate-900">{{ pay.providerOrderId }}</td>
                     <td class="py-3 px-4 font-mono text-slate-700">{{ pay.invoiceNumber }}</td>
                     <td class="py-3 px-4 font-medium text-slate-800">{{ pay.clientName }}</td>
@@ -198,7 +198,7 @@
                     <td class="py-3 px-4 text-slate-600">{{ pay.paymentMethod }}<template v-if="pay.vaBank"> · {{ pay.vaBank }}</template></td>
                     <td class="py-3 px-4 text-center"><StatusBadge status="Lunas" /></td>
                   </tr>
-                  <tr v-if="verifiedPayments.length === 0">
+                  <tr v-if="recentPaidEntries.length === 0">
                     <td colspan="6" class="py-6 text-center text-slate-500 text-[13px]">
                       Belum ada pelunasan invoice yang tercatat.
                     </td>
@@ -297,18 +297,36 @@ import {
 const verifiedPayments = ref([]);
 const totalRecordedPayments = ref(0);
 
-onMounted(async () => {
+async function loadFinanceSummary() {
   await Promise.all([
     storeActions.loadOrders(),
+    storeActions.loadWarehouseRequests().catch(() => {}),
     paymentWorkflow.list({ status: 'paid' })
       .then((res) => {
-        verifiedPayments.value = res.data || [];
-        totalRecordedPayments.value = Number(res.meta?.totalPaidAmount || 0);
+        verifiedPayments.value = Array.isArray(res?.data) ? res.data : [];
+        totalRecordedPayments.value = Number(res?.meta?.totalPaidAmount || 0);
       })
-      .catch(() => {
-        verifiedPayments.value = [];
-      }),
+      .catch(() => {}),
   ]);
+}
+
+onMounted(loadFinanceSummary);
+
+const recentPaidEntries = computed(() => {
+  const fromApi = verifiedPayments.value || [];
+  const seenInvoices = new Set(fromApi.map((p) => p.invoiceNumber).filter(Boolean));
+  const fallbackFromInvoices = (issuedInvoices.value || [])
+    .filter((inv) => (inv.status === 'Lunas' || (Number(inv.paidAmount || 0) > 0 && Number(inv.remainingAmount || 0) === 0)) && !seenInvoices.has(inv.invoiceNumber))
+    .map((inv) => ({
+      id: `inv-${inv.invoiceNumber || inv.id}`,
+      providerOrderId: inv.paymentRef || inv.orderNumber || inv.invoiceNumber,
+      invoiceNumber: inv.invoiceNumber,
+      clientName: inv.clientName,
+      amount: Number(inv.paidAmount || inv.totalAmount || 0),
+      paymentMethod: inv.paidMethod || 'Transfer Terverifikasi',
+      vaBank: null,
+    }));
+  return [...fromApi, ...fallbackFromInvoices];
 });
 
 const todayIso = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta' }).format(new Date());

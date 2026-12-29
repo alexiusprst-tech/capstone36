@@ -5,9 +5,12 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\PurchaseTransaction;
 use App\Models\Supplier;
+use App\Services\DocumentNumberGenerator;
 use App\Services\InventoryTransaction;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class SupplierController extends Controller
@@ -107,17 +110,30 @@ class SupplierController extends Controller
             'is_active' => 'nullable|boolean',
         ]);
 
-        if (empty($validated['code'])) {
-            $latestSupplier = Supplier::orderBy('id', 'desc')->first();
-            $nextNum = $latestSupplier ? ($latestSupplier->id + 1) : 1;
-            $validated['code'] = 'SUP'.str_pad((string) $nextNum, 5, '0', STR_PAD_LEFT);
-        }
-
         if (! isset($validated['is_active'])) {
             $validated['is_active'] = true;
         }
 
-        $supplier = Supplier::create($validated);
+        $hasExplicitCode = ! empty($validated['code']);
+        $attempts = 0;
+        while (true) {
+            $attempts++;
+            try {
+                $supplier = DB::transaction(function () use ($validated, $hasExplicitCode) {
+                    if (! $hasExplicitCode) {
+                        Supplier::query()->orderByDesc('id')->limit(1)->lockForUpdate()->get();
+                        $validated['code'] = DocumentNumberGenerator::supplierCode();
+                    }
+
+                    return Supplier::create($validated);
+                }, 3);
+                break;
+            } catch (UniqueConstraintViolationException $e) {
+                if ($hasExplicitCode || $attempts >= 3) {
+                    throw $e;
+                }
+            }
+        }
 
         return response()->json([
             'success' => true,
@@ -131,9 +147,7 @@ class SupplierController extends Controller
      */
     public function show(Request $request, $id): JsonResponse
     {
-        $supplier = Supplier::where('id', $id)
-            ->orWhere('code', $id)
-            ->first();
+        $supplier = $this->findSupplier((string) $id);
 
         if (! $supplier) {
             return response()->json([
@@ -158,9 +172,7 @@ class SupplierController extends Controller
      */
     public function update(Request $request, $id): JsonResponse
     {
-        $supplier = Supplier::where('id', $id)
-            ->orWhere('code', $id)
-            ->first();
+        $supplier = $this->findSupplier((string) $id);
 
         if (! $supplier) {
             return response()->json([
@@ -198,9 +210,7 @@ class SupplierController extends Controller
      */
     public function destroy($id): JsonResponse
     {
-        $supplier = Supplier::where('id', $id)
-            ->orWhere('code', $id)
-            ->first();
+        $supplier = $this->findSupplier((string) $id);
 
         if (! $supplier) {
             return response()->json([
@@ -221,5 +231,16 @@ class SupplierController extends Controller
             'success' => true,
             'message' => 'Supplier berhasil dihapus.',
         ]);
+    }
+
+    private function findSupplier(string $identifier): ?Supplier
+    {
+        return Supplier::where(function ($q) use ($identifier) {
+            if (ctype_digit($identifier)) {
+                $q->where('id', (int) $identifier)->orWhere('code', $identifier);
+            } else {
+                $q->where('code', $identifier);
+            }
+        })->first();
     }
 }

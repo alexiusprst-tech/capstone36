@@ -17,7 +17,7 @@ Dokumen ini mendefinisikan kontrak lengkap rute halaman Inertia dan endpoint API
 Ruang lingkup endpoint mencakup:
 - Autentikasi sesi web & token Sanctum.
 - Pengelolaan Master Data (Customer, Katalog Barang/Kategori/Satuan, Supplier, Wilayah DKI).
-- Siklus Pesanan Penjualan (*Sales Order*), alokasi stok, dan persetujuan Direktur (`> Rp5.000.000`).
+- Siklus Pesanan Penjualan (*Sales Order*), alokasi stok, dan persetujuan Direktur (`>= Rp5.000.000`).
 - Siklus Pengadaan Gudang–Finance–Supplier (*Material Request* → *Purchase Order* → *Receiving/QC* → *Follow-up & Replacement*).
 - Penerbitan Invoice Finance (DOCX/PDF/Pratinjau) dan arsip dokumen.
 - Pengelolaan Template & Dokumen SPJ (15 jenis dokumen).
@@ -70,7 +70,7 @@ Dua peran eksternal: `SUPPLIER`, `CLIENT`.
 | Katalog Barang, Kategori, Satuan | Read | CRUD + Import/Restore | Read | Read | Read | - | - |
 | Stock Ledger (`/api/inventory/movements`) | Read | Read | Read | Read | Read | - | - |
 | Sales Order — Draft & Submit | CRUD + Submit | Read | Read | Read | Read | - | - |
-| Sales Order — Approval (`> Rp5jt`) | - | - | - | - | Approve | - | - |
+| Sales Order — Approval (`>= Rp5jt`) | - | - | - | - | Approve / Revise | - | - |
 | Sales Order — Terbitkan Invoice | - | - | Issue | - | - | - | - |
 | Invoice Delivery & Revoke (`/invoice/delivery`) | - | - | Read + Send + Revoke | - | - | - | - |
 | Pembayaran Midtrans (`/api/payments/*`) | Read | Read | Read + Create Instruction + Sync | Read | Read | - | Create/Check via `/invoice-access/{token}` |
@@ -148,10 +148,10 @@ Untuk request unduhan (`responseType: 'blob'`), frontend wajib mem-parse body JS
 ## 7. Authentication & Public Reference
 
 ### 7.1 Web Session (Inertia)
-- `GET /` → redirect ke home sesuai role (`config('pages.homes')`) atau `/login`.
+- `GET /` → redirect ke home sesuai role (`config('pages.homes')`) atau `/portal` (gerbang publik).
 - `GET /login` → halaman login publik.
 - `POST /login` → autentikasi sesi (`throttle:10,1`), redirect `302` ke dashboard role.
-- `POST /logout` → keluar sesi (`auth`), redirect `302` ke `/login`.
+- `POST /logout` → keluar sesi (`auth`), mencabut token aktif, dan klien diarahkan ke `/portal`.
 - `GET /templates/{filename}` → unduh template Excel data barang (`data_barang_template (2).xlsx`).
 
 ### 7.2 API Auth (Sanctum)
@@ -204,12 +204,12 @@ Read: `INTERNAL`, Write: `WAREHOUSE`.
 | Method | Endpoint | Role | Kontrak & Aturan |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/orders` | `INTERNAL` | Daftar order + `stockReadiness` (termasuk `estimatedUnitCost` nullable), `procurement`, `timeline`, `invoice` |
-| `PUT` | `/api/orders/{number}` | `MARKETING` | Buat (`version: 0`) atau ubah Draft (`version` terkini, mismatch → `409`). Hanya status `Draft` (`409` jika sudah diajukan). SKU/qty terkunci selama ada PO aktif (`409`). Total + PPN 11% dihitung server dalam sen lalu dibulatkan sekali ke rupiah. Harga Rp0 diterima. Menyinkronkan proyek SPJ |
+| `PUT` | `/api/orders/{number}` | `MARKETING` | Buat (`version: 0`) atau ubah Draft (`version` terkini, mismatch → `409`). Hanya status `Draft` (`409` jika sudah diajukan). SKU/qty terkunci selama ada PO aktif (`409`). Total + PPN 11% dihitung server dalam sen lalu dibulatkan sekali ke rupiah. Harga harus `> Rp0`. Menyinkronkan proyek SPJ |
 | `DELETE` | `/api/orders/{order}` | `MARKETING` | Hapus Draft tanpa riwayat MR (`409` jika sudah diajukan atau punya MR); melepaskan alokasi & realokasi Draft lain |
 | `POST` | `/api/orders/{order}/stock-check` | `MARKETING` | Hitung ulang alokasi stok Draft (`409` jika bukan Draft) |
-| `POST` | `/api/orders/{order}/submit` | `MARKETING` | Wajib `{ "version": <int> }`. Seluruh item harus terdaftar & teralokasi penuh (`422` jika belum siap). `grand_total <= 5.000.000` → `Siap Invoice`; `grand_total > 5.000.000` → `Menunggu Verifikasi` |
-| `POST` | `/api/orders/{order}/approve` | `DIREKTUR` | Hanya status `Menunggu Verifikasi` & `grand_total > 5.000.000` (`409` jika tidak). `notes` opsional (maks 2.000 karakter). Memeriksa ulang stok (`422` jika stok fisik turun). Hasil: `Siap Invoice` |
-| `POST` | `/api/orders/{order}/revise` | `DIREKTUR` | Hanya status `Menunggu Verifikasi` & `grand_total > 5.000.000` (`409` jika tidak). `notes` **wajib** (1–2.000 karakter, `422` jika kosong). Mengembalikan pesanan ke `Draft` dengan `revisionNotes` untuk diperbaiki dan diajukan ulang oleh Marketing |
+| `POST` | `/api/orders/{order}/submit` | `MARKETING` | Wajib `{ "version": <int> }`. Seluruh item harus terdaftar & teralokasi penuh (`422` jika belum siap). `grand_total < 5.000.000` → `Siap Invoice`; `grand_total >= 5.000.000` → `Menunggu Verifikasi` |
+| `POST` | `/api/orders/{order}/approve` | `DIREKTUR` | Hanya status `Menunggu Verifikasi` & `grand_total >= 5.000.000` (`409` jika tidak). `notes` opsional (maks 2.000 karakter). Memeriksa ulang stok (`422` jika stok fisik turun). Hasil: `Siap Invoice` |
+| `POST` | `/api/orders/{order}/revise` | `DIREKTUR` | Hanya status `Menunggu Verifikasi` & `grand_total >= 5.000.000` (`409` jika tidak). `notes` **wajib** (1–2.000 karakter, `422` jika kosong). Mengembalikan pesanan ke `Draft` dengan `revisionNotes` untuk diperbaiki (termasuk koreksi instansi customer) dan diajukan ulang oleh Marketing |
 | `POST` | `/api/orders/{order}/invoice` | `FINANCE` | Hanya status `Siap Invoice` + `isApprovedForInvoice()` + belum punya invoice (`409` jika duplikat/belum disetujui). Payload: `invoiceDate` (`Y-m-d`), `dueDate` (`>= invoiceDate`), opsional `paymentType: "Penuh"`, `terminCount: 1` (nilai lain → `422`). Nomor unik `INV-<tahun>-S<id>`, metode `["Virtual Account", "QRIS"]`, status order → `Menunggu Pembayaran`. Bila `INVOICE_USE_DEFAULT_RECIPIENT=true` pada `mailtrap_demo`, server otomatis mencoba pengiriman email pertama dan mengembalikan ringkasan `delivery: { sent, recipient }` tanpa membatalkan invoice bila pengiriman gagal |
 | `GET` | `/api/orders/{order}/invoice/download` | `FINANCE`, `MARKETING`, `DIREKTUR`, `ADMINISTRASI`, `CLIENT` (milik `client_id` sendiri) | Query `format=pdf\|docx` (default `pdf`), `preview=1` (inline disposition). Menggunakan master `Kuitansi-TEMPLATE.docx`. Konversi PDF mencoba `soffice` / Word COM (Windows lokal) lalu fallback ke **Dompdf** (`resources/views/invoice/kuitansi.blade.php`) dengan kop A4, watermark, kotak jajar genjang kuning, dan footer identik dengan Word. Tidak memutasi status pembayaran |
 | `GET` | `/api/orders/{order}/invoice/delivery` | `FINANCE` | Status pengiriman email invoice (`recipient`, `defaultRecipient`, `channel`, `latest: { status, channel, recipient, createdAt }`, `active`, `expiresAt`) |
@@ -280,7 +280,7 @@ Prefix: `/api/suppliers` — Read: `INTERNAL` + `SUPPLIER` (scoped), Write: `FIN
 | `GET` | `/api/purchases` | `INTERNAL`, `SUPPLIER` (PO sendiri) | Daftar PO beserta ringkasan penerimaan, progres supplier, dan riwayat receipt |
 | `POST` | `/api/purchases` | `FINANCE` | Terbitkan 1 PO dari 1 MR valid (`warehouse_request_id`/`warehouse_request_code`, supplier aktif tunggal, `transaction_date`, `payment_method`, `items[]`). Status awal `DIPESAN`; **tidak** menambah stok fisik |
 | `POST` | `/api/purchases/{id}/receive` | `WAREHOUSE` | Penerimaan per baris: `version`, `idempotency_key` (UUID), `received_date`, `items[]` (`line_index`, `accepted_qty`, `rejected_qty`, `reason` wajib jika ada penolakan). Retry UUID + payload sama → idempoten (`replayed: true`); payload beda → `409`. Hanya `accepted_qty` menambah stok & ledger |
-| `POST` | `/api/purchases/{code}/supplier-progress` | `WAREHOUSE` (`arrival`, `discrepancy`), `FINANCE` (`followup`, `recover`, aksi PO), `SUPPLIER` (`confirm`, `dispatch`, `tracking`, `replacement`, `reject`) | Payload: `action`, `version` (`progress_version`), `progress`. Penolakan QC mengaktifkan `pending_followup=true`; `followup` wajib mencatat `followup_reference` & `followup_notes` oleh Finance sebelum `replacement` diizinkan (`409`) |
+| `POST` | `/api/purchases/{code}/supplier-progress` | `WAREHOUSE` (`arrival`, `discrepancy`), `FINANCE` (`followup`, `recover`, aksi PO), `SUPPLIER` (`confirm`, `dispatch`, `tracking`, `replacement`, `reject`) | Payload: `action`, `version` (`progress_version`), `progress`. Penolakan QC mengaktifkan `pending_followup=true`; Supplier dapat langsung mengirim ulang barang pengganti (`replacement`) atau ditindaklanjuti lebih dulu oleh Finance (`followup`) |
 | `POST` | `/api/purchases/{purchase}/supplier-invoice` | `SUPPLIER` (milik sendiri) | Supplier mengirim tagihan invoice PO ke Finance setelah PO dikonfirmasi (`invoice_number`, `invoice_date`, `due_date`, `notes` opsional). Mengubah `payment_status` → `UNPAID` (`409` jika belum dikonfirmasi atau sudah dikirim) |
 | `GET` | `/api/purchases/{purchase}/payments` | `INTERNAL`, `SUPPLIER` (PO sendiri) | Daftar percobaan & instruksi pembayaran Midtrans terbaru untuk PO tertentu |
 | `POST` | `/api/purchases/{purchase}/payments/instruction` | `FINANCE` | Finance membuat/menampilkan ulang instruksi Midtrans VA (`bca\|bni\|bri\|permata`) atau QRIS untuk membayar invoice PO Supplier (`409` jika Supplier belum mengirim invoice atau PO sudah lunas) |
@@ -302,7 +302,7 @@ Prefix: `/api/suppliers` — Read: `INTERNAL` + `SUPPLIER` (scoped), Write: `FIN
 | `POST` | `/api/documents/generate` | `ADMINISTRASI`, `MARKETING`, `FINANCE` | Generate arsip dari template; kategori `FAKTUR`/`INVOICE` memverifikasi `isApprovedForInvoice()` (`409`). Tidak membuat `sales_orders.invoice` |
 | `POST` | `/api/documents/upload-scan` | `ADMINISTRASI`, `MARKETING`, `FINANCE` | Unggah scan basah (`pdf,docx,jpg,jpeg,png`, maks 20MB) |
 | `DELETE` | `/api/documents/{id}` | `ADMINISTRASI`, `MARKETING`, `FINANCE` | Hapus arsip dokumen |
-| `GET`, `POST` | `/api/admin/accounts` | `ADMINISTRASI` (controller-scoped) | Daftar & pembuatan akun internal (bukan registrasi publik) |
+| `GET`, `POST`, `PATCH`, `DELETE` | `/api/admin/accounts`, `/{user}` | `DIREKTUR` (controller-scoped) | Daftar, pembuatan, pengikatan mitra `CLIENT`/`SUPPLIER`, dan penghapusan akun oleh Direktur |
 
 ---
 
@@ -328,8 +328,8 @@ Read: `INTERNAL`, Write: `ADMINISTRASI`.
 ### 15.1 Sales Order (s.d. CAPS-25)
 ```text
 Draft
-  ├─ (grand_total <= Rp5.000.000 & stok siap) ──▶ Siap Invoice
-  └─ (grand_total >  Rp5.000.000 & stok siap) ──▶ Menunggu Verifikasi
+  ├─ (grand_total <  Rp5.000.000 & stok siap) ──▶ Siap Invoice
+  └─ (grand_total >= Rp5.000.000 & stok siap) ──▶ Menunggu Verifikasi
                                                       │ (approve Direktur)
                                                       ▼
                                                   Siap Invoice

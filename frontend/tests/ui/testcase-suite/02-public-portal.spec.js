@@ -16,11 +16,13 @@ import {
 } from './_helpers';
 
 test.describe('Sheet 02 — Portal Publik Rekanan (Opsi 1) & Tautan Invoice', () => {
-  test('[TC.Port.001.001] Halaman profil perusahaan di /portal menampilkan informasi resmi CV Alpharo Artha Jaya tanpa tombol Keluar (R4)', async ({ page }) => {
+  test('[TC.Port.001.001] Gerbang awal / mengarah ke /portal dan menampilkan profil resmi CV Alpharo Artha Jaya dengan tombol Masuk tanpa tombol Keluar (R4)', async ({ page }) => {
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/portal(\?.*)?$/);
     await page.goto('/portal?tab=profile');
     await expect(page.getByText(/CV\.?\s*Alpharo Artha Jaya/i).first()).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Navigasi portal publik' })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Login Staff Internal/i })).toBeVisible();
+    await expect(page.locator('header.company-portal-header').getByRole('link', { name: /^Masuk$/i })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Keluar$/i })).toHaveCount(0);
   });
 

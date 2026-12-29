@@ -11,7 +11,12 @@ class OrderProcurement
     public function summaries(array $orderIds): array
     {
         $requests = WarehouseRequest::with('order')->whereIn('sales_order_id', $orderIds)->get();
-        $purchases = PurchaseTransaction::with('receipts.lines')->whereIn('warehouse_request_id', $requests->pluck('id'))->get()->keyBy('warehouse_request_id');
+        $purchases = PurchaseTransaction::with('receipts.lines')
+            ->whereIn('warehouse_request_id', $requests->pluck('id'))
+            ->whereNotIn('status', ['DIBATALKAN', 'CANCELLED'])
+            ->orderBy('id')
+            ->get()
+            ->keyBy('warehouse_request_id');
         $result = [];
         foreach ($orderIds as $id) {
             $result[$id] = ['requests' => [], 'pending' => []];

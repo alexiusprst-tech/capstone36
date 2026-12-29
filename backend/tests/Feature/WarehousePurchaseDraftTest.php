@@ -56,7 +56,7 @@ class WarehousePurchaseDraftTest extends TestCase
             ->assertJsonPath('data.requirements_changed', false)
             ->assertJsonPath('data.procurement_draft.default_supplier', 'Supplier Pengajuan')
             ->assertJsonPath('data.procurement_draft.transaction_date', '2026-11-20')
-            ->assertJsonPath('data.procurement_draft.payment_method', 'VA / QRIS')
+            ->assertJsonPath('data.procurement_draft.payment_method', 'Transfer')
             ->assertJsonPath('data.procurement_draft.discount', 0.1)
             ->assertJsonPath('data.procurement_draft.subtotal', 400.15)
             ->assertJsonPath('data.procurement_draft.total_price', 400.05)

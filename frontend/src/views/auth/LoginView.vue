@@ -109,6 +109,12 @@
         </form>
 
         <p class="mt-5 text-sm text-slate-500">Gunakan akun yang diberikan administrator. Hak akses mengikuti peran akun Anda.</p>
+        <div class="mt-4 pt-4 border-t border-slate-200">
+          <Link href="/portal" class="inline-flex items-center gap-1.5 text-sm font-medium text-alpharo-600 hover:text-alpharo-700 hover:underline">
+            <ArrowLeft class="size-4" aria-hidden="true" />
+            <span>Kembali ke Portal Publik</span>
+          </Link>
+        </div>
       </div>
     </main>
   </div>
@@ -119,7 +125,7 @@ import { ref } from 'vue';
 import { useRoute, useRouter } from '../../navigation';
 import { useToast } from '../../services/toast';
 import { login } from '../../services/session';
-import { HardHat, Truck, Warehouse, Mail, Lock, Eye, EyeOff, ArrowRight } from 'lucide-vue-next';
+import { HardHat, Truck, Warehouse, Mail, Lock, Eye, EyeOff, ArrowRight, ArrowLeft } from 'lucide-vue-next';
 
 const router = useRouter();
 const route = useRoute();
@@ -154,7 +160,7 @@ const handleSubmit = async () => {
       return;
     }
     const requested = route.query.redirect;
-    const home = roleHome[user.role] || '/';
+    const home = roleHome[user.role] || '/portal';
     const prefix = home.split('/')[1];
     const destination = typeof requested === 'string' && requested.startsWith(`/${prefix}/`)
       ? requested : home;

@@ -137,8 +137,17 @@ export const purchaseWorkflow = {
   },
 };
 
-export function mergePurchaseRecords(purchases, incoming) {
-  for (const data of incoming) {
+export function mergePurchaseRecords(purchases, incoming, { replaceAll = false } = {}) {
+  const list = Array.isArray(incoming) ? incoming : [];
+  if (replaceAll) {
+    const validCodes = new Set(list.map((item) => item?.purchase_code).filter(Boolean));
+    for (let i = purchases.length - 1; i >= 0; i--) {
+      if (!validCodes.has(purchases[i]?.purchase_code)) {
+        purchases.splice(i, 1);
+      }
+    }
+  }
+  for (const data of list) {
     const existing = purchases.find(purchase => purchase.purchase_code === data.purchase_code);
     if (!existing) { purchases.unshift(data); continue; }
     if ((existing.progress_version || 0) > (data.progress_version || 0)) continue;

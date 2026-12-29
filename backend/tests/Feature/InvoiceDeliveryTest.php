@@ -50,9 +50,7 @@ class InvoiceDeliveryTest extends TestCase
                 'notes' => 'Catatan internal negosiasi pemasok'],
             'items' => [['sku' => $sku, 'name' => 'Monitor ruang komputer', 'unit' => 'PCS', 'qty' => 2, 'price' => 2_000_000]],
         ])->assertOk()->json('data.version');
-        $this->postJson($base.'/submit', ['version' => $version])->assertOk()->assertJsonPath('data.status', 'Menunggu Verifikasi');
-        Sanctum::actingAs(User::factory()->create(['role' => 'DIREKTUR']));
-        $this->postJson($base.'/approve')->assertOk()->assertJsonPath('data.status', 'Siap Invoice');
+        $this->postJson($base.'/submit', ['version' => $version])->assertOk()->assertJsonPath('data.status', 'Siap Invoice');
         Sanctum::actingAs($this->finance);
         if ($issueInvoice) {
             $this->postJson($base.'/invoice', [

@@ -42,7 +42,7 @@
         </div>
       </div>
 
-      <p class="rounded-lg border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-slate-700">
+      <p class="rounded-lg bg-slate-50/70 px-3.5 py-2.5 text-slate-700">
         Bersama surat ini kami kirimkan barang sesuai dengan Surat Pesanan dari <strong>{{ context.school.displayName }}</strong> dalam rangka kegiatan <strong>{{ context.activityWithSub }}</strong> Tahun Anggaran <strong>{{ context.fiscalYear }}</strong>:
       </p>
 
@@ -103,7 +103,7 @@
         <Printer class="h-4 w-4" /><span>Cetak SJ PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
-      <button type="button" class="ui-btn ui-btn-primary" @click="$emit('save', 'surat_jalan')">Simpan</button>
+      <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'surat_jalan')">Simpan</button>
     </div>
   </div>
 
@@ -165,7 +165,7 @@
         @recalculate="$emit('recalculate-faktur')"
       />
 
-      <div class="rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-xs">
+      <div class="rounded-lg bg-slate-50/70 p-3.5 text-xs">
         <p class="font-semibold text-slate-800">Informasi Rekening Pembayaran pada Faktur:</p>
         <p class="mt-1 text-slate-700">
           Bank: <strong>{{ alpharoInfo.bankName }}</strong> · Nomor Rekening: <strong class="font-mono">{{ alpharoInfo.bankAccount }}</strong> · Atas Nama: <strong>{{ alpharoInfo.bankHolder }}</strong>
@@ -183,7 +183,7 @@
         <Printer class="h-4 w-4" /><span>Cetak Faktur PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
-      <button type="button" class="ui-btn ui-btn-primary" @click="$emit('save', 'faktur')">
+      <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'faktur')">
         <CheckCircle2 class="h-4 w-4" /><span>Simpan</span>
       </button>
     </div>
@@ -233,7 +233,7 @@
         </div>
       </div>
 
-      <div class="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+      <div class="space-y-3 rounded-xl bg-slate-50/70 p-4">
         <div>
           <label for="spj-kuitansiform-terima-dari" class="mb-1 block font-medium text-slate-600">Sudah Terima Dari</label>
           <input id="spj-kuitansiform-terima-dari" type="text" readonly :value="context.school.sudahTerimaDari" class="w-full rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 font-bold text-slate-900" />
@@ -271,15 +271,15 @@
     <SpjSignersPreview :columns="[{ dateLine: cityDate(kuitansiForm.doc_date), heading: context.companyName, name: context.signers.directorName, sub: context.signers.directorTitle }]" />
 
     <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-3">
-      <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
-      <button type="button" class="ui-btn ui-btn-primary" @click="$emit('save', 'kuitansi')">
-        <CheckCircle2 class="h-4 w-4" /><span>Simpan</span>
-      </button>
       <button type="button" class="ui-btn ui-btn-tonal ui-btn-sm" :disabled="busy" @click="$emit('generate', 'kuitansi', 'word')">
         <Sparkles class="h-4 w-4" /><span>Cetak Kuitansi Word</span>
       </button>
       <button type="button" class="ui-btn ui-btn-tonal ui-btn-sm" :disabled="busy" @click="$emit('generate', 'kuitansi', 'pdf')">
         <Printer class="h-4 w-4" /><span>Cetak Kuitansi PDF</span>
+      </button>
+      <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
+      <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'kuitansi')">
+        <CheckCircle2 class="h-4 w-4" /><span>Simpan</span>
       </button>
     </div>
   </div>
@@ -414,7 +414,7 @@
         <Printer class="h-4 w-4" /><span>Cetak Bukti Foto PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
-      <button type="button" class="ui-btn ui-btn-primary" @click="$emit('save', 'bukti_foto')">
+      <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'bukti_foto')">
         <CheckCircle2 class="h-4 w-4" /><span>Simpan</span>
       </button>
     </div>

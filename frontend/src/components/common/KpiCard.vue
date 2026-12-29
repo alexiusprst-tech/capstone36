@@ -17,7 +17,7 @@
             <span
               :class="[
                 valueFontSizeClass,
-                'font-semibold text-slate-900 tracking-tight tabular-nums max-w-full whitespace-normal break-all'
+                'font-semibold text-slate-900 tracking-tight tabular-nums max-w-full whitespace-nowrap truncate'
               ]"
             >
               {{ formattedNumber }}
@@ -28,7 +28,7 @@
             <span
               :class="[
                 valueFontSizeClass,
-                'font-semibold text-slate-900 tracking-tight tabular-nums max-w-full whitespace-normal break-all'
+                'font-semibold text-slate-900 tracking-tight tabular-nums max-w-full whitespace-nowrap truncate'
               ]"
             >
               {{ formattedNumber }}
@@ -74,7 +74,7 @@ const props = defineProps({
   value: { type: [Number, String], required: true },
   unit: { type: String, default: '' },
   isCurrency: { type: Boolean, default: false },
-  iconComponent: { type: Object, default: null },
+  iconComponent: { type: [Object, Function], default: null },
   iconVariant: { type: String, default: 'blue' }, // 'blue', 'green', 'amber', 'rose', 'slate'
   subtitle: { type: String, default: '' },
   trend: { type: String, default: '' },
@@ -92,9 +92,9 @@ const formattedNumber = computed(() => {
 const valueFontSizeClass = computed(() => {
   const strLen = formattedNumber.value.length;
   if (props.isCurrency) {
-    if (strLen > 11) return 'text-base sm:text-lg'; // e.g. 1.234.567.890
-    if (strLen > 8) return 'text-lg sm:text-xl';   // e.g. 232.472.500
-    return 'text-xl sm:text-2xl';                  // e.g. 1.500.000
+    if (strLen > 12) return 'text-sm sm:text-base'; // e.g. 1.234.567.890
+    if (strLen > 9) return 'text-base sm:text-lg';  // e.g. 187.606.990
+    return 'text-lg sm:text-xl';                    // e.g. 1.500.000
   }
   if (strLen > 8) return 'text-lg sm:text-xl';
   if (strLen > 5) return 'text-xl sm:text-2xl';
