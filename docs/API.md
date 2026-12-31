@@ -1,10 +1,10 @@
 # API & Route Contract — Sistem Informasi Operasional CV Alpharo Artha Jaya
 
-**Version:** 2.2  
-**Baseline:** 25 November 2026, termasuk CAPS-24.
+**Version:** 2.3  
+**Baseline:** 30 Desember 2026 (Pasca Revisi R1–R10, CAPS-30/32 Aktif, & Migrasi Supabase PostgreSQL 17.12).  
 **Backend:** Laravel 13.x / PHP 8.3+  
 **Frontend:** Vue 3 + Inertia.js v2 + Tailwind CSS v4  
-**Database:** MariaDB / MySQL (SQLite terisolasi untuk pengujian)  
+**Database:** Supabase PostgreSQL 17.12 (SQLite `:memory:` terisolasi untuk pengujian otomatis)  
 **Authentication:** Laravel Sanctum (Stateful Session + CSRF / Bearer Token)  
 **Authorization:** `EnsureApiAccess` + `EnsurePageRole` + Controller-level RBAC & Ownership Checks
 
@@ -83,7 +83,7 @@ Dua peran eksternal: `SUPPLIER`, `CLIENT`.
 | Template Dokumen (`/api/document-templates`) | Read | Read | Read | Read + Upload + Toggle | Read | - | - |
 | Arsip Dokumen (`/api/documents`) | Read + Write | Read | Read + Write | Read + Write | Read | - | - |
 | SPJ (`/api/spj/*`) | Read | Read | Read | CRUD + Generate + Upload | Read | - | - |
-| Manajemen Akun (`/api/admin/accounts`) | - | - | - | Manage (controller-scoped) | - | - | - |
+| Manajemen Akun (`/api/admin/accounts`) | - | - | - | - | Manage (controller-scoped) | - | - |
 
 ---
 
@@ -301,7 +301,7 @@ Prefix: `/api/suppliers` — Read: `INTERNAL` + `SUPPLIER` (scoped), Write: `FIN
 | `GET` | `/api/documents`, `/{id}/download` | `INTERNAL` | Daftar & unduh arsip dokumen order |
 | `POST` | `/api/documents/generate` | `ADMINISTRASI`, `MARKETING`, `FINANCE` | Generate arsip dari template; kategori `FAKTUR`/`INVOICE` memverifikasi `isApprovedForInvoice()` (`409`). Tidak membuat `sales_orders.invoice` |
 | `POST` | `/api/documents/upload-scan` | `ADMINISTRASI`, `MARKETING`, `FINANCE` | Unggah scan basah (`pdf,docx,jpg,jpeg,png`, maks 20MB) |
-| `DELETE` | `/api/documents/{id}` | `ADMINISTRASI`, `MARKETING`, `FINANCE` | Hapus arsip dokumen |
+| `DELETE` | `/api/documents/{id}` | `ADMINISTRASI` | Hapus arsip dokumen |
 | `GET`, `POST`, `PATCH`, `DELETE` | `/api/admin/accounts`, `/{user}` | `DIREKTUR` (controller-scoped) | Daftar, pembuatan, pengikatan mitra `CLIENT`/`SUPPLIER`, dan penghapusan akun oleh Direktur |
 
 ---
@@ -343,7 +343,7 @@ Transisi tidak sah atau aksi berulang wajib ditolak dengan `409 Conflict`.
 ```text
 DIPESAN ──▶ DITERIMA_SEBAGIAN / PERLU_TINDAK_LANJUT ──▶ DITERIMA_GUDANG
 ```
-Jika terdapat barang ditolak saat QC (`rejected_qty > 0`), `pending_followup = true` mengunci pengiriman pengganti hingga Finance mencatat tindak lanjut (`followup`).
+Jika terdapat barang ditolak saat QC (`rejected_qty > 0`), `pending_followup = true` menandai perlunya tindak lanjut; Supplier dapat langsung mengirim ulang barang pengganti (*fast-track replacement*) atau menunggu catatan tindak lanjut Finance (`followup`).
 
 ---
 
@@ -366,22 +366,25 @@ Jika terdapat barang ditolak saat QC (`rejected_qty > 0`), `pending_followup = t
 
 ## 18. Inertia Role-Specific Page Routes (`config/pages.php`)
 
-- **Publik:** `/login`, `/portal` (alias: `/company-profile`, `/tracking`, `/client/*`)
+- **Gerbang Awal & Publik:** `/` (redirect ke `/portal` bagi tamu atau dashboard role jika sudah login), `/portal` (alias: `/company-profile`, `/tracking`, `/client/*`), `/login`, `/change-password` (wajib bagi akun `must_change_password = true`)
 - **MARKETING:** `/marketing/dashboard`, `/marketing/clients`, `/marketing/clients/create`, `/marketing/clients/{id}/edit`, `/marketing/orders`, `/marketing/orders/create`, `/marketing/orders/{id}/edit`, `/marketing/notifications`, `/marketing/profile`
-- **DIREKTUR:** `/director/dashboard`, `/director/verification`, `/director/monitoring`, `/director/reports`, `/director/notifications`, `/director/profile`
-- **ADMINISTRASI:** `/administration/dashboard`, `/administration/spj`, `/administration/accounts`, `/administration/notifications`, `/administration/profile`
+- **DIREKTUR:** `/director/dashboard`, `/director/verification`, `/director/accounts`, `/director/notifications`, `/director/profile` *(rute lama `/director/monitoring`, `/director/reports`, dan `/administration/accounts` dialihkan otomatis)*
+- **ADMINISTRASI:** `/administration/dashboard`, `/administration/spj`, `/administration/notifications`, `/administration/profile`
 - **WAREHOUSE:** `/warehouse/dashboard`, `/warehouse/products`, `/warehouse/inventory`, `/warehouse/fulfillment`, `/warehouse/shipments`, `/warehouse/delivery-notes`, `/warehouse/notifications`, `/warehouse/profile`
-- **FINANCE:** `/finance/dashboard`, `/finance/suppliers`, `/finance/purchases`, `/finance/purchases/create`, `/finance/invoices`, `/finance/payments`, `/finance/monitoring`, `/finance/reports`, `/finance/notifications`, `/finance/profile`
+- **FINANCE:** `/finance/dashboard`, `/finance/suppliers`, `/finance/purchases`, `/finance/purchases/create`, `/finance/invoices`, `/finance/payments`, `/finance/reports`, `/finance/notifications`, `/finance/profile` *(rute lama `/finance/monitoring` dialihkan otomatis)*
 - **SUPPLIER:** `/supplier/portal`, `/supplier/notifications`
 
 ---
 
-## 19. Kontrak Target Sprint 2 (Belum Menjadi Endpoint Aktif)
+## 19. Endpoint Tambahan Aktif (Pasca Sprint 2 & Revisi R1–R10)
 
-| Jira | Kemampuan Target | Prasyarat & Jaminan Sebelum Implementasi |
-| :--- | :--- | :--- |
-| **CAPS-30** | Dispatch & pengurangan stok fisik | Gerbang server wajib `lunas + SPJ Siap`, mutasi stok & pelepasan alokasi atomik sekali |
-| **CAPS-32** | Tracking & konfirmasi terima customer | Tautan terbatas, konfirmasi idempoten pasca-dispatch |
+Seluruh kemampuan Sprint 2 (`CAPS-30` & `CAPS-32`) beserta revisi `R1–R10` sudah **aktif** di `backend/routes/api.php`:
+- **Auth & Password:** `PUT /api/auth/password`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`
+- **Portal Publik:** `GET /api/public/catalog`, `GET /api/public/customers`, `POST /api/public/orders`, `GET /api/public/orders/{orderNumber}`, `POST /api/public/orders/{orderNumber}/verify-access`, `POST /api/public/orders/{orderNumber}/{pay,proof,check-status,confirm-receipt}`, `GET /api/public/orders/{orderNumber}/{proof-file,receipt-photo}`
+- **Order R6 & Reminder:** `POST /api/orders/{order}/request-warehouse`, `POST /api/warehouse/orders/{order}/approve-stock`, `POST /api/orders/{order}/reject`, `POST /api/orders/{order}/remind-marketing`
+- **Pengiriman, Driver & SPJ Bundle:** `GET/POST/PUT/DELETE /api/drivers`, `GET /api/warehouse/shipments/{shipment}/receipt-photo`, `POST /api/spj/projects/{id}/bundle`
+- **Pembayaran & Bukti PO:** `POST /api/purchases/{code}/cancel`, `GET /api/purchases/{id}/receipts/{receipt}/photo`, `POST/GET /api/purchases/{purchase}/payments/proof*`
+- **Notifikasi:** `GET /api/notifications`, `POST /api/notifications/read`, `POST /api/notifications/dismiss`
 
 ---
 

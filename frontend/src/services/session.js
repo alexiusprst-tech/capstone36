@@ -19,6 +19,11 @@ export async function logout() {
   setLoggingOut(true);
   try {
     await api.post('/logout', {}, { baseURL: '' });
+  } catch (error) {
+    const status = error?.response?.status;
+    if (status !== 401 && status !== 419) {
+      throw error;
+    }
   } finally {
     localStorage.removeItem('token');
     localStorage.removeItem('user');

@@ -54,7 +54,7 @@ class AccountController extends Controller
 
         $usedDefaultPassword = blank($validated['password'] ?? null);
         if ($usedDefaultPassword) {
-            $configuredInitialPassword = (string) env('AUTH_DEFAULT_INITIAL_PASSWORD', '');
+            $configuredInitialPassword = (string) config('auth.default_initial_password', '');
             if (app()->environment('production') && $configuredInitialPassword === '') {
                 throw ValidationException::withMessages([
                     'password' => ['Kata sandi awal wajib diisi pada lingkungan produksi.'],

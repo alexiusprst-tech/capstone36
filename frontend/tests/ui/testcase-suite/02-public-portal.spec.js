@@ -89,7 +89,7 @@ test.describe('Sheet 02 — Portal Publik Rekanan (Opsi 1) & Tautan Invoice', ()
     await guest.context.close();
   });
 
-  test('[TC.Port.003.001] Pelacakan pesanan terbuka (Opsi 1) langsung menampilkan detail order, rincian item, dan tagihan tanpa gerbang kode verifikasi', async ({ browser }, info) => {
+  test('[TC.Port.003.001] Pelacakan pesanan menyamarkan PII bagi publik anonim dan membuka detail tagihan penuh setelah verifikasi token pemesan', async ({ browser }, info) => {
     const wh = await openStaffPage(browser, info, 'WAREHOUSE', '/warehouse/products');
     const mkt = await openStaffPage(browser, info, 'MARKETING', '/marketing/orders');
     const fin = await openStaffPage(browser, info, 'FINANCE', '/finance/invoices');
@@ -109,10 +109,20 @@ test.describe('Sheet 02 — Portal Publik Rekanan (Opsi 1) & Tautan Invoice', ()
     expect(invRes.status).toBe(200);
     const actualInvNumber = invRes.body.data.invoice.invoiceNumber;
     await deliverInvoice(fin.page, ord.orderNumber);
+    const token = findInvoiceTokenInMailbox(cust.email, ord.orderNumber);
+    expect(token).toBeTruthy();
 
     const guest = await openGuestPage(browser, info, '/portal?tab=tracking');
     await guest.page.getByRole('textbox', { name: 'Nomor Order, ID Proyek, atau Nomor Invoice' }).fill(ord.orderNumber);
     await guest.page.getByRole('button', { name: 'Cek Pesanan & Tagihan' }).click();
+
+    // Tanpa token: status umum terlihat, PII instansi tersamarkan, dan gerbang verifikasi muncul
+    await expect(guest.page.getByText('Verifikasi Akses Pemesan untuk Data Privat & Konfirmasi')).toBeVisible();
+    await expect(guest.page.getByRole('main')).not.toContainText(cust.name);
+
+    // Setelah verifikasi token resmi dari email: detail instansi & nomor invoice tampil penuh
+    await guest.page.locator('#portal-verify-credential').fill(token);
+    await guest.page.getByRole('button', { name: 'Verifikasi Akses Pemesan' }).click();
 
     await expect(guest.page.getByRole('main')).toContainText(cust.name);
     await expect(guest.page.getByRole('main')).toContainText(actualInvNumber);
@@ -146,8 +156,14 @@ test.describe('Sheet 02 — Portal Publik Rekanan (Opsi 1) & Tautan Invoice', ()
       paymentType: 'Penuh',
     })).status).toBe(200);
     await deliverInvoice(fin.page, ord.orderNumber);
+    const token = findInvoiceTokenInMailbox(cust.email, ord.orderNumber);
+    expect(token).toBeTruthy();
 
-    const guest = await openGuestPage(browser, info, `/portal?tab=tracking&order=${encodeURIComponent(ord.orderNumber)}`);
+    const guest = await openGuestPage(
+      browser,
+      info,
+      `/portal?tab=tracking&order=${encodeURIComponent(ord.orderNumber)}&token=${encodeURIComponent(token)}`,
+    );
     await guest.page.getByRole('button', { name: 'Bayar dengan VA' }).click();
     await guest.page.locator('input[type=file][name=proof]').setInputFiles({
       name: 'bukti-transfer-portal.png',
@@ -191,9 +207,20 @@ test.describe('Sheet 02 — Portal Publik Rekanan (Opsi 1) & Tautan Invoice', ()
       paymentType: 'Penuh',
     })).status).toBe(200);
     await deliverInvoice(fin.page, ord.orderNumber);
+    const token = findInvoiceTokenInMailbox(cust.email, ord.orderNumber);
+    expect(token).toBeTruthy();
 
     const guest = await openGuestPage(browser, info, `/portal?tab=tracking&order=${encodeURIComponent(ord.orderNumber)}`);
-    const form = new FormData();
+    // Tanpa token ditolak 403 (anti-BOLA)
+    const unauthRes = await guest.page.request.post(`/api/public/orders/${encodeURIComponent(ord.orderNumber)}/proof`, {
+      multipart: {
+        proof: { name: 'malicious.txt', mimeType: 'text/plain', buffer: ONE_PIXEL_JPEG_FAKE_TEXT },
+      },
+      headers: { Accept: 'application/json' },
+    });
+    expect(unauthRes.status()).toBe(403);
+
+    // Dengan token valid, file non-gambar ditolak validasi 422
     const res = await guest.page.request.post(`/api/public/orders/${encodeURIComponent(ord.orderNumber)}/proof`, {
       multipart: {
         proof: {
@@ -202,7 +229,7 @@ test.describe('Sheet 02 — Portal Publik Rekanan (Opsi 1) & Tautan Invoice', ()
           buffer: ONE_PIXEL_JPEG_FAKE_TEXT,
         },
       },
-      headers: { Accept: 'application/json' },
+      headers: { Accept: 'application/json', 'X-Customer-Access-Token': token },
     });
     expect(res.status()).toBe(422);
 
@@ -251,7 +278,14 @@ test.describe('Sheet 02 — Portal Publik Rekanan (Opsi 1) & Tautan Invoice', ()
       destination_address: cust.address,
     })).status).toBe(201);
 
-    const guest = await openGuestPage(browser, info, `/portal?tab=tracking&order=${encodeURIComponent(ord.orderNumber)}`);
+    const token = findInvoiceTokenInMailbox(cust.email, ord.orderNumber);
+    expect(token).toBeTruthy();
+
+    const guest = await openGuestPage(
+      browser,
+      info,
+      `/portal?tab=tracking&order=${encodeURIComponent(ord.orderNumber)}&token=${encodeURIComponent(token)}`,
+    );
     const confirmBtn = guest.page.getByRole('button', { name: 'Konfirmasi Barang Diterima' });
     await expect(confirmBtn).toBeVisible();
     await confirmBtn.click();

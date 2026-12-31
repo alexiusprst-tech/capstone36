@@ -95,14 +95,14 @@ class CustomerApiTest extends TestCase
     {
         Sanctum::actingAs(User::factory()->create(['role' => 'MARKETING']));
         $customer = Customer::factory()->create(['name' => 'Customer Asli']);
-        Product::create(['sku' => 'CUSTOMER-QA', 'name' => 'Barang QA', 'unit' => 'PCS', 'category' => 'QA', 'stock' => 5]);
+        Product::create(['sku' => 'CUSTOMER-QA', 'name' => 'Barang QA', 'unit' => 'PCS', 'category' => 'QA', 'stock' => 5, 'sell_price' => 10000]);
         $data = ['version' => 0, 'details' => ['clientId' => $customer->id, 'clientName' => 'Nama palsu', 'projectName' => 'Proyek QA',
             'customerProfile' => ['name' => 'Profil palsu', 'code' => 'FORGED']],
             'items' => [['sku' => 'CUSTOMER-QA', 'name' => 'Barang QA', 'unit' => 'PCS', 'qty' => 1, 'price' => 0]]];
 
         $this->putJson('/api/orders/ORD-CUSTOMER-QA', $data)->assertOk()
             ->assertJsonPath('data.clientName', 'Customer Asli')->assertJsonPath('data.clientId', $customer->id)
-            ->assertJsonPath('data.customerProfile.code', $customer->code)->assertJsonPath('data.grandTotal', 0);
+            ->assertJsonPath('data.customerProfile.code', $customer->code)->assertJsonPath('data.grandTotal', 11100);
         $this->assertDatabaseHas('sales_orders', ['order_number' => 'ORD-CUSTOMER-QA', 'customer_id' => $customer->id]);
         $this->deleteJson('/api/customers/'.$customer->id)->assertConflict();
         $this->assertModelExists($customer);

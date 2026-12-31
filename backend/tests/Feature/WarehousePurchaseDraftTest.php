@@ -25,8 +25,8 @@ class WarehousePurchaseDraftTest extends TestCase
     private function payload(): array
     {
         $this->travelTo(Carbon::parse('2026-11-20T12:00:00+07:00'));
-        Product::create(['sku' => 'DRAFT-PURCHASE-A', 'name' => 'Barang Katalog A', 'category' => 'QA', 'unit' => 'PCS', 'stock' => 2]);
-        Product::create(['sku' => 'DRAFT-PURCHASE-B', 'name' => 'Barang Katalog B', 'category' => 'QA', 'unit' => 'BOX', 'stock' => 0]);
+        Product::create(['sku' => 'DRAFT-PURCHASE-A', 'name' => 'Barang Katalog A', 'category' => 'QA', 'unit' => 'PCS', 'stock' => 2, 'sell_price' => 150]);
+        Product::create(['sku' => 'DRAFT-PURCHASE-B', 'name' => 'Barang Katalog B', 'category' => 'QA', 'unit' => 'BOX', 'stock' => 0, 'sell_price' => 100]);
         $supplier = Supplier::create(['code' => 'SUP-DRAFT', 'name' => 'Supplier Pengajuan', 'is_active' => true]);
         $this->role('WAREHOUSE');
 

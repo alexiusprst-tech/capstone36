@@ -10,6 +10,7 @@ use App\Services\CustomerPortalAccessService;
 use App\Services\InvoiceEmailSender;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -181,12 +182,12 @@ class UxRemediationTest extends TestCase
             'grand_total' => 6660000,
         ]);
 
-        // Direct lookup with only order number opens full details without verification token
+        // Direct lookup with only order number returns masked public tracking without 1-hour lockout
         $this->getJson('/api/public/orders/ORD-2026-0200')
             ->assertOk()
-            ->assertJsonPath('data.authorized', true)
-            ->assertJsonPath('data.requiresVerification', false)
-            ->assertJsonPath('data.order.clientName', 'SMA Negeri Opsi 1');
+            ->assertJsonPath('data.authorized', false)
+            ->assertJsonPath('data.requiresVerification', true)
+            ->assertJsonPath('data.order.clientName', null);
 
         // Repeated failed lookups return 404 without 1-hour lockout
         $this->getJson('/api/public/orders/ORD-TEBAK-1')->assertNotFound();
@@ -251,6 +252,15 @@ class UxRemediationTest extends TestCase
             'arrived_at' => now()->subMinutes(15),
         ]);
 
+        // Anonymous confirm-receipt without owner session/token is rejected (403)
+        $this->postJson('/api/public/orders/'.$order->order_number.'/confirm-receipt', [
+            'recipient_name' => 'Bpk. Supriyadi',
+        ])->assertForbidden();
+
+        // Authenticate as the customer's CLIENT owner account
+        $clientUser = User::factory()->create(['role' => 'CLIENT', 'email' => $customer->email, 'customer_id' => $customer->id]);
+        $this->actingAs($clientUser, 'sanctum');
+
         // Reject invalid non-image upload without storing any file
         $invalidFile = UploadedFile::fake()->createWithContent('palsu.png', 'bukan gambar');
         $this->post('/api/public/orders/'.$order->order_number.'/confirm-receipt', [
@@ -284,6 +294,8 @@ class UxRemediationTest extends TestCase
         $this->assertStringContainsString('no-store', (string) $portalStream->headers->get('Cache-Control'));
 
         // Warehouse endpoint requires auth and streams the same receipt photo
+        Auth::forgetGuards();
+        Auth::shouldUse('web');
         $this->getJson('/api/warehouse/shipments/'.$shipment->id.'/receipt-photo')->assertUnauthorized();
         $this->actingAs($warehouse, 'sanctum')
             ->getJson('/api/warehouse/shipments')

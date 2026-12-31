@@ -11,6 +11,7 @@ use App\Services\InvoicePaymentService;
 use App\Services\MidtransClient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -37,11 +38,12 @@ class PaymentController extends Controller
         $query = InvoicePayment::with('order:id,order_number,details,invoice,status')->latest('id');
         $this->applyEffectivePaymentStatusFilter($query, $status, $now);
         if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('invoice_number', 'like', "%{$search}%")
-                    ->orWhere('provider_order_id', 'like', "%{$search}%")
-                    ->orWhere('va_number', 'like', "%{$search}%")
-                    ->orWhereHas('order', fn ($oq) => $oq->where('order_number', 'like', "%{$search}%"));
+            $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function ($q) use ($search, $like) {
+                $q->where('invoice_number', $like, "%{$search}%")
+                    ->orWhere('provider_order_id', $like, "%{$search}%")
+                    ->orWhere('va_number', $like, "%{$search}%")
+                    ->orWhereHas('order', fn ($oq) => $oq->where('order_number', $like, "%{$search}%"));
             });
         }
 

@@ -47,7 +47,7 @@ Route::get('/templates/{filename}', function (string $filename) {
     }
 
     abort(404, 'Berkas template data barang tidak ditemukan.');
-})->middleware('auth')->where('filename', '.*');
+})->middleware(['auth', EnsurePasswordChanged::class])->where('filename', '.*');
 
 foreach (config('pages.routes') as $page) {
     if (isset($page['redirect'])) {

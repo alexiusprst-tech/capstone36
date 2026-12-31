@@ -51,10 +51,11 @@ class PublicPortalOrderController extends Controller
 
         $query = Product::query();
         if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('sku', 'like', "%{$search}%")
-                    ->orWhere('name', 'like', "%{$search}%")
-                    ->orWhere('category', 'like', "%{$search}%");
+            $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function ($q) use ($search, $like) {
+                $q->where('sku', $like, "%{$search}%")
+                    ->orWhere('name', $like, "%{$search}%")
+                    ->orWhere('category', $like, "%{$search}%");
             });
         }
         if ($category !== '' && $category !== 'Semua Kategori') {
@@ -124,10 +125,6 @@ class PublicPortalOrderController extends Controller
                     'code' => $customer->code,
                     'name' => $customer->name,
                     'type' => (string) ($presented['type'] ?? 'Instansi'),
-                    'contactPerson' => (string) ($customer->contact_person ?? ''),
-                    'phone' => (string) ($customer->phone ?? ''),
-                    'email' => (string) ($customer->email ?? ''),
-                    'address' => (string) ($customer->address ?? ''),
                     'province' => (string) ($presented['province'] ?? ''),
                     'city' => (string) ($customer->city ?: ($presented['city'] ?? '')),
                     'district' => (string) ($presented['district'] ?? ''),
@@ -137,9 +134,23 @@ class PublicPortalOrderController extends Controller
             })
             ->values();
 
+        $marketingStaff = User::query()
+            ->where('role', 'MARKETING')
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->map(static fn (User $u): array => [
+                'id' => $u->id,
+                'name' => $u->name,
+            ])
+            ->values();
+
         return response()->json([
             'success' => true,
             'data' => $rows,
+            'meta' => [
+                'total_catalog' => Product::query()->count(),
+                'marketing_staff' => $marketingStaff,
+            ],
         ]);
     }
 
@@ -204,8 +215,7 @@ class PublicPortalOrderController extends Controller
                 $product = $rawSku !== '' ? $catalog->get(strtolower($rawSku)) : null;
                 abort_unless($product instanceof Product, 422, 'Semua barang wajib dipilih dari Master Katalog produk aktif (item custom tidak diperbolehkan).');
                 $qty = (int) $item['qty'];
-                $catalogPrice = (float) ($product->sell_price ?? 0);
-                $price = $catalogPrice > 0 ? $catalogPrice : (float) ($item['price'] ?? 0);
+                $price = (float) ($product->sell_price ?? 0);
                 abort_if($price <= 0, 422, "Barang {$product->name} belum memiliki harga jual resmi pada katalog.");
                 $priceCents = (int) round($price * 100);
                 $subtotalCents += $qty * $priceCents;
@@ -301,31 +311,36 @@ class PublicPortalOrderController extends Controller
 
     /**
      * Look up a single order by order_number, projectId, invoiceNumber, or legacy SPJ project code.
-     * Knowing the order number directly unlocks full order, invoice, payment, and receipt actions.
+     * Unauthenticated lookups return masked public tracking; full invoice, payment, and receipt details
+     * require an authorized CLIENT session, creator token, or active invoice delivery token.
      */
     public function show(Request $request, string $orderNumber): JsonResponse
     {
+        $tokenSupplied = $this->portalAccess->extractToken($request) !== null;
+
         $order = $this->findOrder($orderNumber);
         if ($order) {
-            $activeDelivery = $this->portalAccess->latestActiveDelivery($order);
+            $context = $this->portalAccess->resolveAuthorizedOrderContext($request, $order);
 
             return response()->json([
                 'success' => true,
                 'data' => $this->presentPortalOrder(
                     $order,
-                    true,
-                    false,
-                    $activeDelivery,
-                    'order_number',
+                    $context['authorized'],
+                    $tokenSupplied,
+                    $context['delivery'],
+                    $context['source'],
                 ),
             ], 200, self::PRIVATE_JSON_HEADERS);
         }
 
         $legacyProject = $this->findLegacySpjProject($orderNumber);
         if ($legacyProject) {
+            $authorized = $this->portalAccess->isAuthorizedForLegacyProject($request, $legacyProject);
+
             return response()->json([
                 'success' => true,
-                'data' => $this->presentLegacySpjProject($legacyProject, true, false),
+                'data' => $this->presentLegacySpjProject($legacyProject, $authorized, $tokenSupplied),
             ], 200, self::PRIVATE_JSON_HEADERS);
         }
 
@@ -486,7 +501,7 @@ class PublicPortalOrderController extends Controller
     /**
      * Stream the latest uploaded payment proof image for the order.
      */
-    public function proofFile(string $orderNumber): StreamedResponse
+    public function proofFile(Request $request, string $orderNumber): StreamedResponse
     {
         $order = $this->findOrder($orderNumber);
         if (! $order) {
@@ -503,6 +518,12 @@ class PublicPortalOrderController extends Controller
         if ($proof === null) {
             abort(404, 'Bukti pembayaran belum tersedia.');
         }
+
+        abort_unless(
+            $this->portalAccess->isAuthorizedForProofFile($request, $order, $proof),
+            403,
+            'Verifikasi akses pemesan diperlukan untuk membuka bukti pembayaran.'
+        );
 
         return $this->payments->streamProofResponse($proof, self::PRIVATE_JSON_HEADERS);
     }
@@ -587,12 +608,13 @@ class PublicPortalOrderController extends Controller
     /**
      * Stream the uploaded customer receipt photo for the order's shipment.
      */
-    public function receiptPhoto(string $orderNumber): StreamedResponse
+    public function receiptPhoto(Request $request, string $orderNumber): StreamedResponse
     {
         $order = $this->findOrder($orderNumber);
         if (! $order) {
             abort(404, 'Nomor order tidak ditemukan.');
         }
+        $this->assertCustomerAuthorized($request, $order);
 
         $shipment = $order->shipment()->first();
         if (! $shipment || ! filled($shipment->receipt_photo_path)) {
@@ -617,12 +639,16 @@ class PublicPortalOrderController extends Controller
         }
 
         $driver = DB::connection()->getDriverName();
-        $jsonProjectExpr = $driver === 'sqlite'
-            ? "UPPER(COALESCE(json_extract(details, '$.projectId'), ''))"
-            : "UPPER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(details, '$.projectId')), ''))";
-        $jsonInvoiceExpr = $driver === 'sqlite'
-            ? "UPPER(COALESCE(json_extract(invoice, '$.invoiceNumber'), ''))"
-            : "UPPER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(invoice, '$.invoiceNumber')), ''))";
+        $jsonProjectExpr = match ($driver) {
+            'sqlite' => "UPPER(COALESCE(json_extract(details, '$.projectId'), ''))",
+            'pgsql' => "UPPER(COALESCE(details::jsonb ->> 'projectId', ''))",
+            default => "UPPER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(details, '$.projectId')), ''))",
+        };
+        $jsonInvoiceExpr = match ($driver) {
+            'sqlite' => "UPPER(COALESCE(json_extract(invoice, '$.invoiceNumber'), ''))",
+            'pgsql' => "UPPER(COALESCE(invoice::jsonb ->> 'invoiceNumber', ''))",
+            default => "UPPER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(invoice, '$.invoiceNumber')), ''))",
+        };
 
         $direct = SalesOrder::query()
             ->where(function ($q) use ($normalized, $jsonProjectExpr, $jsonInvoiceExpr) {
@@ -657,12 +683,16 @@ class PublicPortalOrderController extends Controller
         }
 
         $driver = DB::connection()->getDriverName();
-        $jsonSourceExpr = $driver === 'sqlite'
-            ? "UPPER(COALESCE(json_extract(metadata, '$.source_order_number'), ''))"
-            : "UPPER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.source_order_number')), ''))";
-        $jsonInvoiceExpr = $driver === 'sqlite'
-            ? "UPPER(COALESCE(json_extract(finance_data, '$.invoice_number'), ''))"
-            : "UPPER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(finance_data, '$.invoice_number')), ''))";
+        $jsonSourceExpr = match ($driver) {
+            'sqlite' => "UPPER(COALESCE(json_extract(metadata, '$.source_order_number'), ''))",
+            'pgsql' => "UPPER(COALESCE(metadata::jsonb ->> 'source_order_number', ''))",
+            default => "UPPER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.source_order_number')), ''))",
+        };
+        $jsonInvoiceExpr = match ($driver) {
+            'sqlite' => "UPPER(COALESCE(json_extract(finance_data, '$.invoice_number'), ''))",
+            'pgsql' => "UPPER(COALESCE(finance_data::jsonb ->> 'invoice_number', ''))",
+            default => "UPPER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(finance_data, '$.invoice_number')), ''))",
+        };
 
         return SpjProject::query()
             ->where(function ($q) use ($normalized, $jsonSourceExpr, $jsonInvoiceExpr) {
@@ -694,15 +724,13 @@ class PublicPortalOrderController extends Controller
     private function assertCustomerAuthorized(Request $request, SalesOrder $order): array
     {
         $context = $this->portalAccess->resolveAuthorizedOrderContext($request, $order);
-        if ($context['authorized']) {
-            return $context;
-        }
+        abort_unless(
+            $context['authorized'],
+            403,
+            'Verifikasi akses pemesan diperlukan. Buka tautan invoice aktif yang dikirim ke kontak terdaftar atau masuk melalui akun pemilik pesanan.'
+        );
 
-        return [
-            'authorized' => true,
-            'delivery' => $this->portalAccess->latestActiveDelivery($order),
-            'source' => 'order_number',
-        ];
+        return $context;
     }
 
     /**
@@ -829,7 +857,16 @@ class PublicPortalOrderController extends Controller
                 'receivedByPhone' => $authorized ? $shipment->received_by_phone : null,
                 'receiptNotes' => $authorized ? $shipment->receipt_notes : null,
                 'receiptPhotoUrl' => ($authorized && filled($shipment->receipt_photo_path))
-                    ? route('api.public.orders.receipt-photo', ['orderNumber' => $order->order_number], false).'?v='.$shipment->id
+                    ? (function () use ($order, $shipment, $authSource, $activeDelivery): string {
+                        $baseUrl = route('api.public.orders.receipt-photo', ['orderNumber' => $order->order_number], false).'?v='.$shipment->id;
+                        if ($authSource === 'delivery' && $activeDelivery !== null) {
+                            $token = $this->portalAccess->issueOrderToken($order, 900, $activeDelivery, 'delivery');
+
+                            return $baseUrl.'&access_token='.rawurlencode($token);
+                        }
+
+                        return $baseUrl;
+                    })()
                     : null,
                 'canConfirmReceipt' => $canConfirmReceipt,
             ] : null,

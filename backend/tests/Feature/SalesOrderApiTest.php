@@ -35,7 +35,7 @@ class SalesOrderApiTest extends TestCase
     private function draft(float $subtotal = 4_000_000, int $stock = 10): SalesOrder
     {
         $user = $this->loginAsRole('MARKETING');
-        Product::create(['sku' => 'T22-ITEM', 'name' => 'Barang aktual', 'category' => 'Alat', 'unit' => 'PCS', 'stock' => $stock]);
+        Product::create(['sku' => 'T22-ITEM', 'name' => 'Barang aktual', 'category' => 'Alat', 'unit' => 'PCS', 'stock' => $stock, 'sell_price' => $subtotal]);
         // Save through HTTP so later transitions use the same persisted draft as the UI.
         $this->putJson('/api/orders/ORD-T22', [
             'version' => 0,
@@ -142,9 +142,17 @@ class SalesOrderApiTest extends TestCase
     public function test_marketing_can_submit_real_stock_using_registered_catalog_items(): void
     {
         $this->loginAsRole('MARKETING');
-        Product::create(['sku' => 'A00000714', 'name' => 'Granit 60 x 60', 'category' => 'Bangunan', 'unit' => 'M', 'stock' => 100, 'sell_price' => 0]);
+        Product::create(['sku' => 'A00000714', 'name' => 'Granit 60 x 60', 'category' => 'Bangunan', 'unit' => 'M', 'stock' => 100, 'sell_price' => 100000]);
+        Product::create(['sku' => 'ZERO-PRICE-SKU', 'name' => 'Barang Tanpa Harga', 'category' => 'Bangunan', 'unit' => 'M', 'stock' => 10, 'sell_price' => 0]);
         $details = ['clientId' => 1, 'clientName' => 'Customer Uji', 'projectName' => 'Pengadaan Material'];
         $selected = [['sku' => 'A00000714', 'name' => 'Granit 60 x 60', 'unit' => 'M', 'qty' => 2, 'price' => 100000]];
+
+        // Catalog product with sell_price <= 0 must be rejected (no client-side price fallback)
+        $this->putJson('/api/orders/ORD-ZERO-PRICE', [
+            'version' => 0,
+            'details' => $details,
+            'items' => [['sku' => 'ZERO-PRICE-SKU', 'name' => 'Barang Tanpa Harga', 'unit' => 'M', 'qty' => 1, 'price' => 50000]],
+        ])->assertUnprocessable();
 
         $this->putJson('/api/orders/ORD-CATALOG', ['version' => 0, 'details' => $details, 'items' => $selected])
             ->assertOk()->assertJsonPath('data.stockReadiness.status', 'Siap Diajukan')
@@ -153,7 +161,7 @@ class SalesOrderApiTest extends TestCase
         $this->submitOrder('ORD-CATALOG')->assertOk()->assertJsonPath('data.status', 'Siap Invoice')
             ->assertJsonPath('data.items.0.unit', 'M')->assertJsonPath('data.grandTotal', 222000);
 
-        $this->assertDatabaseHas('products', ['sku' => 'A00000714', 'stock' => 100, 'sell_price' => 0]);
+        $this->assertDatabaseHas('products', ['sku' => 'A00000714', 'stock' => 100, 'sell_price' => 100000]);
         $this->assertSame(2, (int) DB::table('sales_order_allocations')->sum('qty'));
     }
 

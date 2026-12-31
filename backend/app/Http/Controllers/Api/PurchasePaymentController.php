@@ -12,6 +12,7 @@ use App\Services\MidtransClient;
 use App\Services\PurchasePaymentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PurchasePaymentController extends Controller
@@ -91,12 +92,13 @@ class PurchasePaymentController extends Controller
 
         $this->applyEffectivePaymentStatusFilter($query, $status, $now);
         if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('purchase_code', 'like', "%{$search}%")
-                    ->orWhere('supplier_invoice_number', 'like', "%{$search}%")
-                    ->orWhere('provider_order_id', 'like', "%{$search}%")
-                    ->orWhere('va_number', 'like', "%{$search}%")
-                    ->orWhereHas('purchase', fn ($pq) => $pq->where('default_supplier', 'like', "%{$search}%"));
+            $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function ($q) use ($search, $like) {
+                $q->where('purchase_code', $like, "%{$search}%")
+                    ->orWhere('supplier_invoice_number', $like, "%{$search}%")
+                    ->orWhere('provider_order_id', $like, "%{$search}%")
+                    ->orWhere('va_number', $like, "%{$search}%")
+                    ->orWhereHas('purchase', fn ($pq) => $pq->where('default_supplier', $like, "%{$search}%"));
             });
         }
 

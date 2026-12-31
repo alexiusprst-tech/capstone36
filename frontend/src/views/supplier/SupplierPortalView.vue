@@ -39,7 +39,7 @@
             @click="handleLogout"
             class="ui-btn ui-btn-secondary ui-btn-sm"
             aria-label="Keluar dari portal supplier"
-            title="Keluar ke Halaman Login"
+            title="Keluar ke Portal Publik"
           >
             <LogOut class="w-3.5 h-3.5" />
             <span class="hidden sm:inline">Keluar</span>
@@ -83,55 +83,45 @@
 
     <!-- MAIN BODY CONTAINER -->
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full space-y-5">
-      <!-- STATS OVERVIEW CARDS (UNBOXED CLEAN ICONS) -->
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-        <!-- 1. Total PO Masuk -->
-        <div class="ui-panel bg-white p-4 sm:p-5 rounded-xl border border-slate-200">
-          <div class="flex items-start justify-between gap-2 mb-2">
-            <span class="text-xs font-medium text-slate-500">Total PO Masuk</span>
-            <ShoppingBag class="w-4 h-4 text-alpharo-600 shrink-0 mt-0.5" />
-          </div>
-          <div class="text-xl sm:text-2xl font-semibold tabular-nums text-slate-900">
-            {{ supplierPurchases.length }}
-          </div>
-          <div class="text-xs text-slate-500 mt-1">Dari Finance CV Alpharo</div>
-        </div>
+      <!-- STATS OVERVIEW CARDS (STANDARDIZED KPICARD) -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard
+          title="Total PO Masuk"
+          :value="supplierPurchases.length"
+          unit="PO"
+          :icon-component="ShoppingBag"
+          icon-variant="blue"
+          subtitle="Dari Finance CV Alpharo"
+        />
 
-        <!-- 2. Menunggu Konfirmasi -->
-        <div class="ui-panel bg-white p-4 sm:p-5 rounded-xl border border-slate-200">
-          <div class="flex items-start justify-between gap-2 mb-2">
-            <span class="text-xs font-medium text-slate-500">Perlu Konfirmasi</span>
-            <Clock class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-          </div>
-          <div class="text-xl sm:text-2xl font-semibold tabular-nums text-slate-900">
-            {{ pendingConfirmationCount }}
-          </div>
-          <div class="text-xs text-amber-700 font-medium mt-1">Harap segera diverifikasi</div>
-        </div>
+        <KpiCard
+          title="Perlu Konfirmasi"
+          :value="pendingConfirmationCount"
+          unit="PO"
+          :icon-component="Clock"
+          icon-variant="amber"
+          :subtitle="pendingConfirmationCount > 0 ? 'Menunggu konfirmasi ketersediaan' : 'Seluruh PO telah dikonfirmasi'"
+          :trend="pendingConfirmationCount > 0 ? 'Harap Diverifikasi' : 'Terkendali'"
+          :trend-positive="pendingConfirmationCount === 0"
+        />
 
-        <!-- 3. Sedang Disiapkan / Dikirim -->
-        <div class="ui-panel bg-white p-4 sm:p-5 rounded-xl border border-slate-200">
-          <div class="flex items-start justify-between gap-2 mb-2">
-            <span class="text-xs font-medium text-slate-500">Dalam Proses / Kirim</span>
-            <Truck class="w-4 h-4 text-alpharo-600 shrink-0 mt-0.5" />
-          </div>
-          <div class="text-xl sm:text-2xl font-semibold tabular-nums text-slate-900">
-            {{ inProgressDeliveryCount }}
-          </div>
-          <div class="text-xs text-slate-500 mt-1">Pengiriman ke gudang</div>
-        </div>
+        <KpiCard
+          title="Dalam Proses / Kirim"
+          :value="inProgressDeliveryCount"
+          unit="PO"
+          :icon-component="Truck"
+          icon-variant="blue"
+          subtitle="Pengiriman menuju gudang CV"
+        />
 
-        <!-- 4. Selesai Diterima Gudang -->
-        <div class="ui-panel bg-white p-4 sm:p-5 rounded-xl border border-slate-200">
-          <div class="flex items-start justify-between gap-2 mb-2">
-            <span class="text-xs font-medium text-slate-500">Selesai / Diterima</span>
-            <CheckCircle2 class="w-4 h-4 text-green-600 shrink-0 mt-0.5" />
-          </div>
-          <div class="text-xl sm:text-2xl font-semibold tabular-nums text-slate-900">
-            {{ completedCount }}
-          </div>
-          <div class="text-xs text-green-700 font-medium mt-1">Tuntas diperiksa fisik</div>
-        </div>
+        <KpiCard
+          title="Selesai / Diterima"
+          :value="completedCount"
+          unit="PO"
+          :icon-component="CheckCircle2"
+          icon-variant="green"
+          subtitle="Tuntas diperiksa fisik gudang"
+        />
       </div>
 
       <!-- TABS NAVIGATION -->
@@ -1520,6 +1510,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { useRoute, useRouter } from '../../navigation';
 import AlpharoLogo from '../../components/common/AlpharoLogo.vue';
+import KpiCard from '../../components/common/KpiCard.vue';
 import Modal from '../../components/common/Modal.vue';
 import PurchaseInvoiceModal from '../../components/common/PurchaseInvoiceModal.vue';
 import { store, storeActions } from '../../stores/mockData';

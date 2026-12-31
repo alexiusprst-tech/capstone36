@@ -24,7 +24,7 @@
       <!-- KPIS FOR FINANCE -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
-          title="Realisasi kas masuk"
+          title="Realisasi Kas Masuk"
           :value="totalPaymentValue"
           :is-currency="true"
           subtitle="Akumulasi dana diterima"
@@ -32,7 +32,7 @@
           icon-variant="green"
         />
         <KpiCard
-          title="Total piutang berjalan"
+          title="Total Piutang Berjalan"
           :value="totalReceivableValue"
           :is-currency="true"
           :subtitle="`${unpaidCount} invoice belum lunas`"
@@ -40,17 +40,17 @@
           icon-variant="blue"
         />
         <KpiCard
-          title="Tagihan jatuh tempo"
+          title="Tagihan Jatuh Tempo"
           :value="overdueCount"
           unit="Invoice"
-          :subtitle="overdueCount > 0 ? 'Perlu tindak lanjut' : 'Tidak ada tunggakan'"
+          :subtitle="overdueCount > 0 ? 'Perlu tindak lanjut penagihan' : 'Tidak ada tunggakan'"
           :icon-component="AlertCircle"
           icon-variant="rose"
           :trend="overdueCount > 0 ? 'Perlu Tindakan' : 'Aman'"
           :trend-positive="overdueCount === 0"
         />
         <KpiCard
-          title="Pengajuan gudang menunggu"
+          title="Pengajuan Gudang Menunggu"
           :value="pendingWarehouseRequests.length"
           unit="Pengajuan"
           :subtitle="pendingWarehouseRequests.length > 0 ? 'Menunggu pemilihan supplier & PO' : 'Semua pengadaan tertangani'"

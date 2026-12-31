@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\DocumentTemplate;
 use App\Services\DocxTemplateService;
+use App\Services\OperationalStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -58,6 +59,10 @@ class DocumentTemplateController extends Controller
     public function downloadBlank(int $id): BinaryFileResponse|JsonResponse
     {
         $template = DocumentTemplate::findOrFail($id);
+        $blankRel = $template->blank_file_path ?: $template->file_path;
+        if ($blankRel) {
+            OperationalStorage::ensureLocal($blankRel);
+        }
         $filePath = $template->blank_full_path;
 
         if (! file_exists($filePath)) {
@@ -80,6 +85,9 @@ class DocumentTemplateController extends Controller
     public function downloadMaster(int $id): BinaryFileResponse|JsonResponse
     {
         $template = DocumentTemplate::findOrFail($id);
+        if ($template->file_path) {
+            OperationalStorage::ensureLocal($template->file_path);
+        }
         $filePath = $template->master_full_path;
 
         if (! file_exists($filePath)) {

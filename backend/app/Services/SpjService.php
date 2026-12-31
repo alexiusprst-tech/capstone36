@@ -180,7 +180,10 @@ class SpjService
                 File::delete($temporary);
             }
         }
+        $pdfRelative = (string) preg_replace('/\\.docx$/i', '.pdf', $relative);
         $this->renderPdf($pdfPath, $master, $content);
+        OperationalStorage::syncToRemote($relative);
+        OperationalStorage::syncToRemote($pdfRelative);
         if ($doc->file_path === $relative && $doc->status === 'FINAL' && ($doc->form_data ?? []) === $effective) {
             return $doc;
         }
@@ -216,9 +219,13 @@ class SpjService
             throw ValidationException::withMessages(['document' => implode('; ', $validation['missing'])]);
         }
         $content = app(SpjDocumentContent::class)->build($project, $doc, $effective);
+        OperationalStorage::ensureLocal($this->templateMap[$docKey]);
         $master = storage_path('app/'.$this->templateMap[$docKey]);
         if (! is_file($master)) {
             throw new \RuntimeException("Template master tidak ditemukan untuk dokumen {$docKey}.");
+        }
+        if ($content['school_header']) {
+            OperationalStorage::ensureLocal('templates/master/Surat-Pesanan-TEMPLATE.docx');
         }
         $headerHash = $content['school_header'] ? hash_file('sha256', config('spj.letterhead_template')) : '';
         $hash = substr(hash('sha256', 'spj-renderer-v10.3'.$headerHash.hash_file('sha256', $master).json_encode($content, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)), 0, 24);
@@ -231,7 +238,12 @@ class SpjService
 
     public function isCurrentGeneration(SpjProject $project, SpjDocument $doc): bool
     {
-        if ($doc->status !== 'FINAL' || ! $doc->file_path || ! is_file($doc->full_path)) {
+        if ($doc->status !== 'FINAL' || ! $doc->file_path) {
+            return false;
+        }
+        OperationalStorage::ensureLocal($doc->file_path);
+        OperationalStorage::ensureLocal((string) preg_replace('/\\.docx$/i', '.pdf', $doc->file_path));
+        if (! is_file($doc->full_path)) {
             return false;
         }
         try {
@@ -390,6 +402,7 @@ class SpjService
         $safeProject = Str::slug($project->project_id);
         $safeName = Str::slug($docKey)."_ext_{$safeProject}_".Str::uuid().".{$extension}";
         $file->move($absoluteDir, $safeName);
+        OperationalStorage::syncToRemote("{$relativeDir}/{$safeName}");
 
         $doc->update([
             'is_external' => true,

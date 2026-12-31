@@ -47,6 +47,7 @@
         title="Pengajuan Client"
         :unavailable="Boolean(orderSync.error)"
         :value="pendingClientOrders"
+        unit="Pesanan"
         :icon-component="Inbox"
         icon-variant="blue"
         subtitle="Menunggu tinjauan Marketing"
@@ -55,14 +56,16 @@
         title="Menunggu Verifikasi"
         :unavailable="Boolean(orderSync.error)"
         :value="waitingVerification"
+        unit="Pesanan"
         :icon-component="Clock"
         icon-variant="amber"
-        subtitle="Di meja Direktur"
+        subtitle="Menunggu persetujuan Direktur"
       />
       <KpiCard
         title="Siap Invoice"
         :unavailable="Boolean(orderSync.error)"
         :value="approvedOrders"
+        unit="Pesanan"
         :icon-component="CheckCircle2"
         icon-variant="green"
         :subtitle="`${inProcessOrders} diproses & ${completedOrders} selesai`"
@@ -70,6 +73,7 @@
       <KpiCard
         title="Client Aktif"
         :value="activeClients"
+        unit="Instansi"
         :icon-component="Users"
         icon-variant="slate"
         :subtitle="`Dari ${totalClients} entitas terdaftar`"

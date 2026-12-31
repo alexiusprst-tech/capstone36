@@ -113,8 +113,8 @@ class SystemRevisionR1ToR10Test extends TestCase
         $this->role('MARKETING');
         $customerA = Customer::factory()->create(['name' => 'SMPN A']);
         $customerB = Customer::factory()->create(['name' => 'SMPN B']);
-        Product::create(['sku' => 'R5-SKU-A', 'name' => 'Kursi Siswa', 'category' => 'Mebel', 'unit' => 'UNIT', 'stock' => 50]);
-        Product::create(['sku' => 'R5-SKU-B', 'name' => 'Meja Siswa', 'category' => 'Mebel', 'unit' => 'UNIT', 'stock' => 50]);
+        Product::create(['sku' => 'R5-SKU-A', 'name' => 'Kursi Siswa', 'category' => 'Mebel', 'unit' => 'UNIT', 'stock' => 50, 'sell_price' => 100000]);
+        Product::create(['sku' => 'R5-SKU-B', 'name' => 'Meja Siswa', 'category' => 'Mebel', 'unit' => 'UNIT', 'stock' => 50, 'sell_price' => 200000]);
 
         $created = $this->putJson('/api/orders/ORD-REV-R5', [
             'version' => 0,
@@ -151,7 +151,7 @@ class SystemRevisionR1ToR10Test extends TestCase
     {
         $this->role('MARKETING');
         $customer = Customer::factory()->create(['name' => 'SMKN 10 Jakarta']);
-        $product = Product::create(['sku' => 'R6-PROJ', 'name' => 'Proyektor LCD', 'category' => 'Elektronik', 'unit' => 'UNIT', 'stock' => 2, 'hpp' => 3000000]);
+        $product = Product::create(['sku' => 'R6-PROJ', 'name' => 'Proyektor LCD', 'category' => 'Elektronik', 'unit' => 'UNIT', 'stock' => 2, 'hpp' => 3000000, 'sell_price' => 4000000]);
         $supplier = Supplier::create(['code' => 'SUP-R7', 'name' => 'PT Distributor Proyektor', 'is_active' => true]);
 
         $created = $this->putJson('/api/orders/ORD-REV-R6', [

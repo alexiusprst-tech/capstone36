@@ -43,12 +43,13 @@ class ProductController extends Controller
         $query = $archived ? Product::onlyTrashed() : Product::query();
 
         if ($search) {
-            $query->where(function ($q) use ($search) {
-                $q->where('sku', 'like', "%{$search}%")
-                    ->orWhere('name', 'like', "%{$search}%")
-                    ->orWhere('category', 'like', "%{$search}%")
-                    ->orWhere('unit', 'like', "%{$search}%")
-                    ->orWhere('description', 'like', "%{$search}%");
+            $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function ($q) use ($search, $like) {
+                $q->where('sku', $like, "%{$search}%")
+                    ->orWhere('name', $like, "%{$search}%")
+                    ->orWhere('category', $like, "%{$search}%")
+                    ->orWhere('unit', $like, "%{$search}%")
+                    ->orWhere('description', $like, "%{$search}%");
             });
         }
 

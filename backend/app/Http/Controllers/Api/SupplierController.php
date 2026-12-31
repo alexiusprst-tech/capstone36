@@ -41,14 +41,15 @@ class SupplierController extends Controller
         }
 
         if (! empty($search)) {
-            $query->where(function ($q) use ($search) {
-                $q->where('code', 'like', "%{$search}%")
-                    ->orWhere('name', 'like', "%{$search}%")
-                    ->orWhere('address', 'like', "%{$search}%")
-                    ->orWhere('contact_person', 'like', "%{$search}%")
-                    ->orWhere('phone', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%")
-                    ->orWhere('npwp', 'like', "%{$search}%");
+            $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function ($q) use ($search, $like) {
+                $q->where('code', $like, "%{$search}%")
+                    ->orWhere('name', $like, "%{$search}%")
+                    ->orWhere('address', $like, "%{$search}%")
+                    ->orWhere('contact_person', $like, "%{$search}%")
+                    ->orWhere('phone', $like, "%{$search}%")
+                    ->orWhere('email', $like, "%{$search}%")
+                    ->orWhere('npwp', $like, "%{$search}%");
             });
         }
 

@@ -11,7 +11,6 @@ use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -406,7 +405,7 @@ class WarehouseShipmentService
     public function streamReceiptPhotoResponse(SalesOrderShipment $shipment, array $extraHeaders = []): StreamedResponse
     {
         $path = (string) ($shipment->receipt_photo_path ?? '');
-        $disk = Storage::disk('local');
+        $disk = OperationalStorage::privateDisk();
         abort_unless($path !== '' && $disk->exists($path), 404, 'Foto bukti penerimaan tidak tersedia.');
         $mime = $shipment->receipt_photo_mime === 'image/png' ? 'image/png' : 'image/jpeg';
         $extension = $mime === 'image/png' ? 'png' : 'jpg';
@@ -462,7 +461,7 @@ class WarehouseShipmentService
                 $photoMime = null;
 
                 if ($receiptPhoto !== null) {
-                    $stored = $receiptPhoto->store('shipment-receipt-photos', 'local');
+                    $stored = $receiptPhoto->store('shipment-receipt-photos', OperationalStorage::privateDiskName());
                     abort_unless(is_string($stored) && $stored !== '', 503, 'Penyimpanan foto bukti penerimaan gagal. Silakan coba lagi.');
                     $storedPhotoPath = $stored;
                     $photoMime = $receiptPhoto->getMimeType() === 'image/png' ? 'image/png' : 'image/jpeg';
@@ -515,7 +514,7 @@ class WarehouseShipmentService
             });
         } catch (Throwable $error) {
             if ($storedPhotoPath !== null) {
-                Storage::disk('local')->delete($storedPhotoPath);
+                OperationalStorage::privateDisk()->delete($storedPhotoPath);
             }
             throw $error;
         }

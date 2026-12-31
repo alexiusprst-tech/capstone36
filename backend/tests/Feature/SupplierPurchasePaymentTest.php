@@ -61,7 +61,7 @@ class SupplierPurchasePaymentTest extends TestCase
     {
         $customer = Customer::factory()->create(['name' => 'SMAN 7 Jakarta']);
         $sku = 'SUP-PAY-SKU-'.$customer->id;
-        Product::create(['sku' => $sku, 'name' => 'Proyektor HD', 'category' => 'Elektronik', 'unit' => 'UNIT', 'stock' => 0]);
+        Product::create(['sku' => $sku, 'name' => 'Proyektor HD', 'category' => 'Elektronik', 'unit' => 'UNIT', 'stock' => 0, 'sell_price' => 3_000_000]);
 
         Sanctum::actingAs(User::factory()->create(['role' => 'MARKETING']));
         $orderNumber = 'ORD-SUPPAY-'.$customer->id;

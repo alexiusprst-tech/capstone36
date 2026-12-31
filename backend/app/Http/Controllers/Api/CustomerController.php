@@ -20,7 +20,8 @@ class CustomerController extends Controller
         $data = $request->validate(['search' => ['nullable', 'string', 'max:255']]);
         $query = Customer::query()->orderByDesc('id');
         if (($search = trim($data['search'] ?? '')) !== '') {
-            $query->where(fn ($q) => $q->where('name', 'like', '%'.$search.'%')->orWhere('code', 'like', '%'.$search.'%'));
+            $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(fn ($q) => $q->where('name', $like, '%'.$search.'%')->orWhere('code', $like, '%'.$search.'%'));
         }
 
         return response()->json(['data' => $query->get()->map(fn ($customer) => $customer->present())]);

@@ -189,6 +189,10 @@ const handleSubmit = async () => {
 };
 
 const handleLogout = async () => {
-  await logout();
+  try {
+    await logout();
+  } catch {
+    toast.error('Sesi lokal dibersihkan, namun gagal menutup sesi di server.');
+  }
 };
 </script>

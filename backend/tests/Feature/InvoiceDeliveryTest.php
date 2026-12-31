@@ -41,7 +41,7 @@ class InvoiceDeliveryTest extends TestCase
     {
         $number = 'ORD-SEKOLAH-'.$customer->id;
         $sku = 'LCD-'.$customer->id;
-        Product::create(['sku' => $sku, 'name' => 'Monitor ruang komputer', 'category' => 'Elektronik', 'unit' => 'PCS', 'stock' => 5]);
+        Product::create(['sku' => $sku, 'name' => 'Monitor ruang komputer', 'category' => 'Elektronik', 'unit' => 'PCS', 'stock' => 5, 'sell_price' => 2_000_000]);
         Sanctum::actingAs(User::factory()->create(['role' => 'MARKETING']));
         $base = '/api/orders/'.$number;
         $version = $this->putJson($base, [

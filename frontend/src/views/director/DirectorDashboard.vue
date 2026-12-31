@@ -50,6 +50,8 @@
         :icon-component="DollarSign"
         icon-variant="blue"
         :subtitle="`Akumulasi dari ${activeOrdersCount} pesanan proyek`"
+        :trend="`${activeOrdersCount} Proyek Aktif`"
+        :trend-positive="true"
       />
 
       <KpiCard
@@ -58,7 +60,7 @@
         :is-currency="true"
         :icon-component="Wallet"
         icon-variant="green"
-        :subtitle="`${paidPercentage}% tertagih dari total invoice resmi`"
+        :subtitle="`${paidInvoicesCount} dari ${invoices.length} invoice resmi terbayar`"
         :trend="`${paidPercentage}% Lunas`"
         :trend-positive="true"
       />
@@ -69,7 +71,7 @@
         :is-currency="true"
         :icon-component="CreditCard"
         icon-variant="rose"
-        :subtitle="`${unpaidInvoicesCount} invoice aktif (${overdueInvoicesCount} jatuh tempo)`"
+        :subtitle="`${unpaidInvoicesCount} invoice aktif belum lunas`"
         :trend="overdueInvoicesCount > 0 ? `${overdueInvoicesCount} Jatuh Tempo` : 'Terkendali'"
         :trend-positive="overdueInvoicesCount === 0"
       />

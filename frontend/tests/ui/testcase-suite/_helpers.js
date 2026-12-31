@@ -18,9 +18,9 @@ export function uid(prefix = 'QA') {
   return `${prefix}-${Date.now().toString(36).toUpperCase()}-${seq}`;
 }
 
-export async function api(page, method, routePath, data) {
+export async function api(page, method, routePath, data, extraHeaders = {}) {
   return page.evaluate(
-    async ({ method, routePath, data }) => {
+    async ({ method, routePath, data, extraHeaders }) => {
       const token = document.cookie
         .split('; ')
         .find((c) => c.startsWith('XSRF-TOKEN='))
@@ -32,6 +32,7 @@ export async function api(page, method, routePath, data) {
           Accept: 'application/json',
           'Content-Type': 'application/json',
           ...(token ? { 'X-XSRF-TOKEN': decodeURIComponent(token) } : {}),
+          ...(extraHeaders || {}),
         },
         ...(data === undefined ? {} : { body: JSON.stringify(data) }),
       });
@@ -44,7 +45,7 @@ export async function api(page, method, routePath, data) {
       }
       return { status: response.status, ok: response.ok, body };
     },
-    { method, routePath, data },
+    { method, routePath, data, extraHeaders },
   );
 }
 
@@ -162,7 +163,7 @@ export function findInvoiceTokenInMailbox(recipientEmail, orderNumber) {
   if (!mailbox || !fs.existsSync(mailbox)) return null;
   const files = fs
     .readdirSync(mailbox)
-    .filter((f) => f.toLowerCase().startsWith(`${recipientEmail.toLowerCase()}-`))
+    .filter((f) => !recipientEmail || f.toLowerCase().startsWith(`${recipientEmail.toLowerCase()}-`))
     .sort();
   for (const file of files.reverse()) {
     const content = fs.readFileSync(path.join(mailbox, file), 'utf8').replace(/=\r?\n/g, '');
@@ -236,11 +237,19 @@ export async function rejectPurchaseViaApi(whPage, whContext, po, { qty, reason,
 }
 
 export async function settleOrderWithProof(browser, info, finPage, orderNumber, invoice) {
-  const guest = await openGuestPage(browser, info, `/portal?tab=tracking&order=${encodeURIComponent(orderNumber)}`);
+  const portalToken = findInvoiceTokenInMailbox(null, orderNumber);
+  expect(portalToken).toBeTruthy();
+  const authHeaders = { 'X-Customer-Access-Token': portalToken };
+
+  const guest = await openGuestPage(
+    browser,
+    info,
+    `/portal?tab=tracking&order=${encodeURIComponent(orderNumber)}&token=${encodeURIComponent(portalToken)}`,
+  );
   const payInit = await api(guest.page, 'POST', `/public/orders/${encodeURIComponent(orderNumber)}/pay`, {
     method: 'Virtual Account',
     bank: 'bca',
-  });
+  }, authHeaders);
   expect([200, 201]).toContain(payInit.status);
   const ledgerInit = await api(finPage, 'GET', `/orders/${orderNumber}/payments`);
   const paymentId =
@@ -251,7 +260,7 @@ export async function settleOrderWithProof(browser, info, finPage, orderNumber, 
   expect(paymentId).toBeTruthy();
 
   const up = await guest.page.request.post(`/api/public/orders/${encodeURIComponent(orderNumber)}/proof`, {
-    headers: { Accept: 'application/json' },
+    headers: { Accept: 'application/json', ...authHeaders },
     multipart: {
       payment_id: String(paymentId),
       proof: { name: 'bukti-lunas.png', mimeType: 'image/png', buffer: ONE_PIXEL_PNG },

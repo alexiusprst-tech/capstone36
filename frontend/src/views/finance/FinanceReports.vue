@@ -66,35 +66,41 @@
       </div>
 
       <!-- FINANCIAL PERIOD KPI SUMMARY -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div class="ui-panel bg-white p-4 rounded-xl border border-slate-200">
-          <div class="text-xs font-medium text-slate-500">Total Ditagih (Invoice)</div>
-          <div class="mt-1 text-lg font-semibold tabular-nums text-slate-900">
-            Rp {{ kpi.totalInvoiced.toLocaleString('id-ID') }}
-          </div>
-          <div class="mt-0.5 text-xs text-slate-500">{{ periodInvoices.length }} berkas invoice</div>
-        </div>
-        <div class="ui-panel bg-white p-4 rounded-xl border border-slate-200">
-          <div class="text-xs font-medium text-slate-500">Total Kas Diterima</div>
-          <div class="mt-1 text-lg font-semibold tabular-nums text-green-700">
-            Rp {{ kpi.totalReceived.toLocaleString('id-ID') }}
-          </div>
-          <div class="mt-0.5 text-xs text-slate-500">{{ periodPayments.length }} transaksi lunas</div>
-        </div>
-        <div class="ui-panel bg-white p-4 rounded-xl border border-slate-200">
-          <div class="text-xs font-medium text-slate-500">Total Piutang Berjalan</div>
-          <div class="mt-1 text-lg font-semibold tabular-nums text-rose-700">
-            Rp {{ kpi.totalReceivable.toLocaleString('id-ID') }}
-          </div>
-          <div class="mt-0.5 text-xs text-slate-500">{{ periodReceivables.length }} tagihan belum lunas</div>
-        </div>
-        <div class="ui-panel bg-white p-4 rounded-xl border border-slate-200">
-          <div class="text-xs font-medium text-slate-500">Total Belanja PO Supplier</div>
-          <div class="mt-1 text-lg font-semibold tabular-nums text-slate-900">
-            Rp {{ kpi.totalPurchases.toLocaleString('id-ID') }}
-          </div>
-          <div class="mt-0.5 text-xs text-slate-500">{{ periodPurchases.length }} transaksi PO</div>
-        </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard
+          title="Total Ditagih (Invoice)"
+          :value="kpi.totalInvoiced"
+          :is-currency="true"
+          :icon-component="FileText"
+          icon-variant="blue"
+          :subtitle="`${periodInvoices.length} berkas invoice diterbitkan`"
+        />
+        <KpiCard
+          title="Total Kas Diterima"
+          :value="kpi.totalReceived"
+          :is-currency="true"
+          value-variant="green"
+          :icon-component="Wallet"
+          icon-variant="green"
+          :subtitle="`${periodPayments.length} transaksi pembayaran lunas`"
+        />
+        <KpiCard
+          title="Total Piutang Berjalan"
+          :value="kpi.totalReceivable"
+          :is-currency="true"
+          :value-variant="kpi.totalReceivable > 0 ? 'rose' : 'default'"
+          :icon-component="CreditCard"
+          icon-variant="rose"
+          :subtitle="`${periodReceivables.length} tagihan belum lunas`"
+        />
+        <KpiCard
+          title="Total Belanja PO Supplier"
+          :value="kpi.totalPurchases"
+          :is-currency="true"
+          :icon-component="ShoppingBag"
+          icon-variant="slate"
+          :subtitle="`${periodPurchases.length} transaksi PO diterbitkan`"
+        />
       </div>
 
       <!-- TABS -->
@@ -154,12 +160,13 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import AppLayout from '../../components/layout/AppLayout.vue';
+import KpiCard from '../../components/common/KpiCard.vue';
 import StatusBadge from '../../components/common/StatusBadge.vue';
 import { store, storeActions, issuedInvoices } from '../../stores/mockData';
 import { paymentWorkflow } from '../../services/paymentWorkflow';
 import { isWithinDateRange, todayWibDate } from '../../utils/financeSummary';
 import { useToast } from '../../services/toast';
-import { Download, Printer } from 'lucide-vue-next';
+import { Download, Printer, FileText, Wallet, CreditCard, ShoppingBag } from 'lucide-vue-next';
 
 const toast = useToast();
 const selectedCat = ref('Invoice');

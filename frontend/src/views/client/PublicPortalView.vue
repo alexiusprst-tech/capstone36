@@ -1629,7 +1629,11 @@ const authenticatedClient = computed(() => {
 });
 
 const handleClientLogout = async () => {
-  await logout();
+  try {
+    await logout();
+  } catch {
+    toast.error('Sesi lokal dibersihkan, namun gagal menutup sesi di server.');
+  }
 };
 
 // Active tab: 'profile' | 'request' | 'tracking'
@@ -1675,17 +1679,13 @@ const createdOrder = ref(null);
 const catalogSearch = ref('');
 const catalogCategory = ref('');
 
-const defaultMarketingStaff = [
-  { id: 1, name: 'Budi Hartono, S.T.', email: 'marketing@alpharo.co.id', phone: '0812-3456-7890', title: 'Senior Account Executive' },
-  { id: 2, name: 'Ahmad Fauzi', email: 'ahmad.fauzi@alpharo.co.id', phone: '0813-8821-4455', title: 'Marketing Officer' },
-  { id: 3, name: 'Rina Wijaya, S.E.', email: 'rina.wijaya@alpharo.co.id', phone: '0815-9922-3344', title: 'Marketing Representative' },
-  { id: 4, name: 'Siti Rahma', email: 'siti.rahma@alpharo.co.id', phone: '0817-6655-4433', title: 'Education Sector Specialist' },
-];
+const portalMarketingStaff = ref([]);
 
 const marketingOptions = computed(() => {
-  return (store.marketingStaff && store.marketingStaff.length > 0)
-    ? store.marketingStaff
-    : defaultMarketingStaff;
+  if (portalMarketingStaff.value.length > 0) {
+    return portalMarketingStaff.value;
+  }
+  return [{ id: 0, name: 'Tim Marketing CV Alpharo' }];
 });
 
 const form = reactive({
@@ -1741,6 +1741,15 @@ const portalCustomers = computed(() => {
 const loadPublicCustomers = async () => {
   try {
     const { data } = await api.get('/public/customers');
+    if (data?.meta?.total_catalog != null) {
+      catalogTotalAll.value = Number(data.meta.total_catalog);
+    }
+    if (Array.isArray(data?.meta?.marketing_staff) && data.meta.marketing_staff.length > 0) {
+      portalMarketingStaff.value = data.meta.marketing_staff;
+      if (!form.marketingName || !portalMarketingStaff.value.some((m) => m.name === form.marketingName)) {
+        form.marketingName = portalMarketingStaff.value[0].name;
+      }
+    }
     if (Array.isArray(data?.data)) {
       portalCustomersList.value = data.data;
       if (portalCustomersList.value.length > 0) {
@@ -1794,7 +1803,7 @@ const catalogLoading = ref(false);
 const catalogPage = ref(1);
 const catalogLastPage = ref(1);
 const catalogTotalMatched = ref(0);
-const catalogTotalAll = ref(2196);
+const catalogTotalAll = ref(0);
 let catalogDebounceTimer = null;
 
 const availableCategories = computed(() => {

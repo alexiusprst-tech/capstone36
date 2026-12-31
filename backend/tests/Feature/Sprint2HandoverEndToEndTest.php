@@ -428,12 +428,12 @@ class Sprint2HandoverEndToEndTest extends TestCase
         $this->assertNull($arrivedRes->json('data.received_at'));
         $this->assertSame('Lunas', SalesOrder::where('order_number', $orderNumber)->value('status'));
 
-        // 9. CUSTOMER PORTAL (Opsi 1): Open lookup by order number, Verify Access contract, Confirm Receipt Once, Reload Persistence & Cross-Role Visibility
+        // 9. CUSTOMER PORTAL: Masked lookup without token, Verify Access contract, Confirm Receipt Once, Reload Persistence & Cross-Role Visibility
         $this->flushHeaders();
         $this->getJson("/api/public/orders/{$orderNumber}")
             ->assertOk()
-            ->assertJsonPath('data.requiresVerification', false)
-            ->assertJsonPath('data.invoice.invoiceNumber', $invoiceNumber)
+            ->assertJsonPath('data.requiresVerification', true)
+            ->assertJsonPath('data.invoice', null)
             ->assertJsonPath('data.shipment.status', 'Tiba di Lokasi')
             ->assertJsonPath('data.shipment.canConfirmReceipt', true);
 

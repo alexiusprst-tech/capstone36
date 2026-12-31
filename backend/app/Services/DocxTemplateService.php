@@ -26,6 +26,9 @@ class DocxTemplateService
         ?string $docNumber = null,
         ?int $userId = null
     ): OrderDocument {
+        if ($template->file_path) {
+            OperationalStorage::ensureLocal($template->file_path);
+        }
         $sourcePath = $template->master_full_path;
 
         if (! file_exists($sourcePath)) {
@@ -52,6 +55,7 @@ class DocxTemplateService
 
         // Proses penggantian variabel di dalam file docx XML
         $this->replaceVariablesInDocx($targetAbsolutePath, $variables);
+        OperationalStorage::syncToRemote($targetRelativePath);
 
         $fileSize = file_exists($targetAbsolutePath) ? filesize($targetAbsolutePath) : 0;
 
@@ -174,6 +178,9 @@ class DocxTemplateService
         }
 
         $file->move($dir, basename($targetMasterPath));
+        if ($template->file_path) {
+            OperationalStorage::syncToRemote($template->file_path);
+        }
 
         $template->update([
             'file_size' => file_exists($targetMasterPath) ? filesize($targetMasterPath) : null,

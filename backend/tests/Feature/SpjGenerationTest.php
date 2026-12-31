@@ -620,7 +620,7 @@ class SpjGenerationTest extends TestCase
     {
         Sanctum::actingAs(User::factory()->create(['role' => 'MARKETING']));
         Customer::factory()->create(['id' => 22, 'code' => 'CS-B', 'name' => 'Sekolah B']);
-        Product::create(['sku' => 'KOP-ITEM', 'name' => 'Gelas', 'category' => 'Peralatan', 'unit' => 'Buah', 'stock' => 10]);
+        Product::create(['sku' => 'KOP-ITEM', 'name' => 'Gelas', 'category' => 'Peralatan', 'unit' => 'Buah', 'stock' => 10, 'sell_price' => 15000]);
         $details = ['projectId' => 'KOP-NEW', 'projectName' => 'Pengadaan Sekolah B', 'clientName' => 'Sekolah B', 'clientId' => 22,
             'customerProfile' => ['code' => 'CS-B', 'name' => 'Sekolah B', 'orgFullName' => 'SMA Negeri Contoh B', 'province' => 'JAWA TENGAH', 'letterheadAddress' => 'Jalan Sekolah B', 'orgPhone' => '024-123456']];
         $payload = ['version' => 0, 'details' => $details, 'items' => [['sku' => 'KOP-ITEM', 'name' => 'Gelas', 'unit' => 'Buah', 'qty' => 2, 'price' => 15000]]];

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\SpjDocument;
 use App\Models\SpjProject;
+use App\Services\OperationalStorage;
 use App\Services\SpjBundleService;
 use App\Services\SpjDocumentContent;
 use App\Services\SpjLetterhead;
@@ -343,9 +344,14 @@ class SpjController extends Controller
         if ($format === 'original') {
             $source = $doc->source_file_path ?: ($doc->status === 'DOKUMEN_EKSTERNAL' ? $doc->file_path : null);
             abort_unless($source, 404, 'Berkas upload asli belum tersedia.');
+            OperationalStorage::ensureLocal($source);
             $fullPath = config('spj.storage_root').'/'.$source;
         } else {
             abort_unless($doc->status === 'FINAL' && $doc->file_type === 'docx' && $doc->full_path, 404, 'Buat dokumen sebelum mengunduhnya.');
+            $relTarget = $format === 'pdf'
+                ? (string) preg_replace('/\\.docx$/i', '.pdf', (string) $doc->file_path)
+                : (string) $doc->file_path;
+            OperationalStorage::ensureLocal($relTarget);
             $fullPath = $format === 'pdf' ? preg_replace('/\\.docx$/i', '.pdf', $doc->full_path) : $doc->full_path;
         }
         abort_unless($fullPath && is_file($fullPath), 404, 'Berkas dokumen belum tersedia.');

@@ -31,7 +31,7 @@ class Nov20ProcurementStateTest extends TestCase
         $this->travelTo(Carbon::parse('2026-11-20T12:00:00+07:00'));
         $this->role('MARKETING');
         $customer = Customer::factory()->create();
-        Product::create(['sku' => 'NOV20-QC', 'name' => 'Barang QC November', 'unit' => 'PCS', 'category' => 'QA', 'stock' => 2]);
+        Product::create(['sku' => 'NOV20-QC', 'name' => 'Barang QC November', 'unit' => 'PCS', 'category' => 'QA', 'stock' => 2, 'sell_price' => 1000]);
         $this->putJson('/api/orders/ORD-NOV20', ['version' => 0,
             'details' => ['clientId' => $customer->id, 'clientName' => $customer->name, 'projectName' => 'Proyek November'],
             'items' => [['sku' => 'NOV20-QC', 'name' => 'Barang QC November', 'unit' => 'PCS', 'qty' => 10, 'price' => 1000]],

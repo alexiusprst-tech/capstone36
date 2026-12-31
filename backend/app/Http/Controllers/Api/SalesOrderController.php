@@ -16,6 +16,7 @@ use App\Services\FinanceInvoiceDocument;
 use App\Services\InventoryTransaction;
 use App\Services\InvoiceDeliveryService;
 use App\Services\InvoiceEmailSender;
+use App\Services\OperationalStorage;
 use App\Services\OrderProcurement;
 use App\Services\SalesOrderInventory;
 use App\Services\SalesTax;
@@ -151,8 +152,8 @@ class SalesOrderController extends Controller
                     $product = $catalog->get(strtolower($item['sku']));
                     abort_unless($product instanceof Product, 422, 'Semua barang pesanan wajib dipilih dari Master Katalog yang aktif (barang custom tidak diperbolehkan).');
                     abort_if(strcasecmp($product->unit, $item['unit']) !== 0, 422, 'Satuan pesanan harus mengikuti master barang.');
-                    $catalogPrice = (float) ($product->sell_price ?? 0);
-                    $price = $catalogPrice > 0 ? $catalogPrice : (float) $item['price'];
+                    $price = (float) ($product->sell_price ?? 0);
+                    abort_if($price <= 0, 422, "Barang {$product->name} belum memiliki harga jual resmi pada katalog.");
                     $priceCents = (int) round($price * 100);
 
                     return [
@@ -516,21 +517,8 @@ class SalesOrderController extends Controller
         if ($pathsToDelete !== []) {
             $uniquePaths = array_values(array_unique($pathsToDelete));
             DB::afterCommit(static function () use ($uniquePaths): void {
-                $storageRoot = realpath((string) config('spj.storage_root', storage_path('app')));
-                if ($storageRoot === false) {
-                    return;
-                }
                 foreach ($uniquePaths as $relPath) {
-                    if (str_contains($relPath, '..')) {
-                        continue;
-                    }
-                    $candidate = $storageRoot.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $relPath);
-                    if (is_file($candidate)) {
-                        $realFile = realpath($candidate);
-                        if ($realFile !== false && str_starts_with($realFile, $storageRoot.DIRECTORY_SEPARATOR)) {
-                            @unlink($realFile);
-                        }
-                    }
+                    OperationalStorage::deleteEverywhere($relPath);
                 }
             });
         }

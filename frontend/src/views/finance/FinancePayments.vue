@@ -56,31 +56,37 @@
     </div>
 
     <!-- CASHFLOW SUMMARY KPI CARDS -->
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-5">
-      <div class="ui-panel bg-white p-4 rounded-xl border border-slate-200">
-        <div class="text-xs font-medium text-slate-500">Total Kas Masuk (Customer)</div>
-        <div class="mt-1 text-xl font-semibold tabular-nums text-green-700">
-          + Rp {{ cashflowSummary.cashIn.toLocaleString('id-ID') }}
-        </div>
-        <div class="mt-0.5 text-xs text-slate-500">Pelunasan invoice Customer berstatus Lunas</div>
-      </div>
-      <div class="ui-panel bg-white p-4 rounded-xl border border-slate-200">
-        <div class="text-xs font-medium text-slate-500">Total Kas Keluar (PO Supplier)</div>
-        <div class="mt-1 text-xl font-semibold tabular-nums text-rose-700">
-          - Rp {{ cashflowSummary.cashOut.toLocaleString('id-ID') }}
-        </div>
-        <div class="mt-0.5 text-xs text-slate-500">Pembayaran PO Supplier berstatus Lunas</div>
-      </div>
-      <div class="ui-panel bg-white p-4 rounded-xl border border-slate-200">
-        <div class="text-xs font-medium text-slate-500">Arus Kas Bersih (Selisih)</div>
-        <div
-          class="mt-1 text-xl font-semibold tabular-nums"
-          :class="cashflowSummary.netCashflow < 0 ? 'text-rose-700' : 'text-slate-900'"
-        >
-          {{ cashflowSummary.netCashflow < 0 ? '- ' : '' }}Rp {{ Math.abs(cashflowSummary.netCashflow).toLocaleString('id-ID') }}
-        </div>
-        <div class="mt-0.5 text-xs text-slate-500">Kas masuk dikurangi kas keluar</div>
-      </div>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+      <KpiCard
+        title="Total Kas Masuk (Customer)"
+        :value="cashflowSummary.cashIn"
+        :is-currency="true"
+        value-prefix="+"
+        value-variant="green"
+        :icon-component="ArrowDownLeft"
+        icon-variant="green"
+        subtitle="Pelunasan invoice Customer berstatus Lunas"
+      />
+      <KpiCard
+        title="Total Kas Keluar (PO Supplier)"
+        :value="cashflowSummary.cashOut"
+        :is-currency="true"
+        value-prefix="-"
+        value-variant="rose"
+        :icon-component="ArrowUpRight"
+        icon-variant="rose"
+        subtitle="Pembayaran PO Supplier berstatus Lunas"
+      />
+      <KpiCard
+        title="Arus Kas Bersih (Selisih)"
+        :value="Math.abs(cashflowSummary.netCashflow)"
+        :is-currency="true"
+        :value-prefix="cashflowSummary.netCashflow < 0 ? '-' : ''"
+        :value-variant="cashflowSummary.netCashflow < 0 ? 'rose' : 'default'"
+        :icon-component="Wallet"
+        icon-variant="blue"
+        subtitle="Kas masuk dikurangi kas keluar"
+      />
     </div>
 
     <!-- DIRECTION SWITCHER & GATEWAY SUMMARY (FLAT, ANTI BOX-IN-BOX) -->
@@ -451,6 +457,7 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import AppLayout from '../../components/layout/AppLayout.vue';
+import KpiCard from '../../components/common/KpiCard.vue';
 import StatusBadge from '../../components/common/StatusBadge.vue';
 import Modal from '../../components/common/Modal.vue';
 import Drawer from '../../components/common/Drawer.vue';
@@ -460,7 +467,7 @@ import { paymentWorkflow } from '../../services/paymentWorkflow';
 import { purchaseWorkflow } from '../../services/purchaseWorkflow';
 import { orderError } from '../../services/orderWorkflow';
 import { useToast } from '../../services/toast';
-import { Plus, RefreshCw, Search, X } from 'lucide-vue-next';
+import { Plus, RefreshCw, Search, X, ArrowDownLeft, ArrowUpRight, Wallet } from 'lucide-vue-next';
 import { computeNetCashflow } from '../../utils/financeSummary';
 
 const toast = useToast();

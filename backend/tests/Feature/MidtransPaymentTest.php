@@ -50,7 +50,7 @@ class MidtransPaymentTest extends TestCase
     {
         $customer = Customer::factory()->create(['name' => 'SMAN 14 Jakarta', 'email' => $email]);
         $sku = 'MT-ITEM-'.$customer->id;
-        Product::create(['sku' => $sku, 'name' => 'Proyektor Kelas', 'category' => 'Elektronik', 'unit' => 'UNIT', 'stock' => 10]);
+        Product::create(['sku' => $sku, 'name' => 'Proyektor Kelas', 'category' => 'Elektronik', 'unit' => 'UNIT', 'stock' => 10, 'sell_price' => $unitPrice]);
 
         Sanctum::actingAs(User::factory()->create(['role' => 'MARKETING']));
         $number = 'ORD-MT-'.$customer->id;
@@ -505,7 +505,35 @@ class MidtransPaymentTest extends TestCase
 
     public function test_zero_amount_invoice_and_unauthorized_roles_are_rejected(): void
     {
-        ['order' => $zeroOrder, 'token' => $zeroToken] = $this->issuedOrder(unitPrice: 0);
+        $customer = Customer::factory()->create(['name' => 'SMAN Zero Test', 'email' => 'zero@sekolah.test']);
+        $zeroOrder = SalesOrder::forceCreate([
+            'order_number' => 'ORD-ZERO-'.$customer->id,
+            'customer_id' => $customer->id,
+            'created_by' => $this->finance->id,
+            'status' => 'Menunggu Pembayaran',
+            'version' => 1,
+            'details' => ['clientId' => $customer->id, 'clientName' => $customer->name, 'projectName' => 'Zero Invoice'],
+            'items' => [],
+            'history' => [],
+            'subtotal' => 0,
+            'tax' => 0,
+            'grand_total' => 0,
+            'invoice' => [
+                'invoiceNumber' => 'INV-ZERO-'.$customer->id,
+                'invoiceDate' => '2026-11-23',
+                'dueDate' => '2026-11-30',
+                'totalAmount' => 0,
+                'paidAmount' => 0,
+                'remainingAmount' => 0,
+                'status' => 'Belum Dibayar',
+            ],
+        ]);
+        Sanctum::actingAs($this->finance);
+        $this->postJson('/api/orders/'.$zeroOrder->order_number.'/invoice/delivery')->assertOk();
+        $emailBody = $this->outbox->messages()->last()->getOriginalMessage()->getTextBody();
+        preg_match('#/invoice-access/([a-f0-9]{64})#', $emailBody, $matches);
+        $zeroToken = $matches[1] ?? '';
+
         $this->postJson('/api/orders/'.$zeroOrder->order_number.'/payments/instruction', [
             'method' => 'QRIS',
         ])->assertUnprocessable();
@@ -530,7 +558,7 @@ class MidtransPaymentTest extends TestCase
     {
         $customer = Customer::factory()->create(['name' => 'SMPN 5 Jakarta', 'email' => 'keuangan@smpn5.test']);
         $sku = 'PORTAL-SKU-'.$customer->id;
-        Product::create(['sku' => $sku, 'name' => 'Laptop Guru', 'category' => 'Elektronik', 'unit' => 'UNIT', 'stock' => 5]);
+        Product::create(['sku' => $sku, 'name' => 'Laptop Guru', 'category' => 'Elektronik', 'unit' => 'UNIT', 'stock' => 5, 'sell_price' => 3_000_000]);
 
         Sanctum::actingAs(User::factory()->create(['role' => 'MARKETING']));
         $orderNumber = 'ORD-PORTAL-'.$customer->id;
@@ -597,11 +625,11 @@ class MidtransPaymentTest extends TestCase
         $this->assertNotEmpty($tokenMatches[1] ?? null);
         $customerHeaders = ['X-Customer-Access-Token' => $tokenMatches[1]];
 
-        // Under Opsi 1 (open lookup by order number), once Finance has delivered the invoice, looking up by order number exposes the delivered invoice directly.
+        // Anonymous lookup by order number hides invoice until customer verifies with active delivery token (anti-BOLA/IDOR)
         $this->getJson('/api/public/orders/'.$orderNumber)->assertOk()
-            ->assertJsonPath('data.requiresVerification', false)
+            ->assertJsonPath('data.requiresVerification', true)
             ->assertJsonPath('data.invoiceSent', true)
-            ->assertJsonPath('data.invoice.invoiceNumber', $order->invoice['invoiceNumber']);
+            ->assertJsonPath('data.invoice', null);
 
         $this->getJson('/api/public/orders/'.$orderNumber, $customerHeaders)->assertOk()
             ->assertJsonPath('data.invoiceSent', true)

@@ -41,7 +41,7 @@ class Caps23ApprovalCasesTest extends TestCase
         $this->travelTo(Carbon::parse('2026-11-20T09:00:00+07:00'));
         $marketing = $this->role('MARKETING');
         $customer = Customer::factory()->create(['name' => 'SMK Pengadaan QA']);
-        Product::create(['sku' => 'CAPS23-LAPTOP', 'name' => 'Laptop Laboratorium QA', 'unit' => 'PCS', 'category' => 'QA', 'stock' => $stock]);
+        Product::create(['sku' => 'CAPS23-LAPTOP', 'name' => 'Laptop Laboratorium QA', 'unit' => 'PCS', 'category' => 'QA', 'stock' => $stock, 'sell_price' => $price]);
         $saved = $this->putJson('/api/orders/ORD-CAPS23-QA', ['version' => 0,
             'details' => ['clientId' => $customer->id, 'clientName' => $customer->name, 'projectName' => 'Pengadaan Laboratorium QA', 'date' => '2026-11-20'],
             'items' => [['sku' => 'CAPS23-LAPTOP', 'name' => 'Laptop Laboratorium QA', 'unit' => 'PCS', 'qty' => $qty, 'price' => $price]],
@@ -186,8 +186,8 @@ class Caps23ApprovalCasesTest extends TestCase
     {
         $marketing = $this->role('MARKETING');
         $customer = Customer::factory()->create(['name' => 'SMK Pengadaan QA Multi']);
-        Product::create(['sku' => 'CAPS23-LAPTOP', 'name' => 'Laptop QA', 'unit' => 'UNIT', 'category' => 'QA', 'stock' => 5]);
-        Product::create(['sku' => 'CAPS23-MONITOR', 'name' => 'Monitor QA', 'unit' => 'PCS', 'category' => 'QA', 'stock' => 0]);
+        Product::create(['sku' => 'CAPS23-LAPTOP', 'name' => 'Laptop QA', 'unit' => 'UNIT', 'category' => 'QA', 'stock' => 5, 'sell_price' => 1_000_000]);
+        Product::create(['sku' => 'CAPS23-MONITOR', 'name' => 'Monitor QA', 'unit' => 'PCS', 'category' => 'QA', 'stock' => 0, 'sell_price' => 100_000]);
         $saved = $this->putJson('/api/orders/ORD-CAPS23-SHORT', [
             'version' => 0,
             'details' => ['clientId' => $customer->id, 'clientName' => $customer->name, 'projectName' => 'Multi Baris QA', 'date' => '2026-11-20'],

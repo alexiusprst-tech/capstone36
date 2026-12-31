@@ -1474,14 +1474,23 @@ const saveHandlers = {
   hasil_pemeriksaan: (notify = true) => persistDocumentForm('hasil_pemeriksaan', hasilPemeriksaanForm.value, 'Dokumen Hasil Pemeriksaan berhasil disimpan.', notify),
   bast_sekolah: (notify = true) => persistDocumentForm('bast_sekolah', bastSekolahForm.value, 'Dokumen BAST Sekolah berhasil disimpan.', notify),
   bast_company: (notify = true) => persistDocumentForm('bast_company', bastCompanyForm.value, 'Dokumen BAST Perusahaan berhasil disimpan.', notify),
-  surat_jalan: (notify = true) => {
+  surat_jalan: async (notify = true) => {
     const form = JSON.parse(JSON.stringify(suratJalanForm.value));
-    return persistDocumentForm('surat_jalan', form, 'Dokumen Surat Jalan berhasil disimpan.', notify, {
+    const res = await persistDocumentForm('surat_jalan', form, 'Dokumen Surat Jalan berhasil disimpan.', notify, {
       warehouse_data: {
         ...activeProject.value?.warehouse_data,
         driver_name: form.nama_supir,
       },
     });
+    if (res?.success !== false) {
+      if (projectForm.value?.warehouse_data) {
+        projectForm.value.warehouse_data.driver_name = form.nama_supir || '';
+      }
+      if (activeProject.value?.warehouse_data) {
+        activeProject.value.warehouse_data.driver_name = form.nama_supir || '';
+      }
+    }
+    return res;
   },
   faktur: async (notify = true) => {
     if (!linkedOrder.value) recalculateFaktur();

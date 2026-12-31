@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\InventoryMovement;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class InventoryMovementController extends Controller
 {
@@ -20,9 +21,10 @@ class InventoryMovementController extends Controller
         $query = InventoryMovement::with('actor:id,name');
         if (! empty($validated['search'])) {
             $search = $validated['search'];
-            $query->where(fn ($q) => $q->where('sku_snapshot', 'like', "%{$search}%")
-                ->orWhere('name_snapshot', 'like', "%{$search}%")
-                ->orWhere('reference_id', 'like', "%{$search}%"));
+            $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(fn ($q) => $q->where('sku_snapshot', $like, "%{$search}%")
+                ->orWhere('name_snapshot', $like, "%{$search}%")
+                ->orWhere('reference_id', $like, "%{$search}%"));
         }
         foreach (['type', 'product_id'] as $filter) {
             if (! empty($validated[$filter])) {

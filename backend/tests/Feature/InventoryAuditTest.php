@@ -67,7 +67,7 @@ class InventoryAuditTest extends TestCase
     public function test_spj_value_follows_the_latest_saved_order_and_cannot_forge_payment(): void
     {
         Sanctum::actingAs(User::factory()->create(['role' => 'MARKETING']));
-        Product::create(['sku' => 'SYNC', 'name' => 'Barang', 'category' => 'QA', 'unit' => 'PCS', 'stock' => 10]);
+        Product::create(['sku' => 'SYNC', 'name' => 'Barang', 'category' => 'QA', 'unit' => 'PCS', 'stock' => 10, 'sell_price' => 100000]);
         $customer = Customer::factory()->create(['name' => 'Customer QA']);
         $payload = ['version' => 0, 'details' => ['clientId' => $customer->id, 'clientName' => 'Customer QA', 'projectName' => 'Proyek', 'projectId' => 'QA-SYNC'], 'items' => [['sku' => 'SYNC', 'name' => 'Barang', 'unit' => 'PCS', 'qty' => 1, 'price' => 100000]]];
         $saved = $this->putJson('/api/orders/QA-SYNC-ORDER', $payload)->assertOk();
