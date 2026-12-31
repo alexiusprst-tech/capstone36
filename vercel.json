@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "https://caps-erp.fly.dev/$1"
+    }
+  ]
+}

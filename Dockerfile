@@ -38,8 +38,8 @@ ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
 RUN useradd -m -u 1000 user \
     && sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf \
     && sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf \
-    && sed -ri -e 's/Listen 80/Listen 7860/g' /etc/apache2/ports.conf \
-    && sed -ri -e 's/<VirtualHost \*:80>/<VirtualHost *:7860>/g' /etc/apache2/sites-available/000-default.conf \
+    && sed -ri -e 's/Listen 80/Listen 8080/g' /etc/apache2/ports.conf \
+    && sed -ri -e 's/<VirtualHost \*:80>/<VirtualHost *:8080>/g' /etc/apache2/sites-available/000-default.conf \
     && printf 'ServerName localhost\n<Directory %s>\n    Options -Indexes +FollowSymLinks\n    AllowOverride All\n    Require all granted\n</Directory>\n' "${APACHE_DOCUMENT_ROOT}" > /etc/apache2/conf-available/laravel.conf \
     && a2enconf laravel \
     && mkdir -p /var/run/apache2 /var/lock/apache2 /var/log/apache2 \
@@ -63,5 +63,5 @@ RUN sed -i 's/\r$//' /usr/local/bin/start.sh \
     && chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache
 
 USER 1000
-EXPOSE 7860
+EXPOSE 8080
 CMD ["/usr/local/bin/start.sh"]

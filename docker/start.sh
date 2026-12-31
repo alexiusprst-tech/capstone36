@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PORT="${PORT:-7860}"
-if [ "${PORT}" != "7860" ] && [ -w /etc/apache2/ports.conf ]; then
+PORT="${PORT:-8080}"
+if [ "${PORT}" != "8080" ] && [ -w /etc/apache2/ports.conf ]; then
   sed -ri "s/Listen [0-9]+/Listen ${PORT}/g" /etc/apache2/ports.conf
   sed -ri "s/<VirtualHost \*:[0-9]+>/<VirtualHost *:${PORT}>/g" /etc/apache2/sites-available/000-default.conf
 fi
