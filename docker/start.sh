@@ -8,8 +8,9 @@ if [ "${PORT}" != "8080" ] && [ -w /etc/apache2/ports.conf ]; then
 fi
 
 rm -f /var/www/html/public/hot 2>/dev/null || true
+rm -f /var/www/html/bootstrap/cache/*.php 2>/dev/null || true
 
-php artisan package:discover --ansi || true
+php artisan package:discover --ansi
 php artisan config:clear
 php artisan route:clear
 php artisan view:clear

@@ -6,8 +6,8 @@ RUN npm ci
 COPY frontend/ ./
 RUN mkdir -p /app/backend/public && npm run build
 
-# Stage 2: PHP 8.3 + Apache runtime for Laravel 13
-FROM php:8.3-apache
+# Stage 2: PHP 8.4 + Apache runtime for Laravel 13
+FROM php:8.4-apache
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
