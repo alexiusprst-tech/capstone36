@@ -26,8 +26,7 @@ class InvoicePaymentService
 
     public static function manualDemoEnabled(): bool
     {
-        return app()->environment('local', 'testing')
-            && ! config('services.midtrans.is_production')
+        return ! config('services.midtrans.is_production')
             && (bool) config('services.midtrans.manual_demo');
     }
 
