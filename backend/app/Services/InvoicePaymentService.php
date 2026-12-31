@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -86,7 +87,7 @@ class InvoicePaymentService
                     && ($payment->va_number || $payment->qris_url || $payment->qris_string)
                     && $payment->amount === (int) ($locked->invoice['totalAmount'] ?? $locked->grand_total),
                     409, 'Instruksi pembayaran sudah tidak aktif atau tagihan berubah. Muat ulang invoice.');
-                $stored = $file->store('invoice-payment-proofs', OperationalStorage::privateDiskName());
+                $stored = $file->store('invoice-payment-proofs', 'local');
                 abort_unless(is_string($stored) && $stored !== '', 503, 'Penyimpanan bukti pembayaran gagal. Silakan coba lagi.');
                 $path = $stored;
                 $payment->update(['requires_manual_review' => true]);
@@ -98,7 +99,7 @@ class InvoicePaymentService
             });
         } catch (Throwable $error) {
             if ($path !== null) {
-                OperationalStorage::privateDisk()->delete($path);
+                Storage::disk('local')->delete($path);
             }
             throw $error;
         }
@@ -768,13 +769,13 @@ class InvoicePaymentService
         $providerActor = config('services.midtrans.is_production') ? 'Midtrans' : 'Midtrans Sandbox';
         $order->history = [...($order->history ?? []), [
             'id' => $order->version,
-            'stage' => $actor ? 'Pelunasan Manual · Demo' : 'Pembayaran Terverifikasi (Midtrans)',
+            'stage' => $actor ? 'Pelunasan Terverifikasi (Bukti Pembayaran)' : 'Pembayaran Terverifikasi (Midtrans)',
             'userId' => $actor?->id,
             'user' => $actor?->name ?? $providerActor,
             'role' => $actor ? 'FINANCE' : 'SYSTEM',
             'timestamp' => now()->toIso8601String(),
             'status' => 'completed',
-            'notes' => $actor ? 'Finance menandai invoice '.$payment->invoice_number.' lunas secara manual untuk demo.'
+            'notes' => $actor ? 'Finance memverifikasi bukti pembayaran dan menandai invoice '.$payment->invoice_number.' lunas.'
                 : "Pembayaran {$payment->payment_method} (".strtoupper($payment->payment_channel).') sebesar Rp '.number_format($payment->amount, 0, ',', '.')." terverifikasi lunas. Ref: {$payment->provider_order_id}.",
         ]];
         $order->save();
