@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PORT="${PORT:-8080}"
-sed -ri "s/Listen [0-9]+/Listen ${PORT}/g" /etc/apache2/ports.conf
-sed -ri "s/<VirtualHost \*:[0-9]+>/<VirtualHost *:${PORT}>/g" /etc/apache2/sites-available/000-default.conf
+PORT="${PORT:-7860}"
+if [ "${PORT}" != "7860" ] && [ -w /etc/apache2/ports.conf ]; then
+  sed -ri "s/Listen [0-9]+/Listen ${PORT}/g" /etc/apache2/ports.conf
+  sed -ri "s/<VirtualHost \*:[0-9]+>/<VirtualHost *:${PORT}>/g" /etc/apache2/sites-available/000-default.conf
+fi
 
-rm -f /var/www/html/public/hot
+rm -f /var/www/html/public/hot 2>/dev/null || true
 
 php artisan package:discover --ansi || true
 php artisan config:clear
