@@ -65,8 +65,6 @@ class SpjBundleService
 
         $bundleHash = substr(hash('sha256', implode('|', $hashParts)), 0, 20);
         $slug = Str::slug($project->project_id);
-        $bundleRel = "generated_docs/spj/{$slug}/bundle/spj_gabungan_{$slug}_{$bundleHash}.{$format}";
-        OperationalStorage::ensureLocal($bundleRel);
         $bundleDir = rtrim((string) config('spj.storage_root'), '/\\').'/generated_docs/spj/'.$slug.'/bundle';
         File::ensureDirectoryExists($bundleDir);
 
@@ -80,7 +78,6 @@ class SpjBundleService
                     $this->mergeDocxFiles($sources, $tmp);
                 }
                 File::move($tmp, $targetPath);
-                OperationalStorage::syncToRemote($bundleRel);
             } finally {
                 if (is_file($tmp)) {
                     File::delete($tmp);
@@ -107,9 +104,6 @@ class SpjBundleService
         // If Administrasi uploaded an external scan/file for this document, honor it when compatible
         if ($doc->status === 'DOKUMEN_EKSTERNAL') {
             $extRel = $doc->source_file_path ?: $doc->file_path;
-            if ($extRel) {
-                OperationalStorage::ensureLocal($extRel);
-            }
             $extAbs = $extRel ? $root.'/'.$extRel : null;
             if ($extAbs && is_file($extAbs)) {
                 $ext = strtolower(pathinfo($extAbs, PATHINFO_EXTENSION));

@@ -141,7 +141,7 @@ class CustomerPortalPrivacyAndReceiptTest extends TestCase
         );
     }
 
-    public function test_public_tracking_masks_sensitive_order_details_until_customer_is_authorized(): void
+    public function test_public_tracking_opens_full_order_details_directly_by_order_number_under_opsi_1(): void
     {
         SalesOrderShipment::create([
             'shipment_number' => 'SHP-20261127-0001',
@@ -156,32 +156,19 @@ class CustomerPortalPrivacyAndReceiptTest extends TestCase
             'dispatched_at' => now()->subHour(),
         ]);
 
-        // Anonymous lookup by order number exposes only general masked tracking (anti-BOLA/IDOR)
         $this->getJson('/api/public/orders/'.$this->orderA->order_number)
             ->assertOk()
-            ->assertJsonPath('data.authorized', false)
-            ->assertJsonPath('data.accessLevel', 'public_tracking')
-            ->assertJsonPath('data.requiresVerification', true)
-            ->assertJsonPath('data.order.orderNumber', 'ORD-2026-SYNA')
-            ->assertJsonPath('data.order.projectId', 'PRJ-2026-SYNA')
-            ->assertJsonPath('data.order.clientName', null)
-            ->assertJsonPath('data.invoiceSent', true)
-            ->assertJsonPath('data.invoice', null)
-            ->assertJsonPath('data.payment', null)
-            ->assertJsonPath('data.shipment.status', 'Dikirim')
-            ->assertJsonPath('data.shipment.trackingNumber', 'ORD-2026-SYNA')
-            ->assertJsonPath('data.shipment.destinationAddress', null);
-
-        // Authorized lookup with active delivery token unlocks full invoice, payment, and destination details
-        $this->getJson('/api/public/orders/'.$this->orderA->order_number, [
-            'X-Customer-Access-Token' => $this->tokenA,
-        ])->assertOk()
             ->assertJsonPath('data.authorized', true)
             ->assertJsonPath('data.accessLevel', 'customer_owner')
             ->assertJsonPath('data.requiresVerification', false)
+            ->assertJsonPath('data.order.orderNumber', 'ORD-2026-SYNA')
+            ->assertJsonPath('data.order.projectId', 'PRJ-2026-SYNA')
             ->assertJsonPath('data.order.clientName', 'SMAN 1 Jakarta Pusat')
+            ->assertJsonPath('data.invoiceSent', true)
             ->assertJsonPath('data.invoice.invoiceNumber', 'INV-2026-SYNA')
             ->assertJsonPath('data.payment.vaNumber', '778899001122')
+            ->assertJsonPath('data.shipment.status', 'Dikirim')
+            ->assertJsonPath('data.shipment.trackingNumber', 'ORD-2026-SYNA')
             ->assertJsonPath('data.shipment.destinationAddress', $this->customerA->address);
     }
 
@@ -286,12 +273,11 @@ class CustomerPortalPrivacyAndReceiptTest extends TestCase
 
         $this->getJson('/api/public/orders/ORD-LEGACY-SYNA')
             ->assertOk()
-            ->assertJsonPath('data.authorized', false)
-            ->assertJsonPath('data.requiresVerification', true)
+            ->assertJsonPath('data.authorized', true)
             ->assertJsonPath('data.order.projectId', 'PR-LEGACY-SYNA')
-            ->assertJsonPath('data.order.clientName', null)
-            ->assertJsonPath('data.order.grandTotal', null)
-            ->assertJsonPath('data.order.items', []);
+            ->assertJsonPath('data.order.clientName', 'SMAN 1 Jakarta Pusat')
+            ->assertJsonPath('data.order.grandTotal', 12500000)
+            ->assertJsonPath('data.order.items.0.name', 'Meja Praktikum Kimia');
 
         // Plain email credentials on /verify-access are rejected (403)
         $this->postJson('/api/public/orders/ORD-LEGACY-SYNA/verify-access', [
@@ -322,18 +308,12 @@ class CustomerPortalPrivacyAndReceiptTest extends TestCase
         Auth::shouldUse('web');
 
         $urlA = '/api/public/orders/'.$this->orderA->order_number;
-        $authHeaders = ['X-Customer-Access-Token' => $this->tokenA];
 
-        // 0. Unauthenticated confirm-receipt without token/owner session is rejected (403)
-        $this->postJson($urlA.'/confirm-receipt', [
-            'recipient_name' => 'Anonim Tanpa Token',
-        ])->assertForbidden();
-
-        // 1. Before Warehouse dispatches, authorized Customer cannot confirm receipt (409)
+        // 1. Before Warehouse dispatches, Customer cannot confirm receipt (409)
         $this->postJson($urlA.'/confirm-receipt', [
             'recipient_name' => 'Bpk. Supriyadi',
             'receipt_notes' => 'Coba konfirmasi sebelum dikirim.',
-        ], $authHeaders)->assertConflict();
+        ])->assertConflict();
 
         // 2. Shipment is dispatched by Warehouse ('Dikirim')
         SalesOrderShipment::create([
@@ -349,11 +329,11 @@ class CustomerPortalPrivacyAndReceiptTest extends TestCase
             'dispatched_at' => now()->subMinutes(45),
         ]);
 
-        // 3. Authorized Customer confirms receipt ONCE with receipt photo -> server timestamp recorded, status becomes Diterima / Selesai
+        // 3. Customer confirms receipt ONCE with receipt photo -> server timestamp recorded, status becomes Diterima / Selesai
         $confirmed = $this->post($urlA.'/confirm-receipt', [
             'recipient_name' => 'Bpk. Supriyadi (Wakasek Sarpras)',
             'receipt_photo' => UploadedFile::fake()->image('bukti-terima-sekolah.jpg', 640, 480),
-        ], ['Accept' => 'application/json', ...$authHeaders])->assertOk()
+        ], ['Accept' => 'application/json'])->assertOk()
             ->assertJsonPath('data.order.status', 'Selesai')
             ->assertJsonPath('data.shipment.status', 'Diterima')
             ->assertJsonPath('data.shipment.receivedByName', 'Bpk. Supriyadi (Wakasek Sarpras)');
@@ -362,17 +342,16 @@ class CustomerPortalPrivacyAndReceiptTest extends TestCase
         $receiptPhotoUrl = (string) $confirmed->json('data.shipment.receiptPhotoUrl');
         $this->assertNotEmpty($receivedAt);
         $this->assertNotEmpty($receiptPhotoUrl);
-        $this->get($urlA.'/receipt-photo')->assertForbidden();
         $this->get($receiptPhotoUrl)->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
 
         // 4. Duplicate confirmation attempt is rejected (409) & original timestamp stays immutable
         $this->travel(5)->minutes();
         $this->postJson($urlA.'/confirm-receipt', [
             'recipient_name' => 'Bpk. Supriyadi Kedua',
-        ], $authHeaders)->assertConflict();
+        ])->assertConflict();
 
-        // 5. Reloading portal with customer token retains exact server timestamp & receiver data
-        $this->getJson($urlA, $authHeaders)->assertOk()
+        // 5. Reloading portal retains exact server timestamp & receiver data
+        $this->getJson($urlA)->assertOk()
             ->assertJsonPath('data.shipment.status', 'Diterima')
             ->assertJsonPath('data.shipment.receivedAt', $receivedAt)
             ->assertJsonPath('data.shipment.receivedByName', 'Bpk. Supriyadi (Wakasek Sarpras)');

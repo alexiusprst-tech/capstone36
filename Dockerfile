@@ -22,11 +22,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libfreetype6-dev \
     libicu-dev \
     libonig-dev \
-    && install -d /usr/share/postgresql-common/pgdg \
-    && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
-    && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends postgresql-client-17 \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install -j$(nproc) pdo pdo_pgsql pgsql pdo_mysql gd zip bcmath intl mbstring opcache \
     && a2enmod rewrite headers \
@@ -55,11 +50,15 @@ COPY backend/ ./
 COPY --from=frontend-builder /app/backend/public/build ./public/build
 COPY docker/start.sh /usr/local/bin/start.sh
 
-RUN sed -i 's/\r$//' /usr/local/bin/start.sh \
+# Keep a clean copy of master/blank templates to seed the mounted Fly Volume on first boot
+RUN mkdir -p /var/www/html/storage_templates_seed \
+    && cp -r storage/app/templates/. /var/www/html/storage_templates_seed/ || true \
+    && sed -i 's/\r$//' /usr/local/bin/start.sh \
     && chmod +x /usr/local/bin/start.sh \
     && rm -f /var/www/html/public/hot \
+    && rm -f /var/www/html/bootstrap/cache/*.php \
     && mkdir -p storage/framework/sessions storage/framework/views storage/framework/cache/data storage/logs storage/app/private storage/app/generated_docs storage/app/templates bootstrap/cache \
-    && chown -R 1000:1000 /var/www/html/storage /var/www/html/bootstrap/cache \
+    && chown -R 1000:1000 /var/www/html/storage /var/www/html/bootstrap/cache /var/www/html/storage_templates_seed \
     && chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache
 
 USER 1000

@@ -209,9 +209,6 @@ class SpjReadiness
             return null;
         }
         $path = $external ? ($document->source_file_path ?: $document->file_path) : $document->file_path;
-        if ($path) {
-            OperationalStorage::ensureLocal($path);
-        }
         $absolute = config('spj.storage_root').'/'.$path;
         if (! $path || ! is_file($absolute) || ! ($digest = hash_file('sha256', $absolute))) {
             return null;

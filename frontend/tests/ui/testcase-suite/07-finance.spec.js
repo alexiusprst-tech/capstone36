@@ -11,7 +11,6 @@ import {
   ensureCustomer,
   ensureProduct,
   fetchBinaryStatus,
-  findInvoiceTokenInMailbox,
   mailboxHasRecipient,
   openGuestPage,
   openStaffPage,
@@ -280,19 +279,12 @@ test.describe('Sheet 07 — Modul Finance (Supplier, PO Transfer & Diskon, Pemba
     expect(inv.status).toBe(200);
     const actualInvNumber = inv.body.data.invoice.invoiceNumber;
     await deliverInvoice(fin.page, ord.orderNumber);
-    const portalToken = findInvoiceTokenInMailbox(cust.email, ord.orderNumber);
-    expect(portalToken).toBeTruthy();
-    const authHeaders = { 'X-Customer-Access-Token': portalToken };
 
-    const guest = await openGuestPage(
-      browser,
-      info,
-      `/portal?tab=tracking&order=${encodeURIComponent(ord.orderNumber)}&token=${encodeURIComponent(portalToken)}`,
-    );
+    const guest = await openGuestPage(browser, info, `/portal?tab=tracking&order=${encodeURIComponent(ord.orderNumber)}`);
     const payInit = await api(guest.page, 'POST', `/public/orders/${encodeURIComponent(ord.orderNumber)}/pay`, {
       method: 'Virtual Account',
       bank: 'bca',
-    }, authHeaders);
+    });
     expect([200, 201]).toContain(payInit.status);
     const ledgerInit = await api(fin.page, 'GET', `/orders/${ord.orderNumber}/payments`);
     const paymentId =
@@ -302,7 +294,7 @@ test.describe('Sheet 07 — Modul Finance (Supplier, PO Transfer & Diskon, Pemba
     expect(paymentId).toBeTruthy();
 
     const up1 = await guest.page.request.post(`/api/public/orders/${encodeURIComponent(ord.orderNumber)}/proof`, {
-      headers: { Accept: 'application/json', ...authHeaders },
+      headers: { Accept: 'application/json' },
       multipart: {
         payment_id: String(paymentId),
         proof: { name: 'blur.png', mimeType: 'image/png', buffer: ONE_PIXEL_PNG },
@@ -323,7 +315,7 @@ test.describe('Sheet 07 — Modul Finance (Supplier, PO Transfer & Diskon, Pemba
 
     // Customer unggah ulang bukti valid, lalu Finance setujui menjadi Lunas
     const up2 = await guest.page.request.post(`/api/public/orders/${encodeURIComponent(ord.orderNumber)}/proof`, {
-      headers: { Accept: 'application/json', ...authHeaders },
+      headers: { Accept: 'application/json' },
       multipart: {
         payment_id: String(paymentId),
         proof: { name: 'jelas.png', mimeType: 'image/png', buffer: ONE_PIXEL_PNG },

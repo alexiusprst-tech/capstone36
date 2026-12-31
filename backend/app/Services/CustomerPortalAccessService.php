@@ -203,43 +203,6 @@ class CustomerPortalAccessService
         ]);
     }
 
-    public function isAuthorizedForProofFile(Request $request, SalesOrder $order, InvoicePaymentProof $proof): bool
-    {
-        if ($this->resolveAuthorizedOrderContext($request, $order)['authorized']) {
-            return true;
-        }
-
-        $token = $this->extractToken($request);
-        if ($token === null || ! str_starts_with($token, self::TOKEN_PREFIX)) {
-            return false;
-        }
-
-        $payload = $this->verifySignedPayload($token);
-        if (! $payload || ($payload['typ'] ?? null) !== 'proof_file') {
-            return false;
-        }
-
-        if ((int) ($payload['oid'] ?? 0) !== (int) $order->id
-            || (int) ($payload['cid'] ?? -1) !== (int) ($order->customer_id ?? 0)
-            || (int) ($payload['pid'] ?? 0) !== (int) $proof->id
-            || ! hash_equals(substr(hash('sha256', (string) $proof->file_path), 0, 24), (string) ($payload['fph'] ?? ''))) {
-            return false;
-        }
-
-        $did = (int) ($payload['did'] ?? 0);
-        $dth = (string) ($payload['dth'] ?? '');
-
-        return $did > 0 && $this->findActiveDeliveryByIdAndHash($order, $did, $dth) !== null;
-    }
-
-    public function isAuthorizedForLegacyProject(Request $request, SpjProject $project): bool
-    {
-        $customer = $this->resolveLegacyCustomer($project);
-        $user = $request->user('sanctum') ?? $request->user();
-
-        return $this->isAuthenticatedCustomerOwner($user, $customer?->id, $customer);
-    }
-
     public function buildOrderDeliveryCookieValue(Request $request, SalesOrder $order, string $plainHexToken): string
     {
         $existing = $this->readSignedCookieTokens($request);

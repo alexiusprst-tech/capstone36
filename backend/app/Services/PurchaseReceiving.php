@@ -126,7 +126,7 @@ class PurchaseReceiving
             foreach ($proofFiles as $proofFile) {
                 $extension = strtolower($proofFile->getClientOriginalExtension() ?: $proofFile->extension() ?: 'jpg');
                 $storedPhotos[] = [
-                    'path' => $proofFile->storeAs('purchase-receipt-photos', $safeCode.'_'.Str::uuid().'.'.$extension, OperationalStorage::privateDiskName()),
+                    'path' => $proofFile->storeAs('purchase-receipt-photos', $safeCode.'_'.Str::uuid().'.'.$extension, 'local'),
                     'name' => $proofFile->getClientOriginalName(),
                     'mime' => $proofFile->getMimeType() ?: 'image/jpeg',
                 ];

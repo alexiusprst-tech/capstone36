@@ -13,14 +13,13 @@ use App\Models\Supplier;
 use App\Models\WarehouseRequest;
 use App\Services\DocumentNumberGenerator;
 use App\Services\InventoryTransaction;
-use App\Services\OperationalStorage;
 use App\Services\OrderProcurement;
 use App\Services\PurchaseReceiving;
 use App\Services\SalesOrderInventory;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PurchaseController extends Controller
@@ -33,11 +32,10 @@ class PurchaseController extends Controller
             $query->where('status', $data['status']);
         }
         if (! empty($data['search'])) {
-            $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-            $query->where(function ($q) use ($data, $like) {
-                $q->where('request_code', $like, '%'.$data['search'].'%')
-                    ->orWhere('project_name', $like, '%'.$data['search'].'%')
-                    ->orWhere('purpose', $like, '%'.$data['search'].'%');
+            $query->where(function ($q) use ($data) {
+                $q->where('request_code', 'like', '%'.$data['search'].'%')
+                    ->orWhere('project_name', 'like', '%'.$data['search'].'%')
+                    ->orWhere('purpose', 'like', '%'.$data['search'].'%');
             });
         }
 
@@ -280,11 +278,10 @@ class PurchaseController extends Controller
             $supplier ? $query->where(fn ($q) => $q->where('supplier_id', $supplier->id)->orWhere(fn ($legacy) => $legacy->whereNull('supplier_id')->where('default_supplier', $supplier->name))) : $query->whereRaw('1 = 0');
         }
         if (! empty($data['search'])) {
-            $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-            $matchingRequestIds = WarehouseRequest::where('purpose', $like, '%'.$data['search'].'%')->pluck('id');
-            $query->where(function ($q) use ($data, $matchingRequestIds, $like) {
+            $matchingRequestIds = WarehouseRequest::where('purpose', 'like', '%'.$data['search'].'%')->pluck('id');
+            $query->where(function ($q) use ($data, $matchingRequestIds) {
                 foreach (['purchase_code', 'invoice_number', 'project_name', 'default_supplier', 'notes'] as $field) {
-                    $q->orWhere($field, $like, '%'.$data['search'].'%');
+                    $q->orWhere($field, 'like', '%'.$data['search'].'%');
                 }
                 if ($matchingRequestIds->isNotEmpty()) {
                     $q->orWhereIn('warehouse_request_id', $matchingRequestIds);
@@ -445,7 +442,7 @@ class PurchaseController extends Controller
         $index = max(0, (int) $request->query('index', 0));
         $photo = $photos[$index] ?? null;
 
-        $disk = OperationalStorage::privateDisk();
+        $disk = Storage::disk('local');
         if (! $disk instanceof FilesystemAdapter) {
             abort(500, 'Penyimpanan bukti foto tidak tersedia.');
         }

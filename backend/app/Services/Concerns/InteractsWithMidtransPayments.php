@@ -2,9 +2,9 @@
 
 namespace App\Services\Concerns;
 
-use App\Services\OperationalStorage;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -21,7 +21,7 @@ trait InteractsWithMidtransPayments
         string $notFoundMessage,
         array $extraHeaders = [],
     ): StreamedResponse {
-        $disk = OperationalStorage::privateDisk();
+        $disk = Storage::disk('local');
         abort_unless($disk->exists($filePath), 404, $notFoundMessage);
         $extension = $mimeType === 'image/png' ? 'png' : 'jpg';
 

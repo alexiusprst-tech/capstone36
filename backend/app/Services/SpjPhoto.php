@@ -73,7 +73,6 @@ final class SpjPhoto
                         }
                     }
                 }
-                OperationalStorage::syncToRemote($relativePath);
 
                 $entry += [
                     'file_path' => $relativePath,
@@ -114,7 +113,7 @@ final class SpjPhoto
                     && preg_match('/^photo_[a-f0-9]{32}\.(jpg|png)$/', $base)
                     && $rootReal && $real
                     && str_starts_with($real, $rootReal.DIRECTORY_SEPARATOR)) {
-                    OperationalStorage::deleteEverywhere("{$relativeDir}/{$base}");
+                    File::delete($real);
                 }
             }
         }
@@ -169,7 +168,6 @@ final class SpjPhoto
         }
 
         $root = rtrim((string) config('spj.storage_root'), '/\\');
-        OperationalStorage::ensureLocal($expectedRelative);
         $rootReal = realpath($root);
         $candidate = $root.'/'.$expectedRelative;
         $real = is_file($candidate) ? realpath($candidate) : false;

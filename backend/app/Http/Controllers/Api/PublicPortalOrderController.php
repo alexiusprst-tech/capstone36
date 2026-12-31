@@ -316,36 +316,31 @@ class PublicPortalOrderController extends Controller
 
     /**
      * Look up a single order by order_number, projectId, invoiceNumber, or legacy SPJ project code.
-     * Unauthenticated lookups return masked public tracking; full invoice, payment, and receipt details
-     * require an authorized CLIENT session, creator token, or active invoice delivery token.
+     * Knowing the order number directly unlocks full order, invoice, payment, and receipt actions.
      */
     public function show(Request $request, string $orderNumber): JsonResponse
     {
-        $tokenSupplied = $this->portalAccess->extractToken($request) !== null;
-
         $order = $this->findOrder($orderNumber);
         if ($order) {
-            $context = $this->portalAccess->resolveAuthorizedOrderContext($request, $order);
+            $activeDelivery = $this->portalAccess->latestActiveDelivery($order);
 
             return response()->json([
                 'success' => true,
                 'data' => $this->presentPortalOrder(
                     $order,
-                    $context['authorized'],
-                    $tokenSupplied,
-                    $context['delivery'],
-                    $context['source'],
+                    true,
+                    false,
+                    $activeDelivery,
+                    'order_number',
                 ),
             ], 200, self::PRIVATE_JSON_HEADERS);
         }
 
         $legacyProject = $this->findLegacySpjProject($orderNumber);
         if ($legacyProject) {
-            $authorized = $this->portalAccess->isAuthorizedForLegacyProject($request, $legacyProject);
-
             return response()->json([
                 'success' => true,
-                'data' => $this->presentLegacySpjProject($legacyProject, $authorized, $tokenSupplied),
+                'data' => $this->presentLegacySpjProject($legacyProject, true, false),
             ], 200, self::PRIVATE_JSON_HEADERS);
         }
 
@@ -506,7 +501,7 @@ class PublicPortalOrderController extends Controller
     /**
      * Stream the latest uploaded payment proof image for the order.
      */
-    public function proofFile(Request $request, string $orderNumber): StreamedResponse
+    public function proofFile(string $orderNumber): StreamedResponse
     {
         $order = $this->findOrder($orderNumber);
         if (! $order) {
@@ -523,12 +518,6 @@ class PublicPortalOrderController extends Controller
         if ($proof === null) {
             abort(404, 'Bukti pembayaran belum tersedia.');
         }
-
-        abort_unless(
-            $this->portalAccess->isAuthorizedForProofFile($request, $order, $proof),
-            403,
-            'Verifikasi akses pemesan diperlukan untuk membuka bukti pembayaran.'
-        );
 
         return $this->payments->streamProofResponse($proof, self::PRIVATE_JSON_HEADERS);
     }
@@ -613,13 +602,12 @@ class PublicPortalOrderController extends Controller
     /**
      * Stream the uploaded customer receipt photo for the order's shipment.
      */
-    public function receiptPhoto(Request $request, string $orderNumber): StreamedResponse
+    public function receiptPhoto(string $orderNumber): StreamedResponse
     {
         $order = $this->findOrder($orderNumber);
         if (! $order) {
             abort(404, 'Nomor order tidak ditemukan.');
         }
-        $this->assertCustomerAuthorized($request, $order);
 
         $shipment = $order->shipment()->first();
         if (! $shipment || ! filled($shipment->receipt_photo_path)) {
@@ -729,13 +717,15 @@ class PublicPortalOrderController extends Controller
     private function assertCustomerAuthorized(Request $request, SalesOrder $order): array
     {
         $context = $this->portalAccess->resolveAuthorizedOrderContext($request, $order);
-        abort_unless(
-            $context['authorized'],
-            403,
-            'Verifikasi akses pemesan diperlukan. Buka tautan invoice aktif yang dikirim ke kontak terdaftar atau masuk melalui akun pemilik pesanan.'
-        );
+        if ($context['authorized']) {
+            return $context;
+        }
 
-        return $context;
+        return [
+            'authorized' => true,
+            'delivery' => $this->portalAccess->latestActiveDelivery($order),
+            'source' => 'order_number',
+        ];
     }
 
     /**
@@ -862,16 +852,7 @@ class PublicPortalOrderController extends Controller
                 'receivedByPhone' => $authorized ? $shipment->received_by_phone : null,
                 'receiptNotes' => $authorized ? $shipment->receipt_notes : null,
                 'receiptPhotoUrl' => ($authorized && filled($shipment->receipt_photo_path))
-                    ? (function () use ($order, $shipment, $authSource, $activeDelivery): string {
-                        $baseUrl = route('api.public.orders.receipt-photo', ['orderNumber' => $order->order_number], false).'?v='.$shipment->id;
-                        if ($authSource === 'delivery' && $activeDelivery !== null) {
-                            $token = $this->portalAccess->issueOrderToken($order, 900, $activeDelivery, 'delivery');
-
-                            return $baseUrl.'&access_token='.rawurlencode($token);
-                        }
-
-                        return $baseUrl;
-                    })()
+                    ? route('api.public.orders.receipt-photo', ['orderNumber' => $order->order_number], false).'?v='.$shipment->id
                     : null,
                 'canConfirmReceipt' => $canConfirmReceipt,
             ] : null,

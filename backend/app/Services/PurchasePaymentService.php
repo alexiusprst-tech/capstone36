@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -123,7 +124,7 @@ class PurchasePaymentService
                     'Instruksi pembayaran sudah tidak aktif atau tagihan berubah. Muat ulang halaman invoice.'
                 );
 
-                $stored = $file->store('purchase-payment-proofs', OperationalStorage::privateDiskName());
+                $stored = $file->store('purchase-payment-proofs', 'local');
                 abort_unless(is_string($stored) && $stored !== '', 503, 'Penyimpanan bukti pembayaran gagal. Silakan coba lagi.');
                 $path = $stored;
 
@@ -155,7 +156,7 @@ class PurchasePaymentService
             }, 5);
         } catch (Throwable $error) {
             if ($path !== null) {
-                OperationalStorage::privateDisk()->delete($path);
+                Storage::disk('local')->delete($path);
             }
             throw $error;
         }

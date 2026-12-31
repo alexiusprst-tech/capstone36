@@ -7,7 +7,6 @@ use App\Models\DocumentTemplate;
 use App\Models\OrderDocument;
 use App\Models\SalesOrder;
 use App\Services\DocxTemplateService;
-use App\Services\OperationalStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -96,9 +95,6 @@ class OrderDocumentController extends Controller
     public function download(int $id): BinaryFileResponse|JsonResponse
     {
         $doc = OrderDocument::findOrFail($id);
-        if ($doc->file_path) {
-            OperationalStorage::ensureLocal($doc->file_path);
-        }
         $fullPath = $doc->full_path;
 
         if (! file_exists($fullPath)) {
@@ -144,7 +140,6 @@ class OrderDocumentController extends Controller
         $mimeType = $file->getMimeType() ?: 'application/octet-stream';
         $safeName = Str::slug($request->input('doc_type'))."_{$slugOrder}_".Str::uuid().".{$extension}";
         $file->move($absoluteDir, $safeName);
-        OperationalStorage::syncToRemote("{$relativeDir}/{$safeName}");
 
         $doc = OrderDocument::create([
             'order_number' => $orderNumber,
@@ -175,9 +170,7 @@ class OrderDocumentController extends Controller
         abort_unless(strtoupper((string) $request->user()?->role) === 'ADMINISTRASI', 403, 'Hanya Administrasi yang dapat menghapus arsip dokumen.');
         $doc = OrderDocument::findOrFail($id);
 
-        if ($doc->file_path) {
-            OperationalStorage::deleteEverywhere($doc->file_path);
-        } elseif (file_exists($doc->full_path)) {
+        if (file_exists($doc->full_path)) {
             @unlink($doc->full_path);
         }
 

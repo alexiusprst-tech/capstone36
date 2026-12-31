@@ -66,34 +66,6 @@ class BackupSystemSnapshot extends Command
                 return self::FAILURE;
             }
             $dbArtifact = ['file' => 'database.sql', 'sha256' => hash_file('sha256', $dest), 'bytes' => filesize($dest)];
-        } elseif ($connection === 'pgsql') {
-            $dest = $baseDir.DIRECTORY_SEPARATOR.'database.sql';
-            $args = [
-                'pg_dump',
-                '--no-owner',
-                '--no-privileges',
-                '--format=plain',
-                '--file='.$dest,
-                '--host='.(string) ($dbConfig['host'] ?? '127.0.0.1'),
-                '--port='.(string) ($dbConfig['port'] ?? 5432),
-                '--username='.(string) ($dbConfig['username'] ?? 'postgres'),
-                (string) ($dbConfig['database'] ?? 'postgres'),
-            ];
-            $env = [];
-            if (! empty($dbConfig['password'])) {
-                $env['PGPASSWORD'] = (string) $dbConfig['password'];
-            }
-            if (! empty($dbConfig['sslmode'])) {
-                $env['PGSSLMODE'] = (string) $dbConfig['sslmode'];
-            }
-            $process = new Process($args, null, $env, null, 180);
-            $process->run();
-            if (! $process->isSuccessful() || ! is_file($dest)) {
-                $this->error('PostgreSQL dump failed: '.trim($process->getErrorOutput() ?: $process->getOutput()));
-
-                return self::FAILURE;
-            }
-            $dbArtifact = ['file' => 'database.sql', 'sha256' => hash_file('sha256', $dest), 'bytes' => filesize($dest)];
         }
 
         // Copy all non-public operational storage trees (private uploads/SPJ/proofs, generated docs, master templates)
