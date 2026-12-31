@@ -61,6 +61,13 @@
   color: var(--color-slate-800);
 }
 
+.procurement-form select {
+  padding-right: 28px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
 .procurement-form :is(input, textarea)[readonly] {
   background: var(--color-slate-50);
   border-color: var(--color-slate-200);

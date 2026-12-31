@@ -1168,9 +1168,14 @@ function goBackToList() {
 
 function openProjectDataView() {
   const p = activeProject.value || {};
+  const sjSavedDriver = getDocumentByKey('surat_jalan')?.form_data?.nama_supir || '';
+  const whData = p.warehouse_data ? { ...p.warehouse_data } : {};
+  if (!whData.driver_name && (suratJalanForm.value?.nama_supir || sjSavedDriver)) {
+    whData.driver_name = suratJalanForm.value?.nama_supir || sjSavedDriver;
+  }
   projectForm.value = {
     ...projectWithLetterhead(JSON.parse(JSON.stringify(p))),
-    warehouse_data: p.warehouse_data ? { ...p.warehouse_data } : { driver_name: '' },
+    warehouse_data: { driver_name: '', ...whData },
     finance_data: p.finance_data ? { ...p.finance_data } : {},
     items: Array.isArray(p.items) && p.items.length > 0 ? JSON.parse(JSON.stringify(p.items)) : [],
   };
@@ -1483,11 +1488,17 @@ const saveHandlers = {
       },
     });
     if (res?.success !== false) {
-      if (projectForm.value?.warehouse_data) {
-        projectForm.value.warehouse_data.driver_name = form.nama_supir || '';
+      if (projectForm.value) {
+        projectForm.value.warehouse_data = {
+          ...(projectForm.value.warehouse_data || {}),
+          driver_name: form.nama_supir || '',
+        };
       }
-      if (activeProject.value?.warehouse_data) {
-        activeProject.value.warehouse_data.driver_name = form.nama_supir || '';
+      if (activeProject.value) {
+        activeProject.value.warehouse_data = {
+          ...(activeProject.value.warehouse_data || {}),
+          driver_name: form.nama_supir || '',
+        };
       }
     }
     return res;

@@ -24,7 +24,7 @@
         </div>
         <div>
           <label for="spj-suratjalanform-doc-date" class="mb-1 block font-medium text-slate-600">Tanggal</label>
-          <input id="spj-suratjalanform-doc-date" type="text" v-model="suratJalanForm.doc_date" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-900" />
+          <input id="spj-suratjalanform-doc-date" type="text" placeholder="dd/mm/yyyy (mis. 31/12/2026)" v-model="suratJalanForm.doc_date" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-900" />
         </div>
         <div>
           <label for="spj-suratjalanform-nama-supir" class="mb-1 block font-medium text-slate-600">Nama Supir / Pengantar</label>
@@ -219,7 +219,7 @@
         </div>
         <div>
           <label for="spj-kuitansiform-doc-date" class="mb-1 block font-medium text-slate-600">Tanggal Kuitansi</label>
-          <input id="spj-kuitansiform-doc-date" type="text" v-model="kuitansiForm.doc_date" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-900" />
+          <input id="spj-kuitansiform-doc-date" type="text" placeholder="dd/mm/yyyy (mis. 31/12/2026)" v-model="kuitansiForm.doc_date" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-900" />
         </div>
         <div>
           <label for="spj-kuitansiform-metode" class="mb-1 block font-medium text-slate-600">Metode</label>

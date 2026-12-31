@@ -1,10 +1,10 @@
 # API & Route Contract — Sistem Informasi Operasional CV Alpharo Artha Jaya
 
 **Version:** 2.3  
-**Baseline:** 30 Desember 2026 (Pasca Revisi R1–R10, CAPS-30/32 Aktif, & Migrasi Supabase PostgreSQL 17.12).  
+**Baseline:** 31 Desember 2026 (Pasca Revisi R1–R10 & CAPS-30/32 Aktif).  
 **Backend:** Laravel 13.x / PHP 8.3+  
 **Frontend:** Vue 3 + Inertia.js v2 + Tailwind CSS v4  
-**Database:** Supabase PostgreSQL 17.12 (SQLite `:memory:` terisolasi untuk pengujian otomatis)  
+**Database:** MySQL 8.0 / MariaDB (`capstone36`; SQLite `:memory:` terisolasi untuk pengujian otomatis)  
 **Authentication:** Laravel Sanctum (Stateful Session + CSRF / Bearer Token)  
 **Authorization:** `EnsureApiAccess` + `EnsurePageRole` + Controller-level RBAC & Ownership Checks
 

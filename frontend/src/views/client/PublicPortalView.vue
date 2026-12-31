@@ -151,7 +151,7 @@
                   >
                     <option value="" disabled>Pilih Staf Marketing yang Menangani</option>
                     <option v-for="m in marketingOptions" :key="m.name" :value="m.name">
-                      {{ m.name }} &bull; {{ m.title || 'Marketing Officer' }} ({{ m.phone }})
+                      {{ m.name }} &bull; {{ m.title || 'Marketing Officer' }}<template v-if="m.phone"> ({{ m.phone }})</template>
                     </option>
                   </select>
                   <p class="text-xs text-slate-500 mt-1">

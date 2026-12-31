@@ -183,6 +183,7 @@
     color: var(--color-alpharo-700);
   }
   .ui-scope :where(input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='hidden']), select, textarea) { min-height: 38px; font-size: 13px; border-radius: 8px; transition: border-color .15s, box-shadow .15s, background-color .15s; }
+  .ui-scope select { max-width: 100%; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
   .ui-scope :where(input, select, textarea):disabled { background-color: #f4f5f8; color: #646b7d; cursor: not-allowed; }
   .ui-scope :where(button, [role="button"]) { min-height: 24px; }
   .ui-scope a { min-height: 24px; display: inline-flex; align-items: center; }

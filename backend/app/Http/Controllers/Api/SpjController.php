@@ -234,6 +234,11 @@ class SpjController extends Controller
             $form = SpjPhoto::persistFormPhotos($project, $form);
             $this->spjService->hasDocumentationPhoto($form, $project);
         }
+        if ($docKey === 'surat_jalan' && array_key_exists('nama_supir', $form)) {
+            $warehouseData = is_array($project->warehouse_data) ? $project->warehouse_data : [];
+            $warehouseData['driver_name'] = trim((string) ($form['nama_supir'] ?? ''));
+            $project->update(['warehouse_data' => $warehouseData]);
+        }
         $validation = $this->spjService->validateDocumentData($project, $docKey, $doc, $form);
         $doc->update([
             'is_data_complete' => $validation['is_complete'],

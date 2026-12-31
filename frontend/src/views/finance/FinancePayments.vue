@@ -123,7 +123,7 @@
       </div>
 
       <div v-if="meta" class="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-        <span v-if="manualDemoEnabled">Mode simulasi bukti pembayaran ·</span>
+        <span v-if="manualDemoEnabled">Verifikasi bukti pembayaran ·</span>
         <span v-else-if="meta.midtransConfigured">
           Midtrans <strong class="text-slate-800">{{ meta.midtransEnvironment === 'production' ? 'Production' : 'Sandbox' }}</strong> (VA &amp; QRIS) ·
         </span>

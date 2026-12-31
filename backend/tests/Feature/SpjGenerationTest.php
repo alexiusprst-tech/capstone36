@@ -742,4 +742,29 @@ class SpjGenerationTest extends TestCase
         $this->assertSame(15, $xpath->query('//w:sectPr')->length);
         $zip->close();
     }
+
+    public function test_surat_jalan_accepts_indonesian_month_date_and_syncs_driver_to_project_warehouse_data(): void
+    {
+        $this->putJson('/api/spj/projects/SPJ-QA/documents/surat_jalan', [
+            'doc_number' => 'SJ-QA-2026-1231',
+            'doc_date' => '31 Desember 2026',
+            'form_data' => [
+                'doc_number' => 'SJ-QA-2026-1231',
+                'doc_date' => '31 Desember 2026',
+                'nama_supir' => 'Budi Santoso',
+                'items' => [['code' => 'Piring Makan', 'qty_sent' => 2, 'unit' => 'Buah']],
+            ],
+        ])->assertOk();
+
+        $this->assertSame('Budi Santoso', $this->project->fresh()->warehouse_data['driver_name'] ?? null);
+
+        $this->postJson($this->url('surat_jalan', 'generate'), [
+            'form_data' => [
+                'doc_number' => 'SJ-QA-2026-1231',
+                'doc_date' => '31 Desember 2026',
+                'nama_supir' => 'Budi Santoso',
+                'items' => [['code' => 'Piring Makan', 'qty_sent' => 2, 'unit' => 'Buah']],
+            ],
+        ])->assertOk()->assertJsonPath('data.status', 'FINAL');
+    }
 }

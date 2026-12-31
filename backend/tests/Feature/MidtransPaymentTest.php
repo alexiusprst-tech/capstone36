@@ -625,11 +625,11 @@ class MidtransPaymentTest extends TestCase
         $this->assertNotEmpty($tokenMatches[1] ?? null);
         $customerHeaders = ['X-Customer-Access-Token' => $tokenMatches[1]];
 
-        // Anonymous lookup by order number hides invoice until customer verifies with active delivery token (anti-BOLA/IDOR)
+        // Under Opsi 1 (open lookup by order number), once Finance has delivered the invoice, looking up by order number exposes the delivered invoice directly.
         $this->getJson('/api/public/orders/'.$orderNumber)->assertOk()
-            ->assertJsonPath('data.requiresVerification', true)
+            ->assertJsonPath('data.requiresVerification', false)
             ->assertJsonPath('data.invoiceSent', true)
-            ->assertJsonPath('data.invoice', null);
+            ->assertJsonPath('data.invoice.invoiceNumber', $order->invoice['invoiceNumber']);
 
         $this->getJson('/api/public/orders/'.$orderNumber, $customerHeaders)->assertOk()
             ->assertJsonPath('data.invoiceSent', true)

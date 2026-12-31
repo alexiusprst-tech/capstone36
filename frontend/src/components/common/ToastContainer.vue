@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div class="fixed top-4 right-4 left-4 sm:left-auto z-[70] flex flex-col gap-2 sm:max-w-sm pointer-events-none" aria-live="polite" aria-relevant="additions">
+    <div class="fixed bottom-4 right-4 left-4 sm:left-auto z-[70] flex flex-col gap-2 sm:max-w-sm pointer-events-none" aria-live="polite" aria-relevant="additions">
       <div
         v-for="toast in toastService.state.toasts"
         :key="toast.id"

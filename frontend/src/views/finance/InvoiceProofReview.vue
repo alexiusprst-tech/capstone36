@@ -5,14 +5,14 @@
       <button v-if="!invoicePaid" type="button" class="ui-btn ui-btn-secondary ui-btn-sm"
         :disabled="saving || loadingFile" @click="handleRefresh">Muat ulang bukti</button>
     </div>
-    <p v-if="!proof" class="text-slate-600 text-[13px]">Menunggu Customer mengirim bukti simulasi QRIS atau Virtual Account.</p>
+    <p v-if="!proof" class="text-slate-600 text-[13px]">Menunggu Customer mengunggah bukti pembayaran Virtual Account atau QRIS.</p>
     <template v-else>
       <dl class="space-y-1.5">
         <div class="flex justify-between gap-3"><dt class="text-slate-600">Status bukti</dt>
           <dd><StatusBadge :status="proofLabels[proof.status]" /></dd>
         </div>
         <div class="flex justify-between gap-3"><dt class="text-slate-600">Nominal invoice</dt><dd class="font-semibold tabular-nums">Rp {{ Number(invoice.totalAmount).toLocaleString('id-ID') }}</dd></div>
-        <div v-if="attempt" class="flex justify-between gap-3"><dt class="text-slate-600">Kanal simulasi</dt><dd>{{ attempt.paymentMethod }}<template v-if="attempt.vaBank"> · {{ attempt.vaBank }}</template></dd></div>
+        <div v-if="attempt" class="flex justify-between gap-3"><dt class="text-slate-600">Kanal pembayaran</dt><dd>{{ attempt.paymentMethod }}<template v-if="attempt.vaBank"> · {{ attempt.vaBank }}</template></dd></div>
         <div v-if="attempt?.providerOrderId" class="flex justify-between gap-3"><dt class="text-slate-600">Referensi transaksi</dt><dd class="break-all font-mono">{{ attempt.providerOrderId }}</dd></div>
         <div class="flex justify-between gap-3"><dt class="text-slate-600">Dikirim</dt><dd>{{ paymentTime(proof.submittedAt) }}</dd></div>
         <div v-if="proof.reviewedAt" class="flex justify-between gap-3"><dt class="text-slate-600">Diperiksa</dt><dd>{{ paymentTime(proof.reviewedAt) }}</dd></div>
@@ -34,7 +34,7 @@
       </div>
     </template>
 
-    <Modal :model-value="Boolean(review)" :title="review === 'reject' ? 'Tolak bukti pembayaran' : 'Konfirmasi pelunasan demo'" size="sm"
+    <Modal :model-value="Boolean(review)" :title="review === 'reject' ? 'Tolak bukti pembayaran' : 'Konfirmasi pelunasan invoice'" size="sm"
       @update:model-value="open => { if (!open && !saving) closeReview(); }">
       <form v-if="review" class="space-y-4 text-[13px] text-slate-700" @submit.prevent="saveReview">
         <p>{{ review === 'reject' ? 'Customer akan melihat alasan penolakan dan dapat mengirim bukti pengganti.' : 'Pastikan nominal pada bukti sesuai dengan total invoice sebelum mencatat pelunasan.' }}</p>

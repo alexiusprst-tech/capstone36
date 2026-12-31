@@ -65,7 +65,7 @@ return [
     |
     */
 
-    'timezone' => env('APP_TIMEZONE', 'Asia/Jakarta'),
+    'timezone' => env('APP_TIMEZONE', 'UTC'),
 
     // Business calendar dates are WIB; timestamp storage remains UTC.
     'business_timezone' => env('BUSINESS_TIMEZONE', 'Asia/Jakarta'),
