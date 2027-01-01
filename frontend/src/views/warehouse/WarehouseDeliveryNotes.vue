@@ -89,7 +89,7 @@
                     v-if="row.spj_project_id"
                     type="button"
                     :disabled="downloadingOrder === row.order_number"
-                    class="ui-btn ui-btn-secondary ui-btn-sm"
+                    class="ui-btn ui-btn-pdf ui-btn-sm"
                     @click="downloadPdf(row)"
                   >
                     <FileDown class="w-3.5 h-3.5" />

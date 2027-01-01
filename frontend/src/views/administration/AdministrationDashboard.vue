@@ -167,7 +167,7 @@
                   >
                     <CheckCircle2 v-if="project.statusKey === 'complete'" class="h-3.5 w-3.5 shrink-0" />
                     <Camera v-else-if="project.statusKey === 'waiting_photo'" class="h-3.5 w-3.5 shrink-0" />
-                    <Sparkles v-else class="h-3.5 w-3.5 shrink-0" />
+                    <Clock v-else class="h-3.5 w-3.5 shrink-0" />
                     <span>{{ project.statusLabel }}</span>
                   </span>
                 </td>
@@ -203,9 +203,9 @@ import {
   Camera,
   CheckCircle2,
   ChevronRight,
+  Clock,
   FileCheck2,
   FolderCheck,
-  Sparkles,
   Wallet,
 } from 'lucide-vue-next';
 import AppLayout from '../../components/layout/AppLayout.vue';

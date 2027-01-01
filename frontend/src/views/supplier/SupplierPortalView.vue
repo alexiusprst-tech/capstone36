@@ -1114,7 +1114,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200">
           <button
             type="button"
-            class="ui-btn ui-btn-secondary"
+            class="ui-btn ui-btn-pdf"
             @click="printPO"
           >
             <Printer class="w-3.5 h-3.5" />

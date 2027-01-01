@@ -20,7 +20,7 @@
           </button>
           <button
             type="button"
-            class="ui-btn ui-btn-secondary"
+            class="ui-btn ui-btn-pdf"
             :disabled="listData.length === 0"
             @click="printPdf"
           >

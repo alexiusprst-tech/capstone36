@@ -109,6 +109,8 @@
         button:disabled { opacity: .6; cursor: not-allowed; }
         .btn-primary { background: #2563eb; border-color: #2563eb; color: #fff; box-shadow: 0 1px 2px rgba(30, 58, 138, .12); }
         .btn-primary:hover:not(:disabled) { background: #1d4ed8; border-color: #1d4ed8; }
+        .btn-pdf { background: #dc2626; border-color: #dc2626; color: #fff; box-shadow: 0 1px 2px rgba(127, 29, 29, .12); }
+        .btn-pdf:hover:not(:disabled) { background: #b91c1c; border-color: #b91c1c; }
         .btn-secondary { background: #fff; color: #1e293b; border-color: #94a3b8; box-shadow: 0 1px 2px rgba(15, 23, 42, .06); }
         .btn-secondary:hover:not(:disabled) { background: #f8fafc; border-color: #64748b; color: #0f172a; }
         .btn-secondary:active:not(:disabled) { background: #f1f5f9; }
@@ -136,11 +138,11 @@
         <header class="doc-header">
             <div>
                 <p class="brand">CV Alpharo Artha Jaya</p>
-                <p class="brand-sub">{{ $manual ? 'Pembayaran invoice · Manual · Demo' : 'Pembayaran invoice melalui Midtrans' }}</p>
+                <p class="brand-sub">{{ $manual ? 'Pembayaran invoice & konfirmasi bukti transfer' : 'Pembayaran invoice melalui Midtrans' }}</p>
                 <h1 id="invoice-title">Invoice Tagihan</h1>
                 <p class="number inv-tag">{{ $invoice['invoiceNumber'] }}</p>
             </div>
-            <button type="button" class="btn-secondary no-print" onclick="window.print()">Cetak Invoice</button>
+            <button type="button" class="btn-pdf no-print" onclick="window.print()">Cetak Invoice (PDF)</button>
         </header>
 
         <div class="doc-body">

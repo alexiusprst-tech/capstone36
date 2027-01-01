@@ -452,13 +452,13 @@
             <Printer class="w-4 h-4 text-slate-500" />
             <span>{{ isPreviewLoading ? 'Memuat...' : 'Cetak / Pratinjau' }}</span>
           </button>
-          <button type="button" :disabled="isDownloading" class="ui-btn ui-btn-secondary ui-btn-sm" @click="downloadInvoice(selectedInv, 'docx')">
-            <Download class="w-4 h-4" />
+          <button type="button" :disabled="isDownloading" class="ui-btn ui-btn-word ui-btn-sm" @click="downloadInvoice(selectedInv, 'docx')">
+            <FileText class="w-4 h-4" />
             <span>Unduh Word</span>
           </button>
           <button
             type="button"
-            class="ui-btn ui-btn-primary ui-btn-sm"
+            class="ui-btn ui-btn-pdf ui-btn-sm"
             :disabled="isDownloading" @click="downloadInvoice(selectedInv)"
           >
             <Download class="w-4 h-4" />
@@ -594,7 +594,7 @@
             v-if="previewInv"
             type="button"
             :disabled="isDownloading"
-            class="ui-btn ui-btn-primary ui-btn-sm"
+            class="ui-btn ui-btn-pdf ui-btn-sm"
             @click="downloadInvoice(previewInv, 'pdf')"
           >
             <Download class="w-4 h-4" />

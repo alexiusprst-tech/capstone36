@@ -96,11 +96,11 @@
     ]" />
 
     <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-3">
-      <button type="button" class="ui-btn ui-btn-tonal ui-btn-sm" :disabled="busy" @click="$emit('generate', 'surat_jalan', 'word')">
-        <Sparkles class="h-4 w-4" /><span>Cetak SJ Word</span>
+      <button type="button" class="ui-btn ui-btn-word ui-btn-sm" :disabled="busy" @click="$emit('generate', 'surat_jalan', 'word')">
+        <FileText class="h-4 w-4" /><span>Cetak SJ Word</span>
       </button>
-      <button type="button" class="ui-btn ui-btn-tonal ui-btn-sm" :disabled="busy" @click="$emit('generate', 'surat_jalan', 'pdf')">
-        <Printer class="h-4 w-4" /><span>Cetak SJ PDF</span>
+      <button type="button" class="ui-btn ui-btn-pdf ui-btn-sm" :disabled="busy" @click="$emit('generate', 'surat_jalan', 'pdf')">
+        <FileDown class="h-4 w-4" /><span>Cetak SJ PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
       <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'surat_jalan')">Simpan</button>
@@ -176,11 +176,11 @@
     <SpjSignersPreview :columns="[{ heading: context.companyName, name: context.signers.directorName, sub: context.signers.directorTitle }]" />
 
     <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-3">
-      <button type="button" class="ui-btn ui-btn-tonal ui-btn-sm" :disabled="busy" @click="$emit('generate', 'faktur', 'word')">
-        <Sparkles class="h-4 w-4" /><span>Cetak Faktur Word</span>
+      <button type="button" class="ui-btn ui-btn-word ui-btn-sm" :disabled="busy" @click="$emit('generate', 'faktur', 'word')">
+        <FileText class="h-4 w-4" /><span>Cetak Faktur Word</span>
       </button>
-      <button type="button" class="ui-btn ui-btn-tonal ui-btn-sm" :disabled="busy" @click="$emit('generate', 'faktur', 'pdf')">
-        <Printer class="h-4 w-4" /><span>Cetak Faktur PDF</span>
+      <button type="button" class="ui-btn ui-btn-pdf ui-btn-sm" :disabled="busy" @click="$emit('generate', 'faktur', 'pdf')">
+        <FileDown class="h-4 w-4" /><span>Cetak Faktur PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
       <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'faktur')">
@@ -271,11 +271,11 @@
     <SpjSignersPreview :columns="[{ dateLine: cityDate(kuitansiForm.doc_date), heading: context.companyName, name: context.signers.directorName, sub: context.signers.directorTitle }]" />
 
     <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-3">
-      <button type="button" class="ui-btn ui-btn-tonal ui-btn-sm" :disabled="busy" @click="$emit('generate', 'kuitansi', 'word')">
-        <Sparkles class="h-4 w-4" /><span>Cetak Kuitansi Word</span>
+      <button type="button" class="ui-btn ui-btn-word ui-btn-sm" :disabled="busy" @click="$emit('generate', 'kuitansi', 'word')">
+        <FileText class="h-4 w-4" /><span>Cetak Kuitansi Word</span>
       </button>
-      <button type="button" class="ui-btn ui-btn-tonal ui-btn-sm" :disabled="busy" @click="$emit('generate', 'kuitansi', 'pdf')">
-        <Printer class="h-4 w-4" /><span>Cetak Kuitansi PDF</span>
+      <button type="button" class="ui-btn ui-btn-pdf ui-btn-sm" :disabled="busy" @click="$emit('generate', 'kuitansi', 'pdf')">
+        <FileDown class="h-4 w-4" /><span>Cetak Kuitansi PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
       <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'kuitansi')">
@@ -407,11 +407,11 @@
     </div>
 
     <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-3">
-      <button type="button" class="ui-btn ui-btn-tonal ui-btn-sm" :disabled="busy || !hasDocumentation" @click="$emit('generate', 'bukti_foto', 'word')">
-        <Sparkles class="h-4 w-4" /><span>Cetak Bukti Foto Word</span>
+      <button type="button" class="ui-btn ui-btn-word ui-btn-sm" :disabled="busy || !hasDocumentation" @click="$emit('generate', 'bukti_foto', 'word')">
+        <FileText class="h-4 w-4" /><span>Cetak Bukti Foto Word</span>
       </button>
-      <button type="button" class="ui-btn ui-btn-tonal ui-btn-sm" :disabled="busy || !hasDocumentation" @click="$emit('generate', 'bukti_foto', 'pdf')">
-        <Printer class="h-4 w-4" /><span>Cetak Bukti Foto PDF</span>
+      <button type="button" class="ui-btn ui-btn-pdf ui-btn-sm" :disabled="busy || !hasDocumentation" @click="$emit('generate', 'bukti_foto', 'pdf')">
+        <FileDown class="h-4 w-4" /><span>Cetak Bukti Foto PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
       <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'bukti_foto')">
@@ -429,10 +429,10 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
+  FileDown,
+  FileText,
   Plus,
-  Printer,
   Receipt,
-  Sparkles,
   Trash2,
   Truck,
 } from 'lucide-vue-next';

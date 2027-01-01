@@ -304,7 +304,7 @@
             <button
               v-if="selectedQueueOrder.spj_project_id"
               type="button"
-              class="text-xs font-semibold text-alpharo-600 hover:underline inline-flex items-center gap-1"
+              class="ui-btn ui-btn-pdf ui-btn-sm"
               @click="handleDownloadSuratJalan(selectedQueueOrder)"
             >
               <FileDown class="w-3.5 h-3.5" />
@@ -549,7 +549,7 @@
           <button
             v-if="selectedRow.spj_project_id && selectedRow.surat_jalan_pdf_url"
             type="button"
-            class="ui-btn ui-btn-secondary"
+            class="ui-btn ui-btn-pdf"
             :disabled="Boolean(downloadingKey)"
             @click="handleDownloadSuratJalan(selectedRow)"
           >

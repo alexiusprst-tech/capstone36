@@ -24,32 +24,33 @@
           <button
             type="button"
             :disabled="Boolean(bundleDownloadingFormat) || !selectedDocKeys.length || isLoadingProject || Boolean(projectLoadError) || isBulkGenerating || Boolean(isGeneratingKey)"
-            class="ui-btn ui-btn-primary"
+            class="ui-btn ui-btn-generate"
             @click="handleBulkGenerate"
           >
-            <Sparkles class="w-4 h-4" :class="{ 'animate-spin': isBulkGenerating }" />
+            <RotateCcw v-if="isBulkGenerating" class="w-4 h-4 animate-spin" />
+            <Layers v-else class="w-4 h-4" />
             <span>{{ isBulkGenerating ? 'Memproses Dokumen...' : `Generate Terpilih (${selectedDocKeys.length})` }}</span>
           </button>
 
           <button
             type="button"
-            class="ui-btn ui-btn-secondary"
+            class="ui-btn ui-btn-word"
             :disabled="!canDownloadBundle"
             @click="handleDownloadBundle('docx')"
           >
             <RotateCcw v-if="bundleDownloadingFormat === 'docx'" class="w-4 h-4 animate-spin" />
-            <Download v-else class="w-4 h-4" />
+            <FileText v-else class="w-4 h-4" />
             <span>{{ bundleDownloadingFormat === 'docx' ? 'Menyusun Word...' : 'Unduh SPJ Gabungan (Word)' }}</span>
           </button>
 
           <button
             type="button"
-            class="ui-btn ui-btn-tonal"
+            class="ui-btn ui-btn-pdf"
             :disabled="!canDownloadBundle"
             @click="handleDownloadBundle('pdf')"
           >
             <RotateCcw v-if="bundleDownloadingFormat === 'pdf'" class="w-4 h-4 animate-spin" />
-            <Printer v-else class="w-4 h-4" />
+            <FileDown v-else class="w-4 h-4" />
             <span>{{ bundleDownloadingFormat === 'pdf' ? 'Menyusun PDF...' : 'Unduh SPJ Gabungan (PDF)' }}</span>
           </button>
         </div>
@@ -139,7 +140,7 @@
               <p class="text-[13px] text-slate-600 font-medium">Sudah Terbit (Final)</p>
               <p class="text-sm sm:text-base font-semibold text-slate-900 mt-0.5">{{ completedCount }} Dokumen</p>
             </div>
-            <Sparkles class="w-4 h-4 text-alpharo-600 shrink-0 mt-0.5" />
+            <FileCheck2 class="w-4 h-4 text-alpharo-600 shrink-0 mt-0.5" />
           </div>
 
           <div class="ui-panel bg-white p-3.5 rounded-xl border border-slate-200 flex items-start justify-between gap-2.5 shadow-2xs min-w-0">
@@ -231,15 +232,15 @@
               <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" :disabled="Boolean(bundleDownloadingFormat)" @click="openDocumentForm(item)">
                 <Eye class="h-3.5 w-3.5 shrink-0" /><span>Buka Form</span>
               </button>
-              <button type="button" :disabled="Boolean(bundleDownloadingFormat) || Boolean(isGeneratingKey) || isBulkGenerating || (!item.hasGeneratedFile && !item.is_data_complete)" class="ui-btn ui-btn-tonal ui-btn-sm" @click="handleSingleGenerate(item)">
-                <Sparkles v-if="isGeneratingKey !== item.doc_key" class="h-3.5 w-3.5 shrink-0" /><RotateCcw v-else class="h-3.5 w-3.5 shrink-0 animate-spin" />
+              <button type="button" :disabled="Boolean(bundleDownloadingFormat) || Boolean(isGeneratingKey) || isBulkGenerating || (!item.hasGeneratedFile && !item.is_data_complete)" :class="['ui-btn ui-btn-sm', item.hasGeneratedFile ? 'ui-btn-word' : 'ui-btn-generate']" @click="handleSingleGenerate(item)">
+                <RotateCcw v-if="isGeneratingKey === item.doc_key" class="h-3.5 w-3.5 shrink-0 animate-spin" /><FileText v-else-if="item.hasGeneratedFile" class="h-3.5 w-3.5 shrink-0" /><Layers v-else class="h-3.5 w-3.5 shrink-0" />
                 <span>{{ item.hasGeneratedFile ? 'Unduh Word' : 'Generate' }}</span>
               </button>
               <button v-if="item.supportsUpload" type="button" class="ui-btn ui-btn-secondary ui-btn-sm" :disabled="Boolean(bundleDownloadingFormat)" @click="openUploadExternalModal(item)" title="Unggah berkas eksternal atau bukti foto">
                 <Upload class="h-3.5 w-3.5 shrink-0" /><span>Upload</span>
               </button>
               <button v-if="item.source_file_path" type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="downloadWithFeedback(item.doc_key, 'original')">Berkas Upload</button>
-              <button type="button" :class="{ 'col-span-2 sm:col-span-1': !item.supportsUpload }" class="ui-btn ui-btn-secondary ui-btn-sm" :disabled="Boolean(bundleDownloadingFormat) || Boolean(isGeneratingKey) || isBulkGenerating || (!item.hasGeneratedFile && !item.is_data_complete)" :title="item.hasGeneratedFile ? 'Pratinjau PDF tersimpan' : 'Buat dokumen dan tampilkan PDF'" @click="openPdfPreview(item)">
+              <button type="button" :class="['ui-btn ui-btn-pdf ui-btn-sm', { 'col-span-2 sm:col-span-1': !item.supportsUpload }]" :disabled="Boolean(bundleDownloadingFormat) || Boolean(isGeneratingKey) || isBulkGenerating || (!item.hasGeneratedFile && !item.is_data_complete)" :title="item.hasGeneratedFile ? 'Pratinjau PDF tersimpan' : 'Buat dokumen dan tampilkan PDF'" @click="openPdfPreview(item)">
                 <Printer class="h-3.5 w-3.5 shrink-0" /><span>PDF / Cetak</span>
               </button>
             </div>
@@ -550,8 +551,8 @@
       <iframe v-else-if="pdfPreviewUrl" ref="pdfPreviewFrame" :src="pdfPreviewUrl" :title="`PDF ${pdfDocItem?.doc_name || 'Dokumen SPJ'}`" class="h-[65vh] w-full rounded-lg border border-slate-200"></iframe>
       <template #footer>
         <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="showPdfModal = false">Tutup</button>
-        <button type="button" :disabled="isPdfLoading || !pdfPreviewUrl" class="ui-btn ui-btn-primary" @click="downloadWithFeedback(pdfDocItem.doc_key, 'pdf')">Unduh PDF</button>
         <button type="button" :disabled="isPdfLoading || !pdfPreviewUrl" class="ui-btn ui-btn-secondary ui-btn-sm" @click="printDocument">Cetak</button>
+        <button type="button" :disabled="isPdfLoading || !pdfPreviewUrl" class="ui-btn ui-btn-pdf" @click="downloadWithFeedback(pdfDocItem.doc_key, 'pdf')"><FileDown class="w-4 h-4" /><span>Unduh PDF</span></button>
       </template>
     </Modal>
 
@@ -591,10 +592,14 @@ import {
   CreditCard,
   Download,
   Eye,
+  FileCheck2,
+  FileDown,
+  FileText,
   FolderKanban,
   GraduationCap,
   Inbox,
   Info,
+  Layers,
   Mail,
   MessageSquare,
   Printer,
@@ -602,7 +607,6 @@ import {
   RotateCcw,
   SearchCheck,
   Send,
-  Sparkles,
   Truck,
   Upload,
 } from 'lucide-vue-next';

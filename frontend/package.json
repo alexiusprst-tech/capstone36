@@ -9,7 +9,7 @@
     "preview": "php ../backend/artisan serve --host=127.0.0.1 --port=8000",
     "test:ui": "playwright test",
     "test:excel": "python ../scripts/generate-testcase-excel.py",
-    "test:unit": "node --test tests/unit/activityLogs.test.js tests/unit/customerProfile.test.js tests/unit/customerIdentity.test.js tests/unit/storageQuota.test.js tests/unit/liveRefresh.test.js tests/unit/salesTax.test.js tests/unit/roleRoutes.test.js tests/unit/spjReportModel.test.js tests/unit/warehouseShipmentModel.test.js tests/unit/financeSummary.test.js tests/unit/shippingStatus.test.js"
+    "test:unit": "node --test tests/unit/activityLogs.test.js tests/unit/customerProfile.test.js tests/unit/customerIdentity.test.js tests/unit/storageQuota.test.js tests/unit/liveRefresh.test.js tests/unit/salesTax.test.js tests/unit/roleRoutes.test.js tests/unit/spjReportModel.test.js tests/unit/warehouseShipmentModel.test.js tests/unit/financeSummary.test.js tests/unit/shippingStatus.test.js tests/unit/buttonSystem.test.js"
   },
   "dependencies": {
     "@inertiajs/vue3": "^2.3.29",

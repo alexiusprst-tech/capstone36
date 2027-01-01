@@ -51,11 +51,11 @@
     />
 
     <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-3">
-      <button type="button" class="ui-btn ui-btn-tonal ui-btn-sm" :disabled="busy" @click="$emit('generate', 'permintaan_penawaran', 'word')">
-        <Sparkles class="h-4 w-4" /><span>Cetak Pesanan Word</span>
+      <button type="button" class="ui-btn ui-btn-word ui-btn-sm" :disabled="busy" @click="$emit('generate', 'permintaan_penawaran', 'word')">
+        <FileText class="h-4 w-4" /><span>Cetak Pesanan Word</span>
       </button>
-      <button type="button" class="ui-btn ui-btn-tonal ui-btn-sm" :disabled="busy" @click="$emit('generate', 'permintaan_penawaran', 'pdf')">
-        <Printer class="h-4 w-4" /><span>Cetak Pesanan PDF</span>
+      <button type="button" class="ui-btn ui-btn-pdf ui-btn-sm" :disabled="busy" @click="$emit('generate', 'permintaan_penawaran', 'pdf')">
+        <FileDown class="h-4 w-4" /><span>Cetak Pesanan PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
       <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'permintaan_penawaran')">Simpan</button>
@@ -174,11 +174,11 @@
     />
 
     <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-3">
-      <button type="button" class="ui-btn ui-btn-tonal ui-btn-sm" :disabled="busy" @click="$emit('generate', 'spk', 'word')">
-        <Sparkles class="h-4 w-4" /><span>Cetak SPK Word</span>
+      <button type="button" class="ui-btn ui-btn-word ui-btn-sm" :disabled="busy" @click="$emit('generate', 'spk', 'word')">
+        <FileText class="h-4 w-4" /><span>Cetak SPK Word</span>
       </button>
-      <button type="button" class="ui-btn ui-btn-tonal ui-btn-sm" :disabled="busy" @click="$emit('generate', 'spk', 'pdf')">
-        <Printer class="h-4 w-4" /><span>Cetak SPK PDF</span>
+      <button type="button" class="ui-btn ui-btn-pdf ui-btn-sm" :disabled="busy" @click="$emit('generate', 'spk', 'pdf')">
+        <FileDown class="h-4 w-4" /><span>Cetak SPK PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
       <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'spk')">Simpan</button>
@@ -275,11 +275,11 @@
     />
 
     <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-3">
-      <button type="button" class="ui-btn ui-btn-tonal ui-btn-sm" :disabled="busy" @click="$emit('generate', 'hasil_pemeriksaan', 'word')">
-        <Sparkles class="h-4 w-4" /><span>Cetak HP Word</span>
+      <button type="button" class="ui-btn ui-btn-word ui-btn-sm" :disabled="busy" @click="$emit('generate', 'hasil_pemeriksaan', 'word')">
+        <FileText class="h-4 w-4" /><span>Cetak HP Word</span>
       </button>
-      <button type="button" class="ui-btn ui-btn-tonal ui-btn-sm" :disabled="busy" @click="$emit('generate', 'hasil_pemeriksaan', 'pdf')">
-        <Printer class="h-4 w-4" /><span>Cetak HP PDF</span>
+      <button type="button" class="ui-btn ui-btn-pdf ui-btn-sm" :disabled="busy" @click="$emit('generate', 'hasil_pemeriksaan', 'pdf')">
+        <FileDown class="h-4 w-4" /><span>Cetak HP PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
       <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'hasil_pemeriksaan')">Simpan</button>
@@ -373,11 +373,11 @@
     />
 
     <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-3">
-      <button type="button" class="ui-btn ui-btn-tonal ui-btn-sm" :disabled="busy" @click="$emit('generate', 'bast_sekolah', 'word')">
-        <Sparkles class="h-4 w-4" /><span>Cetak BAST Word</span>
+      <button type="button" class="ui-btn ui-btn-word ui-btn-sm" :disabled="busy" @click="$emit('generate', 'bast_sekolah', 'word')">
+        <FileText class="h-4 w-4" /><span>Cetak BAST Word</span>
       </button>
-      <button type="button" class="ui-btn ui-btn-tonal ui-btn-sm" :disabled="busy" @click="$emit('generate', 'bast_sekolah', 'pdf')">
-        <Printer class="h-4 w-4" /><span>Cetak BAST PDF</span>
+      <button type="button" class="ui-btn ui-btn-pdf ui-btn-sm" :disabled="busy" @click="$emit('generate', 'bast_sekolah', 'pdf')">
+        <FileDown class="h-4 w-4" /><span>Cetak BAST PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
       <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'bast_sekolah')">Simpan</button>
@@ -459,11 +459,11 @@
     />
 
     <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-3">
-      <button type="button" class="ui-btn ui-btn-tonal ui-btn-sm" :disabled="busy" @click="$emit('generate', 'bast_company', 'word')">
-        <Sparkles class="h-4 w-4" /><span>Cetak BAST Word</span>
+      <button type="button" class="ui-btn ui-btn-word ui-btn-sm" :disabled="busy" @click="$emit('generate', 'bast_company', 'word')">
+        <FileText class="h-4 w-4" /><span>Cetak BAST Word</span>
       </button>
-      <button type="button" class="ui-btn ui-btn-tonal ui-btn-sm" :disabled="busy" @click="$emit('generate', 'bast_company', 'pdf')">
-        <Printer class="h-4 w-4" /><span>Cetak BAST PDF</span>
+      <button type="button" class="ui-btn ui-btn-pdf ui-btn-sm" :disabled="busy" @click="$emit('generate', 'bast_company', 'pdf')">
+        <FileDown class="h-4 w-4" /><span>Cetak BAST PDF</span>
       </button>
       <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" @click="$emit('back')">Batal</button>
       <button type="button" :disabled="busy" class="ui-btn ui-btn-primary" @click="$emit('save', 'bast_company')">Simpan</button>
@@ -477,11 +477,11 @@ import {
   ArrowLeft,
   Briefcase,
   Building,
+  FileDown,
+  FileText,
   GraduationCap,
   Inbox,
-  Printer,
   SearchCheck,
-  Sparkles,
 } from 'lucide-vue-next';
 import SpjDocContextBar from './SpjDocContextBar.vue';
 import SpjTaxItemsTable from './SpjTaxItemsTable.vue';

@@ -17,7 +17,7 @@
             <User class="size-3.5 text-alpharo-600 shrink-0" />
             <span class="truncate">{{ authenticatedClient.name }}</span>
           </span>
-          <button type="button" class="company-staff-login cursor-pointer" @click="handleClientLogout">
+          <button type="button" class="company-staff-login company-staff-logout cursor-pointer" @click="handleClientLogout">
             <LogOut class="size-4" />
             <span>Keluar</span>
           </button>
@@ -2476,8 +2476,11 @@ onBeforeUnmount(() => {
 .company-portal-nav button::after { position: absolute; content: ''; height: 2px; bottom: 20px; inset-inline: 0; background: transparent; }
 .company-portal-nav button:hover, .company-portal-nav button.is-active { color: var(--color-alpharo-700); }
 .company-portal-nav button.is-active::after { background: var(--color-alpharo-600); }
-.company-staff-login { display: inline-flex; justify-content: center; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--color-alpharo-700); border: 1px solid var(--color-alpharo-200); background: var(--color-alpharo-50); border-radius: 8px; min-height: 44px; padding: 8px 12px; }
-.company-staff-login:hover { background: var(--color-alpharo-100); }
+.company-staff-login { display: inline-flex; justify-content: center; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #fff; border: 1px solid var(--color-alpharo-600); background: var(--color-alpharo-600); box-shadow: 0 1px 2px #1e3a8a14; border-radius: 8px; min-height: 38px; padding: 8px 14px; transition: background-color .15s, border-color .15s, color .15s; }
+.company-staff-login:hover { background: var(--color-alpharo-700); border-color: var(--color-alpharo-700); }
+.company-staff-login:focus-visible { outline: 2px solid var(--color-alpharo-600); outline-offset: 2px; }
+.company-staff-logout { color: var(--color-slate-700); border-color: var(--color-slate-300); background: #fff; box-shadow: none; }
+.company-staff-logout:hover { background: var(--color-slate-50); border-color: var(--color-slate-400); color: var(--color-slate-900); }
 @media (max-width: 1100px) {
   .company-portal-header-inner { gap: 18px; }
   .company-portal-nav { gap: 16px; }
