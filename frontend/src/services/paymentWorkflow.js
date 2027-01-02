@@ -174,9 +174,12 @@ export const paymentWorkflow = {
     );
     return data;
   },
-  async publicConfirmReceipt(orderNumber, { recipientName, receiptPhoto = null }) {
+  async publicConfirmReceipt(orderNumber, { recipientName, receiptPhoto = null, shipmentId = null }) {
     const formData = new FormData();
     formData.append('recipient_name', String(recipientName || '').trim());
+    if (shipmentId) {
+      formData.append('shipment_id', String(shipmentId));
+    }
     if (receiptPhoto) {
       formData.append('receipt_photo', receiptPhoto);
     }

@@ -29,6 +29,9 @@ class WarehouseShipmentController extends Controller
             'driver_name' => ['nullable', 'string', 'max:120'],
             'destination_address' => ['nullable', 'string', 'max:1000'],
             'notes' => ['nullable', 'string', 'max:2000'],
+            'items' => ['sometimes', 'array', 'min:1', 'max:200'],
+            'items.*.sku' => ['required_with:items', 'string', 'max:80'],
+            'items.*.qty' => ['required_with:items', 'integer', 'min:0', 'max:100000'],
         ]);
 
         $shipment = $this->shipments->ship($order, $validated, $request->user());

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class SalesOrder extends Model
@@ -55,6 +56,11 @@ class SalesOrder extends Model
 
     public function shipment(): HasOne
     {
-        return $this->hasOne(SalesOrderShipment::class);
+        return $this->hasOne(SalesOrderShipment::class)->latestOfMany('id');
+    }
+
+    public function shipments(): HasMany
+    {
+        return $this->hasMany(SalesOrderShipment::class)->orderBy('batch_number')->orderBy('id');
     }
 }

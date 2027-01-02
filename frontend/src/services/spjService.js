@@ -69,6 +69,12 @@ export const spjService = {
     return res.data;
   },
 
+  // Verifikasi realisasi penyerahan dokumen SPJ & penerimaan barang
+  async verifyRealization(projectId, payload) {
+    const res = await api.post(`/spj/projects/${encodeURIComponent(projectId)}/verify-realization`, payload);
+    return res.data;
+  },
+
   // Upload dokumen eksternal
   async uploadExternal(projectId, docKey, file, metadata = {}) {
     const form = new FormData();

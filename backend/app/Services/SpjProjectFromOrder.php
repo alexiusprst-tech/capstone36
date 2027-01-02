@@ -9,6 +9,8 @@ use App\Models\User;
 
 class SpjProjectFromOrder
 {
+    public const STANDARD_CATEGORY = 'Pengadaan Barang';
+
     public function sync(SalesOrder $order): ?SpjProject
     {
         $details = $order->details ?? [];
@@ -27,8 +29,8 @@ class SpjProjectFromOrder
             $metadata['customer_profile'] = $details['customerProfile'] ?? [];
             $metadata['customer_profile_source'] = 'order';
         }
-        $values = ['project_name' => $details['projectName'] ?? $order->order_number, 'customer_name' => $details['clientName'] ?? $order->invoice['clientName'] ?? '', 'metadata' => $metadata,
-            'items' => array_map(fn ($item) => ['code' => $item['sku'] ?? $item['code'] ?? '', 'item_name' => $item['name'] ?? $item['item_name'] ?? '', 'quantity' => $item['qty'] ?? $item['quantity'] ?? 0, 'unit' => $item['unit'] ?? '', 'price' => $item['price'], 'specs' => $item['specs'] ?? ''], $order->items ?? [])];
+        $values = ['project_name' => $details['projectName'] ?? $order->order_number, 'customer_name' => $details['clientName'] ?? $order->invoice['clientName'] ?? '', 'category' => self::STANDARD_CATEGORY, 'metadata' => $metadata,
+            'items' => array_map(fn ($item) => ['code' => $item['sku'] ?? $item['code'] ?? '', 'item_name' => $item['name'] ?? $item['item_name'] ?? '', 'quantity' => $item['qty'] ?? $item['quantity'] ?? 0, 'unit' => $item['unit'] ?? '', 'price' => $item['price'] ?? $item['price_nego'] ?? $item['price_offer'] ?? 0, 'specs' => $item['specs'] ?? ''], $order->items ?? [])];
         $mapping = ['company' => 'company_name', 'marketingName' => 'marketing_name', 'namaKegiatan' => 'activity_name', 'rincianKegiatan' => 'activity_detail', 'kodeRekening' => 'account_code', 'tahunAnggaran' => 'fiscal_year', 'sumberDana' => 'funding_source', 'paguAnggaran' => 'budget_ceiling', 'tglMulai' => 'start_date', 'estimasiSelesai' => 'end_date', 'penanggungJawabNama' => 'pic_name', 'penanggungJawabJabatan' => 'pic_title', 'penanggungJawabNip' => 'pic_nip', 'kotaTandaTangan' => 'city_signature'];
         foreach ($mapping as $source => $target) {
             if (isset($details[$source])) {

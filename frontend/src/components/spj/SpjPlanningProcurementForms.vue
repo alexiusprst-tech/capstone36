@@ -110,8 +110,8 @@
           <input id="spj-perencanaanform-activity-name" type="text" v-model="perencanaanForm.activity_name" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-900" />
         </div>
         <div>
-          <label for="spj-perencanaanform-category" class="mb-1 block font-medium text-slate-600">Kategori Barang/Jasa</label>
-          <input id="spj-perencanaanform-category" type="text" v-model="perencanaanForm.category" placeholder="Belanja Bahan-Bahan Lainnya" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-900" />
+          <label for="spj-perencanaanform-category" class="mb-1 block font-medium text-slate-600">Kategori Pengadaan</label>
+          <input id="spj-perencanaanform-category" type="text" :readonly="Boolean(linkedOrder)" v-model="perencanaanForm.category" placeholder="Pengadaan Barang" :class="['w-full rounded-lg border px-3 py-2 font-semibold', linkedOrder ? 'border-slate-200 bg-slate-100 text-slate-700 cursor-not-allowed' : 'border-slate-300 bg-white text-slate-900']" />
         </div>
       </div>
 

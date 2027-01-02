@@ -37,7 +37,9 @@ const colorScheme = computed(() => {
 
   // Green / Success
   if (
-    ['disetujui', 'bukti disetujui', 'lengkap', 'lunas', 'paid', 'tersedia', 'selesai', 'aktif', 'tiba di lokasi', 'diterima', 'diterima lengkap', 'diterima gudang', 'sesuai'].includes(s) ||
+    ['disetujui', 'bukti disetujui', 'lengkap', 'lunas', 'paid', 'tersedia', 'selesai', 'aktif', 'tiba di lokasi', 'diterima', 'diterima lengkap', 'diterima gudang', 'sesuai', 'terverifikasi'].includes(s) ||
+    (!s.includes('menunggu') && s.includes('terverifikasi')) ||
+    s.includes('diterima lengkap') ||
     s.includes('lunas') ||
     s.includes('tiba di lokasi')
   ) {
@@ -58,10 +60,12 @@ const colorScheme = computed(() => {
 
   // Yellow / Amber / Warning
   if (
-    ['menunggu verifikasi', 'dikembalikan untuk revisi', 'perlu revisi', 'sedang dikirim', 'sebagian', 'belum dibayar', 'pending', 'draft', 'menipis', 'perlu tindak lanjut'].includes(s) ||
+    ['menunggu verifikasi', 'dikembalikan untuk revisi', 'perlu revisi', 'sedang dikirim', 'sebagian', 'belum dibayar', 'pending', 'draft', 'menipis', 'perlu tindak lanjut', 'barang belum dikirim'].includes(s) ||
     s.includes('revisi') ||
     s.includes('penyusunan') ||
     s.includes('sebagian') ||
+    s.includes('bertahap') ||
+    s.includes('belum dikirim') ||
     s.includes('menunggu') ||
     s.includes('tindak lanjut')
   ) {
@@ -69,7 +73,12 @@ const colorScheme = computed(() => {
   }
 
   // Blue / Info
-  if (['diproses', 'dipesan', 'invoice supplier masuk', 'siap invoice', 'siap dikirim', 'terkirim', 'dalam pengadaan'].includes(s) || s.includes('proses') || s.includes('kirim')) {
+  if (
+    ['diproses', 'dipesan', 'invoice supplier masuk', 'siap invoice', 'siap dikirim', 'terkirim', 'dalam pengadaan', 'dokumen siap diserahkan'].includes(s) ||
+    (!s.includes('belum') && s.includes('diserahkan')) ||
+    s.includes('proses') ||
+    s.includes('kirim')
+  ) {
     return 'info';
   }
 

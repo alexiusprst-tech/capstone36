@@ -3,11 +3,14 @@
 namespace App\Services;
 
 use App\Models\SalesOrder;
+use App\Models\SalesOrderShipment;
 use App\Models\SpjDocument;
 use App\Models\SpjProject;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class SpjReadiness
@@ -15,6 +18,13 @@ class SpjReadiness
     private const BASIS = ['permintaan_penawaran', 'spk'];
 
     private const REQUIRED = ['faktur' => 'Faktur', 'kuitansi' => 'Kuitansi', 'surat_jalan' => 'Surat Jalan'];
+
+    private const POST_DELIVERY_REQUIRED = [
+        'hasil_pemeriksaan' => 'Surat Hasil Pemeriksaan',
+        'bast_sekolah' => 'BAST Satuan Pendidikan',
+        'bast_company' => 'BAST Perusahaan',
+        'bukti_foto' => 'Lampiran Dokumentasi Pekerjaan',
+    ];
 
     public function __construct(private SpjService $documents) {}
 
@@ -147,6 +157,90 @@ class SpjReadiness
         }, 3);
     }
 
+    public function verifyRealization(string $projectId, array $payload, User $actor): array
+    {
+        return DB::transaction(function () use ($projectId, $payload, $actor) {
+            $source = SpjProject::where('project_id', $projectId)->firstOrFail();
+            $order = self::paidOrders()
+                ->where('order_number', $source->metadata['source_order_number'] ?? null)
+                ->lockForUpdate()
+                ->first();
+            $project = SpjProject::whereKey($source->id)->lockForUpdate()->firstOrFail();
+            if (! $order || ($project->metadata['source_order_number'] ?? null) !== $order->order_number) {
+                throw ValidationException::withMessages(['document' => 'Pelunasan invoice pesanan belum terverifikasi.']);
+            }
+
+            $documents = $project->documents()->orderBy('id')->lockForUpdate()->get();
+            $inspection = $this->evaluate($project, $order, $documents, null);
+            $realization = $inspection['realization'];
+            $action = (string) ($payload['action'] ?? 'verify_complete');
+
+            if (! $realization['can_handover_documents']) {
+                $missingAll = array_values(array_unique(array_merge(
+                    $inspection['missing'] ?? [],
+                    array_map(fn (string $lbl) => 'Lengkapi '.$lbl.'.', $realization['documents']['missing_post_delivery_docs'] ?? [])
+                )));
+                throw ValidationException::withMessages([
+                    'documents' => $missingAll ?: ['Dokumen SPJ belum lengkap untuk diserahkan atau diverifikasi.'],
+                ]);
+            }
+
+            $notes = trim((string) ($payload['doc_verification_notes'] ?? ''));
+
+            if ($action === 'handover') {
+                $project->update([
+                    'doc_delivery_status' => $project->doc_delivery_status === 'DITERIMA_LENGKAP'
+                        ? 'DITERIMA_LENGKAP'
+                        : 'DISERAHKAN',
+                    'doc_verification_notes' => $notes !== '' ? $notes : $project->doc_verification_notes,
+                ]);
+            } else {
+                if (! $realization['goods']['is_received_complete']) {
+                    throw ValidationException::withMessages([
+                        'goods' => 'Verifikasi akhir SPJ ditolak: seluruh barang pesanan belum dikonfirmasi diterima lengkap oleh pemesan.',
+                    ]);
+                }
+
+                $receiver = trim((string) ($payload['doc_received_by'] ?? ''));
+                if ($receiver === '') {
+                    throw ValidationException::withMessages([
+                        'doc_received_by' => 'Nama penerima berkas dokumen SPJ di instansi wajib diisi.',
+                    ]);
+                }
+
+                $verifiedAt = now();
+                $project->update([
+                    'status' => 'SELESAI',
+                    'doc_delivery_status' => 'DITERIMA_LENGKAP',
+                    'doc_received_by' => $receiver,
+                    'doc_received_at' => $project->doc_received_at ?? $verifiedAt,
+                    'doc_verification_notes' => $notes !== '' ? $notes : $project->doc_verification_notes,
+                    'spj_verified_at' => $verifiedAt,
+                    'spj_verified_by' => $actor->id,
+                ]);
+
+                $order->version++;
+                $order->history = [...($order->history ?? []), [
+                    'id' => $order->version,
+                    'stage' => 'Verifikasi Akhir SPJ & Barang Selesai',
+                    'userId' => $actor->id,
+                    'user' => $actor->name,
+                    'role' => 'ADMINISTRASI',
+                    'timestamp' => $verifiedAt->toIso8601String(),
+                    'status' => 'completed',
+                    'notes' => "Barang & dokumen SPJ telah terverifikasi diterima lengkap oleh {$receiver}."
+                        .($notes !== '' ? " Catatan: {$notes}" : ''),
+                ]];
+                $order->save();
+            }
+
+            $freshProject = $project->fresh();
+            $freshDocs = $freshProject->documents()->orderBy('id')->get();
+
+            return $this->evaluate($freshProject, $order->fresh(), $freshDocs, null);
+        }, 3);
+    }
+
     private function evaluate(SpjProject $project, ?SalesOrder $order, Collection $documents, ?int $actor): array
     {
         $missing = [];
@@ -176,7 +270,18 @@ class SpjReadiness
                 $missing[] = 'Lengkapi '.$label.' versi terkini.';
             }
         }
-        $state = ['id' => null, 'ready' => false, 'eligible' => ! $missing, 'missing' => $missing, 'version' => null, 'ready_at' => null, 'ready_by' => null];
+        $preDispatchEligible = ! $missing;
+        $realization = $this->buildRealizationSummary($project, $order, $documents, $preDispatchEligible);
+        $state = [
+            'id' => null,
+            'ready' => false,
+            'eligible' => $preDispatchEligible,
+            'missing' => $missing,
+            'version' => null,
+            'ready_at' => null,
+            'ready_by' => null,
+            'realization' => $realization,
+        ];
         if ($missing) {
             if ($actor !== null) {
                 throw ValidationException::withMessages(['document' => $missing]);
@@ -215,5 +320,166 @@ class SpjReadiness
         }
 
         return ['path' => $path, 'version' => $document->version, 'sha256' => $digest];
+    }
+
+    public function buildRealizationSummary(
+        SpjProject $project,
+        ?SalesOrder $order,
+        Collection $documents,
+        bool $preDispatchReady,
+    ): array {
+        $orderedQty = 0;
+        if ($order) {
+            foreach ($order->items ?? [] as $line) {
+                $orderedQty += max(0, (int) ($line['qty'] ?? $line['quantity'] ?? 0));
+            }
+        } else {
+            foreach ($project->items ?? [] as $line) {
+                $orderedQty += max(0, (int) ($line['quantity'] ?? $line['qty'] ?? 0));
+            }
+        }
+
+        $shippedQty = 0;
+        $receivedQty = 0;
+        $totalBatches = 0;
+        $receivedBatches = 0;
+        $lastReceivedAt = null;
+        $lastReceivedBy = null;
+
+        if ($order && Schema::hasTable('sales_order_shipments')) {
+            $shipments = SalesOrderShipment::where('sales_order_id', $order->id)
+                ->orderBy('batch_number')
+                ->orderBy('id')
+                ->get();
+            $totalBatches = $shipments->count();
+            foreach ($shipments as $batch) {
+                $batchQty = 0;
+                foreach (is_array($batch->items_snapshot) ? $batch->items_snapshot : [] as $snap) {
+                    $batchQty += max(0, (int) ($snap['qty'] ?? $snap['quantity'] ?? 0));
+                }
+                $shippedQty += $batchQty;
+                if ($batch->status === 'Diterima' && $batch->received_at !== null) {
+                    $receivedQty += $batchQty;
+                    $receivedBatches++;
+                    $lastReceivedAt = $batch->received_at->toIso8601String();
+                    $lastReceivedBy = $batch->received_by_name ?: $lastReceivedBy;
+                }
+            }
+        } elseif (! $order && strtoupper((string) $project->warehouse_status) === 'TERKIRIM') {
+            $shippedQty = $orderedQty;
+            $receivedQty = $orderedQty;
+            $totalBatches = 1;
+            $receivedBatches = 1;
+        }
+
+        $shippedQty = min($orderedQty, $shippedQty);
+        $receivedQty = min($orderedQty, $receivedQty);
+        $remainingToShipQty = max(0, $orderedQty - $shippedQty);
+
+        $isGoodsComplete = $orderedQty > 0
+            && $remainingToShipQty === 0
+            && $totalBatches > 0
+            && $receivedBatches === $totalBatches
+            && $receivedQty >= $orderedQty;
+
+        if ($isGoodsComplete) {
+            $goodsStatus = 'DITERIMA_LENGKAP';
+            $goodsLabel = "Barang Diterima Lengkap ({$receivedQty}/{$orderedQty} unit)";
+        } elseif ($receivedQty > 0) {
+            $goodsStatus = 'DITERIMA_SEBAGIAN';
+            $goodsLabel = "Diterima Bertahap ({$receivedQty}/{$orderedQty} unit)";
+        } elseif ($shippedQty > 0) {
+            $goodsStatus = 'DALAM_PENGIRIMAN';
+            $goodsLabel = $remainingToShipQty > 0
+                ? "Dikirim Bertahap ({$shippedQty}/{$orderedQty} unit berangkat)"
+                : "Dalam Pengiriman ({$shippedQty} unit)";
+        } else {
+            $goodsStatus = 'BELUM_DIKIRIM';
+            $goodsLabel = 'Barang Belum Dikirim';
+        }
+
+        $docsByKey = $documents->keyBy('doc_key');
+        $missingPostDelivery = [];
+        $completedPostCount = 0;
+        foreach (self::POST_DELIVERY_REQUIRED as $docKey => $label) {
+            /** @var SpjDocument|null $doc */
+            $doc = $docsByKey->get($docKey);
+            if ($doc && $this->postDeliveryDocumentReady($project, $doc)) {
+                $completedPostCount++;
+            } else {
+                $missingPostDelivery[] = $label;
+            }
+        }
+
+        $isPostDeliveryComplete = $missingPostDelivery === [];
+        $canHandover = $preDispatchReady && $isPostDeliveryComplete;
+        $canVerifyComplete = $canHandover && $isGoodsComplete;
+
+        $deliveryStatus = (string) ($project->doc_delivery_status ?: 'BELUM_DISERAHKAN');
+        $isVerifiedComplete = $deliveryStatus === 'DITERIMA_LENGKAP'
+            && $project->spj_verified_at !== null
+            && $isGoodsComplete;
+
+        $deliveryLabel = match ($deliveryStatus) {
+            'DITERIMA_LENGKAP' => 'Dokumen & Barang Terverifikasi Diterima',
+            'DISERAHKAN' => 'Dokumen SPJ Diserahkan ke Instansi',
+            default => $canHandover ? 'Dokumen Siap Diserahkan' : 'Menunggu Kelengkapan Dokumen',
+        };
+
+        $verifierName = $project->spj_verified_by
+            ? User::whereKey($project->spj_verified_by)->value('name')
+            : null;
+
+        return [
+            'goods' => [
+                'status' => $goodsStatus,
+                'status_label' => $goodsLabel,
+                'ordered_qty' => $orderedQty,
+                'shipped_qty' => $shippedQty,
+                'received_qty' => $receivedQty,
+                'remaining_to_ship_qty' => $remainingToShipQty,
+                'total_batches' => $totalBatches,
+                'received_batches' => $receivedBatches,
+                'is_received_complete' => $isGoodsComplete,
+                'last_received_at' => $lastReceivedAt,
+                'last_received_by' => $lastReceivedBy,
+            ],
+            'documents' => [
+                'pre_dispatch_ready' => $preDispatchReady,
+                'completed_post_delivery_count' => $completedPostCount,
+                'total_post_delivery_count' => count(self::POST_DELIVERY_REQUIRED),
+                'missing_post_delivery_docs' => $missingPostDelivery,
+                'is_post_delivery_complete' => $isPostDeliveryComplete,
+                'delivery_status' => $deliveryStatus,
+                'delivery_status_label' => $deliveryLabel,
+                'received_by' => $project->doc_received_by ?: $lastReceivedBy ?: $project->pic_name,
+                'received_at' => $project->doc_received_at?->toIso8601String(),
+                'verification_notes' => $project->doc_verification_notes,
+                'verified_at' => $project->spj_verified_at?->toIso8601String(),
+                'verified_by_name' => $verifierName,
+            ],
+            'can_handover_documents' => $canHandover,
+            'can_verify_complete' => $canVerifyComplete,
+            'is_verified_complete' => $isVerifiedComplete,
+        ];
+    }
+
+    private function postDeliveryDocumentReady(SpjProject $project, SpjDocument $document): bool
+    {
+        if ($document->status === 'DOKUMEN_EKSTERNAL') {
+            $path = $document->source_file_path ?: $document->file_path;
+
+            return (bool) ($path && is_file(config('spj.storage_root').'/'.$path));
+        }
+
+        if ($document->status !== 'FINAL' || ! $document->file_path) {
+            return false;
+        }
+
+        if (! is_file(config('spj.storage_root').'/'.$document->file_path)) {
+            return false;
+        }
+
+        return $this->documents->isCurrentGeneration($project, $document);
     }
 }

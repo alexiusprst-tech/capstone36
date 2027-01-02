@@ -201,6 +201,7 @@ Route::middleware(['auth:sanctum', EnsurePasswordChanged::class, EnsureApiAccess
         Route::put('/projects/{id}/documents/{docKey}', [SpjController::class, 'updateDocument'])->name('api.spj.documents.update');
         Route::post('/projects/{id}/documents/{docKey}/generate', [SpjController::class, 'generateDocument'])->name('api.spj.documents.generate');
         Route::post('/projects/{id}/mark-ready', [SpjController::class, 'markReady'])->name('api.spj.mark-ready');
+        Route::post('/projects/{id}/verify-realization', [SpjController::class, 'verifyRealization'])->name('api.spj.verify-realization');
         Route::post('/projects/{id}/bundle', [SpjController::class, 'downloadBundle'])->middleware('throttle:heavy-document-ops')->name('api.spj.bundle');
         Route::post('/projects/{id}/bulk-generate', [SpjController::class, 'bulkGenerate'])->middleware('throttle:heavy-document-ops')->name('api.spj.bulk-generate');
         Route::post('/projects/{id}/documents/{docKey}/upload-external', [SpjController::class, 'uploadExternal'])->name('api.spj.documents.upload-external');

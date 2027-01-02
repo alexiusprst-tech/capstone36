@@ -9,6 +9,7 @@ use App\Models\SalesOrderShipment;
 use App\Models\SpjProject;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -26,6 +27,74 @@ class WarehouseShipmentService
         private SpjService $spjService,
     ) {}
 
+    /**
+     * Summarize ordered, shipped, received, and remaining quantities across all shipment batches of an order.
+     *
+     * @param  Collection<int, SalesOrderShipment>  $orderShipments
+     * @return array<string, mixed>
+     */
+    public function summarizeOrderShipments(SalesOrder $order, Collection $orderShipments): array
+    {
+        $normalizedOrderItems = $this->normalizeOrderItems($order->items ?? []);
+        $orderedBySku = [];
+        $metaBySku = [];
+        foreach ($normalizedOrderItems as $line) {
+            $sku = $line['sku'];
+            $orderedBySku[$sku] = ($orderedBySku[$sku] ?? 0) + (int) $line['qty'];
+            $metaBySku[$sku] ??= $line;
+        }
+
+        $shippedBySku = [];
+        $receivedBySku = [];
+        foreach ($orderShipments as $batch) {
+            $isReceived = $batch->status === 'Diterima' && $batch->received_at !== null;
+            foreach (is_array($batch->items_snapshot) ? $batch->items_snapshot : [] as $snap) {
+                $sku = (string) ($snap['sku'] ?? $snap['code'] ?? '');
+                $qty = max(0, (int) ($snap['qty'] ?? $snap['quantity'] ?? 0));
+                if ($sku === '' || $qty <= 0) {
+                    continue;
+                }
+                $shippedBySku[$sku] = ($shippedBySku[$sku] ?? 0) + $qty;
+                if ($isReceived) {
+                    $receivedBySku[$sku] = ($receivedBySku[$sku] ?? 0) + $qty;
+                }
+            }
+        }
+
+        $remainingBySku = [];
+        foreach ($orderedBySku as $sku => $orderedQty) {
+            $remainingBySku[$sku] = max(0, $orderedQty - ($shippedBySku[$sku] ?? 0));
+        }
+
+        $orderedTotal = array_sum($orderedBySku);
+        $shippedTotal = min($orderedTotal, array_sum($shippedBySku));
+        $receivedTotal = min($orderedTotal, array_sum($receivedBySku));
+        $remainingTotal = array_sum($remainingBySku);
+        $maxBatch = (int) ($orderShipments->max(fn (SalesOrderShipment $s) => (int) ($s->batch_number ?: 1)) ?? 0);
+        $totalBatches = $orderShipments->count();
+        $receivedBatches = $orderShipments->filter(fn (SalesOrderShipment $s) => $s->status === 'Diterima' && $s->received_at !== null)->count();
+
+        return [
+            'meta_by_sku' => $metaBySku,
+            'ordered_by_sku' => $orderedBySku,
+            'shipped_by_sku' => $shippedBySku,
+            'received_by_sku' => $receivedBySku,
+            'remaining_by_sku' => $remainingBySku,
+            'ordered_total_qty' => $orderedTotal,
+            'shipped_total_qty' => $shippedTotal,
+            'received_total_qty' => $receivedTotal,
+            'remaining_total_qty' => $remainingTotal,
+            'total_batches' => $totalBatches,
+            'received_batches' => $receivedBatches,
+            'next_batch_number' => max($maxBatch + 1, $totalBatches + 1),
+            'all_shipped' => $orderedTotal > 0 && $remainingTotal === 0,
+            'all_delivered_and_received' => $orderedTotal > 0
+                && $remainingTotal === 0
+                && $totalBatches > 0
+                && $receivedBatches === $totalBatches,
+        ];
+    }
+
     public function list(): array
     {
         $paidOrders = SpjReadiness::paidOrders()
@@ -41,22 +110,29 @@ class WarehouseShipmentService
             ->orderByDesc('id')
             ->get();
 
-        $shippedOrderIds = $shipments->pluck('sales_order_id')->flip();
-        $unshippedOrders = $paidOrders->reject(fn (SalesOrder $order) => isset($shippedOrderIds[$order->id]))->values();
+        $shipmentsByOrderId = $shipments->groupBy('sales_order_id');
+        $summariesByOrderId = [];
+        $queueOrders = $paidOrders->filter(function (SalesOrder $order) use ($shipmentsByOrderId, &$summariesByOrderId) {
+            $orderShipments = $shipmentsByOrderId->get($order->id, collect());
+            $summary = $this->summarizeOrderShipments($order, $orderShipments);
+            $summariesByOrderId[$order->id] = $summary;
 
-        $unshippedOrderNumbers = $unshippedOrders->pluck('order_number')->filter()->unique()->values();
+            return $summary['remaining_total_qty'] > 0;
+        })->values();
+
+        $queueOrderNumbers = $queueOrders->pluck('order_number')->filter()->unique()->values();
         $shippedOrderNumbers = $shipments->toBase()
             ->map(fn (SalesOrderShipment $s) => $s->salesOrder?->order_number)
             ->filter()
-            ->diff($unshippedOrderNumbers)
+            ->diff($queueOrderNumbers)
             ->unique()
             ->values();
 
         $projectsByOrder = collect();
-        if ($unshippedOrderNumbers->isNotEmpty()) {
+        if ($queueOrderNumbers->isNotEmpty()) {
             $projectsByOrder = $projectsByOrder->merge(
                 SpjProject::with('documents')
-                    ->whereIn('metadata->source_order_number', $unshippedOrderNumbers)
+                    ->whereIn('metadata->source_order_number', $queueOrderNumbers)
                     ->get()
                     ->toBase()
                     ->keyBy(fn (SpjProject $p) => (string) ($p->metadata['source_order_number'] ?? ''))
@@ -72,11 +148,37 @@ class WarehouseShipmentService
             );
         }
 
-        $stockSummaries = $unshippedOrders->isNotEmpty()
-            ? $this->inventory->summaries($unshippedOrders)
+        $stockSummaries = $queueOrders->isNotEmpty()
+            ? $this->inventory->summaries($queueOrders)
             : [];
 
-        $queue = $unshippedOrders->map(function (SalesOrder $order) use ($projectsByOrder, $stockSummaries) {
+        $queueSkus = $queueOrders->flatMap(fn (SalesOrder $o) => array_keys($summariesByOrderId[$o->id]['remaining_by_sku'] ?? []))->unique()->values();
+        $productsBySku = $queueSkus->isNotEmpty()
+            ? Product::whereIn('sku', $queueSkus)->get()->keyBy('sku')
+            : collect();
+        $allActiveAllocations = $productsBySku->isNotEmpty()
+            ? DB::table('sales_order_allocations')
+                ->join('sales_orders', 'sales_orders.id', '=', 'sales_order_allocations.sales_order_id')
+                ->whereIn('sales_order_allocations.product_id', $productsBySku->pluck('id'))
+                ->whereNotIn('sales_orders.status', ['Draft', 'Ditolak'])
+                ->select('sales_order_allocations.sales_order_id', 'sales_order_allocations.product_id', 'sales_order_allocations.qty')
+                ->get()
+            : collect();
+
+        $totalAllocatedByProduct = $allActiveAllocations->groupBy('product_id')->map(fn ($rows) => (int) $rows->sum('qty'));
+        $ownAllocationLookup = [];
+        foreach ($allActiveAllocations as $allocRow) {
+            $ownAllocationLookup[$allocRow->sales_order_id][$allocRow->product_id] = (int) $allocRow->qty;
+        }
+
+        $queue = $queueOrders->map(function (SalesOrder $order) use (
+            $projectsByOrder,
+            $stockSummaries,
+            $summariesByOrderId,
+            $productsBySku,
+            $totalAllocatedByProduct,
+            $ownAllocationLookup
+        ) {
             /** @var SpjProject|null $project */
             $project = $projectsByOrder->get($order->order_number);
             $inspection = $project
@@ -85,9 +187,44 @@ class WarehouseShipmentService
 
             $spjReady = (bool) ($inspection['ready'] || $inspection['eligible']);
             $stockSummary = $stockSummaries[$order->id] ?? ['status' => 'Menunggu Stok', 'items' => []];
-            $stockReady = ($stockSummary['status'] ?? '') === 'Siap Diajukan';
-            $items = $this->normalizeOrderItems($order->items ?? []);
+            $summary = $summariesByOrderId[$order->id];
             $sjMeta = $this->resolveSuratJalanMeta($project);
+
+            $remainingItems = [];
+            foreach ($summary['remaining_by_sku'] as $sku => $remainingQty) {
+                if ($remainingQty <= 0) {
+                    continue;
+                }
+                $meta = $summary['meta_by_sku'][$sku] ?? ['sku' => $sku, 'name' => $sku, 'unit' => 'UNIT', 'specs' => ''];
+                /** @var Product|null $product */
+                $product = $productsBySku->get($sku);
+                $ownAlloc = $product ? (int) ($ownAllocationLookup[$order->id][$product->id] ?? 0) : 0;
+                $otherAlloc = $product ? max(0, (int) ($totalAllocatedByProduct[$product->id] ?? 0) - $ownAlloc) : 0;
+                $usableStock = $product ? max(0, (int) $product->stock - $otherAlloc) : 0;
+                $availableToShip = min($remainingQty, $usableStock);
+
+                $remainingItems[] = [
+                    'sku' => $sku,
+                    'name' => $meta['name'],
+                    'unit' => $meta['unit'],
+                    'specs' => $meta['specs'],
+                    'ordered_qty' => (int) ($summary['ordered_by_sku'][$sku] ?? $remainingQty),
+                    'shipped_qty' => (int) ($summary['shipped_by_sku'][$sku] ?? 0),
+                    'remaining_qty' => $remainingQty,
+                    'available_to_ship_qty' => $availableToShip,
+                    'qty' => $remainingQty,
+                ];
+            }
+
+            $totalAvailableToShip = (int) collect($remainingItems)->sum('available_to_ship_qty');
+            $fullStockReady = $remainingItems !== [] && collect($remainingItems)->every(
+                fn (array $it) => $it['available_to_ship_qty'] >= $it['remaining_qty']
+            );
+            $stockReady = $totalAvailableToShip > 0;
+            $nextBatch = (int) $summary['next_batch_number'];
+            $suggestedTracking = $nextBatch === 1
+                ? $order->order_number
+                : "{$order->order_number}-T{$nextBatch}";
 
             return [
                 'sales_order_id' => $order->id,
@@ -106,13 +243,20 @@ class WarehouseShipmentService
                 'spj_bundle_version' => $inspection['version'],
                 'missing_requirements' => $spjReady ? [] : array_values($inspection['missing'] ?? []),
                 'stock_ready' => $stockReady,
+                'full_stock_ready' => $fullStockReady,
                 'stock_items' => $stockSummary['items'] ?? [],
-                'items' => $items,
-                'total_qty' => collect($items)->sum('qty'),
+                'items' => $remainingItems,
+                'ordered_total_qty' => $summary['ordered_total_qty'],
+                'shipped_total_qty' => $summary['shipped_total_qty'],
+                'total_qty' => $summary['remaining_total_qty'],
+                'available_to_ship_total_qty' => $totalAvailableToShip,
+                'is_partial' => $summary['shipped_total_qty'] > 0 && $summary['remaining_total_qty'] > 0,
+                'next_batch_number' => $nextBatch,
+                'total_batches' => $summary['total_batches'],
                 'default_courier_name' => self::DEFAULT_COURIER,
                 'surat_jalan_number' => $sjMeta['surat_jalan_number'],
                 'default_driver_name' => $sjMeta['default_driver_name'],
-                'suggested_tracking_number' => $order->order_number,
+                'suggested_tracking_number' => $suggestedTracking,
                 'surat_jalan_pdf_url' => ($spjReady && $project)
                     ? route('api.spj.documents.download', [
                         'id' => $project->project_id,
@@ -159,9 +303,23 @@ class WarehouseShipmentService
 
             abort_unless($order !== null, 404, 'Pesanan tidak ditemukan.');
 
-            if (SalesOrderShipment::where('sales_order_id', $order->id)->exists()) {
+            $existingShipments = SalesOrderShipment::where('sales_order_id', $order->id)
+                ->orderBy('batch_number')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            $summary = $this->summarizeOrderShipments($order, $existingShipments);
+
+            if ($summary['ordered_total_qty'] <= 0) {
                 throw ValidationException::withMessages([
-                    'order' => 'Pesanan ini sudah dicatat pengirimannya.',
+                    'items' => 'Rincian barang pada pesanan kosong.',
+                ]);
+            }
+
+            if ($summary['remaining_total_qty'] <= 0) {
+                throw ValidationException::withMessages([
+                    'order' => 'Pesanan ini sudah dicatat pengirimannya secara penuh.',
                 ]);
             }
 
@@ -186,18 +344,45 @@ class WarehouseShipmentService
             $lockedDocuments = $project->documents()->orderBy('id')->lockForUpdate()->get();
             $sealedBundle = $this->readiness->sealForOrder($project, $order, $lockedDocuments, $actor->id);
 
-            $normalizedItems = $this->normalizeOrderItems($order->items ?? []);
-            if (empty($normalizedItems)) {
-                throw ValidationException::withMessages([
-                    'items' => 'Rincian barang pada pesanan kosong.',
-                ]);
+            $shipBySku = [];
+            if (array_key_exists('items', $data) && is_array($data['items'])) {
+                foreach ($data['items'] as $reqLine) {
+                    $sku = trim((string) ($reqLine['sku'] ?? ''));
+                    $qty = (int) ($reqLine['qty'] ?? 0);
+                    if ($sku === '' || ! array_key_exists($sku, $summary['remaining_by_sku'])) {
+                        throw ValidationException::withMessages([
+                            'items' => "SKU {$sku} tidak terdaftar pada rincian pesanan ini.",
+                        ]);
+                    }
+                    if ($qty < 0) {
+                        throw ValidationException::withMessages([
+                            'items' => "Jumlah kirim SKU {$sku} tidak boleh negatif.",
+                        ]);
+                    }
+                    $shipBySku[$sku] = ($shipBySku[$sku] ?? 0) + $qty;
+                }
+
+                foreach ($shipBySku as $sku => $qty) {
+                    $remaining = (int) ($summary['remaining_by_sku'][$sku] ?? 0);
+                    if ($qty > $remaining) {
+                        throw ValidationException::withMessages([
+                            'items' => "Jumlah kirim SKU {$sku} ({$qty}) melebihi sisa pesanan yang belum dikirim ({$remaining}).",
+                        ]);
+                    }
+                }
+
+                $shipBySku = array_filter($shipBySku, fn (int $q) => $q > 0);
+                if ($shipBySku === []) {
+                    throw ValidationException::withMessages([
+                        'items' => 'Masukkan minimal 1 unit barang untuk diberangkatkan pada tahap pengiriman ini.',
+                    ]);
+                }
+            } else {
+                $shipBySku = array_filter($summary['remaining_by_sku'], fn (int $q) => $q > 0);
             }
 
-            $neededBySku = collect($normalizedItems)
-                ->groupBy('sku')
-                ->map(fn ($lines) => (int) $lines->sum('qty'));
-
-            $products = Product::whereIn('sku', $neededBySku->keys())
+            $allOrderSkus = array_keys($summary['ordered_by_sku']);
+            $products = Product::whereIn('sku', $allOrderSkus)
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get()
@@ -214,7 +399,7 @@ class WarehouseShipmentService
                     ->pluck('allocated', 'product_id')
                 : collect();
 
-            foreach ($neededBySku as $sku => $requiredQty) {
+            foreach ($shipBySku as $sku => $requiredQty) {
                 /** @var Product|null $product */
                 $product = $products->get($sku);
                 if (! $product) {
@@ -235,8 +420,11 @@ class WarehouseShipmentService
             $sjMeta = $this->resolveSuratJalanMeta($project);
 
             $businessNow = now(config('app.business_timezone', 'Asia/Jakarta'));
+            $batchNumber = (int) $summary['next_batch_number'];
             $shipmentNumber = DocumentNumberGenerator::shipmentNumber();
-            $resolvedTracking = $order->order_number;
+            $resolvedTracking = $batchNumber === 1
+                ? $order->order_number
+                : "{$order->order_number}-T{$batchNumber}";
 
             $destinationAddress = trim((string) ($data['destination_address'] ?? '')) !== ''
                 ? trim((string) $data['destination_address'])
@@ -247,9 +435,23 @@ class WarehouseShipmentService
             $notes = trim((string) ($data['notes'] ?? '')) ?: null;
             $dispatchedAt = now();
 
+            $dispatchedItemsSnapshot = [];
+            foreach ($shipBySku as $sku => $shipQty) {
+                $meta = $summary['meta_by_sku'][$sku] ?? ['sku' => $sku, 'name' => $sku, 'unit' => 'UNIT', 'specs' => ''];
+                $dispatchedItemsSnapshot[] = [
+                    'sku' => $sku,
+                    'name' => $meta['name'],
+                    'qty' => $shipQty,
+                    'ordered_qty' => (int) ($summary['ordered_by_sku'][$sku] ?? $shipQty),
+                    'unit' => $meta['unit'],
+                    'specs' => $meta['specs'],
+                ];
+            }
+
             $shipment = SalesOrderShipment::create([
                 'shipment_number' => $shipmentNumber,
                 'sales_order_id' => $order->id,
+                'batch_number' => $batchNumber,
                 'spj_ready_bundle_id' => $sealedBundle['id'] ?? null,
                 'spj_bundle_version' => $sealedBundle['version'] ?? null,
                 'status' => 'Dikirim',
@@ -257,13 +459,13 @@ class WarehouseShipmentService
                 'tracking_number' => $resolvedTracking,
                 'driver_name' => $driverName,
                 'destination_address' => $destinationAddress,
-                'items_snapshot' => $normalizedItems,
+                'items_snapshot' => $dispatchedItemsSnapshot,
                 'notes' => $notes,
                 'dispatched_by' => $actor->id,
                 'dispatched_at' => $dispatchedAt,
             ]);
 
-            foreach ($neededBySku as $sku => $requiredQty) {
+            foreach ($shipBySku as $sku => $requiredQty) {
                 /** @var Product $product */
                 $product = $products->get($sku);
                 $before = (int) $product->stock;
@@ -282,11 +484,42 @@ class WarehouseShipmentService
                     'SHIPMENT',
                     'sales_order_shipment',
                     $shipment->shipment_number,
-                    'Pengiriman '.$order->order_number
+                    $batchNumber > 1
+                        ? "Pengiriman Tahap {$batchNumber} {$order->order_number}"
+                        : 'Pengiriman '.$order->order_number
                 );
             }
 
+            $newRemainingBySku = [];
+            foreach ($summary['remaining_by_sku'] as $sku => $remBefore) {
+                $newRemainingBySku[$sku] = max(0, $remBefore - ($shipBySku[$sku] ?? 0));
+            }
+            $allShippedNow = array_sum($newRemainingBySku) === 0;
+
             DB::table('sales_order_allocations')->where('sales_order_id', $order->id)->delete();
+            if (! $allShippedNow) {
+                foreach ($newRemainingBySku as $sku => $remQty) {
+                    if ($remQty <= 0) {
+                        continue;
+                    }
+                    /** @var Product|null $prod */
+                    $prod = $products->get($sku);
+                    if (! $prod) {
+                        continue;
+                    }
+                    $reservedOthers = (int) ($committedOtherAllocations[$prod->id] ?? 0);
+                    $keepAlloc = min($remQty, max(0, (int) $prod->stock - $reservedOthers));
+                    if ($keepAlloc > 0) {
+                        DB::table('sales_order_allocations')->insert([
+                            'sales_order_id' => $order->id,
+                            'product_id' => $prod->id,
+                            'qty' => $keepAlloc,
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+                    }
+                }
+            }
             $this->inventory->reallocateDrafts();
 
             $cleanedWhData = collect($project->warehouse_data ?? [])
@@ -294,11 +527,13 @@ class WarehouseShipmentService
                 ->all();
 
             $project->update([
-                'warehouse_status' => 'DALAM_PERJALANAN',
+                'warehouse_status' => $allShippedNow ? 'DALAM_PERJALANAN' : 'DIKIRIM_SEBAGIAN',
                 'warehouse_data' => [
                     ...$cleanedWhData,
                     'shipment_id' => $shipment->id,
                     'shipment_number' => $shipment->shipment_number,
+                    'batch_number' => $batchNumber,
+                    'is_partial_delivery' => ! $allShippedNow || $batchNumber > 1,
                     'courier_name' => $shipment->courier_name,
                     'tracking_number' => $shipment->tracking_number,
                     'driver_name' => $shipment->driver_name ?? '',
@@ -314,16 +549,23 @@ class WarehouseShipmentService
                 $this->spjService->generateDocument($freshProject, 'surat_jalan', $extraForm);
             }
 
+            $dispatchedQtyNow = array_sum($shipBySku);
+            $isStaged = ! $allShippedNow || $batchNumber > 1;
+            $stageLabel = $isStaged ? "Barang Dikirim Gudang (Tahap {$batchNumber})" : 'Barang Dikirim Gudang';
+            $stageNotes = $isStaged
+                ? "Pengiriman Tahap {$batchNumber} ({$dispatchedQtyNow} unit) melalui {$shipment->courier_name} (No. Resi: {$shipment->tracking_number})."
+                : "Dikirim melalui {$shipment->courier_name} (No. Resi: {$shipment->tracking_number}).";
+
             $order->version++;
             $order->history = [...($order->history ?? []), [
                 'id' => $order->version,
-                'stage' => 'Barang Dikirim Gudang',
+                'stage' => $stageLabel,
                 'userId' => $actor->id,
                 'user' => $actor->name,
                 'role' => 'WAREHOUSE',
                 'timestamp' => $dispatchedAt->toIso8601String(),
                 'status' => 'completed',
-                'notes' => "Dikirim melalui {$shipment->courier_name} (No. Resi: {$shipment->tracking_number}).",
+                'notes' => $stageNotes,
             ]];
             $order->save();
 
@@ -383,10 +625,11 @@ class WarehouseShipmentService
                 ]);
             }
 
+            $batchNo = (int) ($shipment->batch_number ?: 1);
             $order->version++;
             $order->history = [...($order->history ?? []), [
                 'id' => $order->version,
-                'stage' => 'Barang Tiba di Lokasi Tujuan',
+                'stage' => $batchNo > 1 ? "Barang Tiba di Lokasi Tujuan (Tahap {$batchNo})" : 'Barang Tiba di Lokasi Tujuan',
                 'userId' => $actor->id,
                 'user' => $actor->name,
                 'role' => 'WAREHOUSE',
@@ -425,25 +668,36 @@ class WarehouseShipmentService
         ?string $recipientPhone = null,
         ?string $receiptNotes = null,
         ?UploadedFile $receiptPhoto = null,
+        ?int $shipmentId = null,
     ): array {
         $storedPhotoPath = null;
 
         try {
-            return InventoryTransaction::run(function () use ($order, $recipientName, $recipientPhone, $receiptNotes, $receiptPhoto, &$storedPhotoPath) {
+            return InventoryTransaction::run(function () use ($order, $recipientName, $recipientPhone, $receiptNotes, $receiptPhoto, $shipmentId, &$storedPhotoPath) {
                 $lockedOrder = SalesOrder::with('customer:id,code,name,address,phone')
                     ->whereKey($order->id)
                     ->lockForUpdate()
                     ->firstOrFail();
 
-                $shipment = SalesOrderShipment::with('dispatcher:id,name')
+                $allShipments = SalesOrderShipment::with('dispatcher:id,name')
                     ->where('sales_order_id', $lockedOrder->id)
+                    ->orderBy('batch_number')
+                    ->orderBy('id')
                     ->lockForUpdate()
-                    ->first();
+                    ->get();
 
-                abort_unless($shipment !== null, 409, 'Pesanan belum dikirim oleh Gudang sehingga penerimaan belum dapat dikonfirmasi.');
+                abort_if($allShipments->isEmpty(), 409, 'Pesanan belum dikirim oleh Gudang sehingga penerimaan belum dapat dikonfirmasi.');
+
+                /** @var SalesOrderShipment|null $shipment */
+                $shipment = $shipmentId !== null
+                    ? $allShipments->firstWhere('id', $shipmentId)
+                    : ($allShipments->first(fn (SalesOrderShipment $s) => $s->received_at === null && in_array($s->status, ['Dikirim', 'Tiba di Lokasi'], true))
+                        ?? $allShipments->last());
+
+                abort_unless($shipment !== null, 404, 'Tahap pengiriman tidak ditemukan pada pesanan ini.');
 
                 if ($shipment->received_at !== null || $shipment->status === 'Diterima') {
-                    abort(409, 'Penerimaan barang untuk pesanan ini sudah pernah dikonfirmasi sebelumnya.');
+                    abort(409, 'Penerimaan barang untuk tahap pengiriman ini sudah pernah dikonfirmasi sebelumnya.');
                 }
 
                 if (! in_array($shipment->status, ['Dikirim', 'Tiba di Lokasi'], true)) {
@@ -479,12 +733,17 @@ class WarehouseShipmentService
                     'receipt_photo_mime' => $photoMime,
                 ]);
 
+                $updatedSummary = $this->summarizeOrderShipments($lockedOrder, $allShipments);
+                $allDeliveredAndReceived = (bool) $updatedSummary['all_delivered_and_received'];
+
                 if ($project) {
                     $project->update([
-                        'warehouse_status' => 'TERKIRIM',
+                        'warehouse_status' => $allDeliveredAndReceived ? 'TERKIRIM' : 'DITERIMA_SEBAGIAN',
                         'warehouse_data' => [
                             ...($project->warehouse_data ?? []),
-                            'shipment_status' => 'Diterima',
+                            'shipment_status' => $allDeliveredAndReceived ? 'Diterima' : 'Diterima Sebagian',
+                            'received_qty' => $updatedSummary['received_total_qty'],
+                            'ordered_qty' => $updatedSummary['ordered_total_qty'],
                             'arrived_at' => ($shipment->arrived_at ?? $receivedAt)->toIso8601String(),
                             'received_at' => $receivedAt->toIso8601String(),
                             'received_by_name' => $cleanName,
@@ -495,19 +754,24 @@ class WarehouseShipmentService
                     ]);
                 }
 
-                $lockedOrder->status = 'Selesai';
+                if ($allDeliveredAndReceived) {
+                    $lockedOrder->status = 'Selesai';
+                }
+
+                $batchNo = (int) ($shipment->batch_number ?: 1);
+                $isStaged = ! $allDeliveredAndReceived || $allShipments->count() > 1;
                 $lockedOrder->version++;
                 $lockedOrder->history = [...($lockedOrder->history ?? []), [
                     'id' => $lockedOrder->version,
-                    'stage' => 'Barang Diterima Pemesan',
+                    'stage' => $isStaged ? "Barang Diterima Pemesan (Tahap {$batchNo})" : 'Barang Diterima Pemesan',
                     'userId' => null,
                     'user' => $cleanName.' (Customer)',
                     'role' => 'CLIENT',
                     'timestamp' => $receivedAt->toIso8601String(),
                     'status' => 'completed',
                     'notes' => $cleanNotes ?: ($storedPhotoPath !== null
-                        ? "Konfirmasi penerimaan barang beserta bukti foto tercatat oleh {$cleanName} melalui Portal Customer."
-                        : "Konfirmasi penerimaan barang tercatat oleh {$cleanName} melalui Portal Customer."),
+                        ? "Konfirmasi penerimaan barang beserta bukti foto tercatat oleh {$cleanName} melalui Portal Customer ({$updatedSummary['received_total_qty']}/{$updatedSummary['ordered_total_qty']} unit)."
+                        : "Konfirmasi penerimaan barang tercatat oleh {$cleanName} melalui Portal Customer ({$updatedSummary['received_total_qty']}/{$updatedSummary['ordered_total_qty']} unit)."),
                 ]];
                 $lockedOrder->save();
 
@@ -586,10 +850,13 @@ class WarehouseShipmentService
     {
         $items = is_array($shipment->items_snapshot) ? $shipment->items_snapshot : [];
         $sjMeta = $this->resolveSuratJalanMeta($project);
+        $batchNumber = (int) ($shipment->batch_number ?: 1);
 
         return [
             'id' => $shipment->id,
             'shipment_number' => $shipment->shipment_number,
+            'batch_number' => $batchNumber,
+            'batch_label' => 'Tahap '.$batchNumber,
             'sales_order_id' => $shipment->sales_order_id,
             'order_number' => $order?->order_number ?? '-',
             'invoice_number' => $order?->invoice['invoiceNumber'] ?? $order?->order_number ?? '-',

@@ -94,6 +94,37 @@
                       {{ c.name }} — {{ c.code }}{{ c.city ? ` (${c.city})` : '' }}
                     </option>
                   </select>
+                  <div
+                    role="note"
+                    data-testid="unregistered-customer-notice"
+                    class="mt-2.5 rounded-lg border border-slate-200 bg-slate-50/90 p-3 text-xs text-slate-600 flex items-start gap-2.5"
+                  >
+                    <Info class="w-4 h-4 text-alpharo-600 shrink-0 mt-0.5" />
+                    <div class="space-y-1.5 leading-relaxed">
+                      <p>
+                        <strong class="text-slate-800">Sekolah atau instansi Anda belum terdaftar?</strong>
+                        Silakan hubungi <strong>Tim Marketing CV Alpharo Artha Jaya</strong> terlebih dahulu untuk pendaftaran rekanan resmi agar data legalitas &amp; dokumen SPJ tercatat valid.
+                      </p>
+                      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5 font-semibold">
+                        <a
+                          href="https://wa.me/6282194555127?text=Halo%20Tim%20Marketing%20CV%20Alpharo%20Artha%20Jaya,%20instansi%20kami%20belum%20terdaftar%20di%20Portal%20Pengadaan%20dan%20ingin%20mendaftar%20sebagai%20rekanan%20resmi."
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="inline-flex items-center gap-1 text-alpharo-700 hover:text-alpharo-800 hover:underline"
+                        >
+                          <Phone class="w-3.5 h-3.5 shrink-0" />
+                          <span>WhatsApp Marketing: 0821-9455-5127</span>
+                        </a>
+                        <a
+                          href="mailto:alpharoarthajaya@gmail.com?subject=Pendaftaran%20Instansi%20Rekanan%20Baru"
+                          class="inline-flex items-center gap-1 text-slate-700 hover:text-alpharo-700 hover:underline"
+                        >
+                          <Mail class="w-3.5 h-3.5 shrink-0" />
+                          <span>alpharoarthajaya@gmail.com</span>
+                        </a>
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -250,21 +281,16 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label for="portal-category" class="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Kategori Pengadaan <span class="text-rose-500">*</span>
+                      Kategori Pengadaan
                     </label>
-                    <select
+                    <input
                       id="portal-category"
-                      v-model="form.category"
-                      required
-                      class="w-full px-3 py-2 text-[13px] rounded-lg border border-slate-300 bg-white"
-                    >
-                      <option value="Sarana & Fasilitas Belajar">Sarana & Fasilitas Belajar</option>
-                      <option value="Alat Laboratorium & Praktik">Alat Laboratorium & Praktik</option>
-                      <option value="Perlengkapan Kantor & ATK">Perlengkapan Kantor & ATK</option>
-                      <option value="Material & Konstruksi Renovasi">Material & Konstruksi Renovasi</option>
-                      <option value="Elektronik & Multimedia Kelas">Elektronik & Multimedia Kelas</option>
-                      <option value="Lainnya">Lainnya</option>
-                    </select>
+                      type="text"
+                      :value="form.category"
+                      readonly
+                      class="w-full px-3 py-2 text-[13px] rounded-lg border border-slate-200 bg-slate-100 text-slate-700 font-semibold cursor-not-allowed"
+                    />
+                    <p class="mt-1 text-xs text-slate-500">Terstandar otomatis untuk keseragaman pencatatan dokumen SPJ.</p>
                   </div>
 
                   <div>
@@ -1079,6 +1105,31 @@
                 <StatusBadge :status="portalShipmentBadgeStatus" />
               </div>
 
+              <!-- RINGKASAN PROGRES PENGIRIMAN BERTAHAP & REALISASI DOKUMEN SPJ -->
+              <div
+                v-if="portalResult.deliverySummary || portalResult.spjRealization"
+                class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-slate-50/70 rounded-lg p-3 border border-slate-200/80"
+              >
+                <div v-if="portalResult.deliverySummary">
+                  <span class="text-slate-500 block">Progres Penerimaan Barang</span>
+                  <strong class="text-slate-900 font-semibold mt-0.5 block tabular-nums">
+                    {{ portalResult.deliverySummary.receivedQty }} / {{ portalResult.deliverySummary.orderedQty }} unit diterima
+                    <span class="font-normal text-slate-600">
+                      ({{ portalResult.deliverySummary.shippedQty }} dikirim · {{ portalResult.deliverySummary.totalBatches }} tahap)
+                    </span>
+                  </strong>
+                </div>
+                <div v-if="portalResult.spjRealization">
+                  <span class="text-slate-500 block">Status Realisasi Dokumen SPJ</span>
+                  <strong
+                    class="font-semibold mt-0.5 block"
+                    :class="portalResult.spjRealization.isVerifiedComplete ? 'text-green-700' : 'text-slate-900'"
+                  >
+                    {{ portalResult.spjRealization.docDeliveryStatusLabel }}
+                  </strong>
+                </div>
+              </div>
+
               <dl class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs border-y border-slate-200 py-3">
                 <div>
                   <dt class="text-slate-500">Nomor Resi Pengiriman</dt>
@@ -1126,18 +1177,54 @@
                 </div>
               </dl>
 
+              <!-- RIWAYAT PENGIRIMAN BERTAHAP (JIKA LEBIH DARI 1 TAHAP) -->
+              <div v-if="portalResult.shipments?.length > 1" class="pt-2 space-y-2">
+                <h4 class="text-xs font-semibold text-slate-800">Rincian Tahap Pengiriman ({{ portalResult.shipments.length }} Tahap)</h4>
+                <div class="divide-y divide-slate-200 border-y border-slate-200 text-xs">
+                  <div
+                    v-for="batch in portalResult.shipments"
+                    :key="batch.id"
+                    class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                  >
+                    <div class="space-y-0.5">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="font-semibold text-slate-900">{{ batch.batchLabel }}</span>
+                        <span class="font-mono text-alpharo-700 font-semibold">{{ batch.trackingNumber }}</span>
+                        <span class="text-slate-500">· {{ batch.totalQty }} unit</span>
+                        <StatusBadge :status="batch.status === 'Diterima' ? 'Diterima' : (batch.status === 'Tiba di Lokasi' ? 'Tiba di Lokasi' : 'Sedang Dikirim')" />
+                      </div>
+                      <p v-if="batch.items?.length" class="text-slate-600">
+                        {{ batch.items.map((it) => `${it.name} (${it.qty} ${it.unit})`).join(', ') }}
+                      </p>
+                      <p v-if="batch.receivedAt" class="text-green-700 font-medium">
+                        Diterima {{ formatWib(batch.receivedAt) }}<template v-if="batch.receivedByName"> oleh {{ batch.receivedByName }}</template>
+                      </p>
+                    </div>
+                    <button
+                      v-if="batch.canConfirmReceipt && !portalResult.requiresVerification"
+                      type="button"
+                      class="ui-btn ui-btn-secondary ui-btn-sm self-start sm:self-center shrink-0"
+                      @click="openConfirmReceiptModal(batch)"
+                    >
+                      <CheckCircle2 class="w-3.5 h-3.5" />
+                      <span>Konfirmasi {{ batch.batchLabel }}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               <!-- KONFIRMASI PENERIMAAN SATU KALI OLEH CUSTOMER (CAPS-32) -->
               <div
                 v-if="portalResult.shipment.canConfirmReceipt && !portalResult.requiresVerification"
                 class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1"
               >
                 <p class="text-xs text-slate-600">
-                  Barang sudah tiba dan diperiksa di lokasi instansi? Catat konfirmasi penerimaan resmi (1 kali).
+                  Barang{{ portalResult.shipments?.length > 1 ? ` (${portalResult.shipment.batchLabel})` : '' }} sudah tiba dan diperiksa di lokasi instansi? Catat konfirmasi penerimaan resmi.
                 </p>
                 <button
                   type="button"
                   class="ui-btn ui-btn-primary shrink-0 self-start sm:self-center"
-                  @click="openConfirmReceiptModal"
+                  @click="openConfirmReceiptModal(portalResult.shipment)"
                 >
                   <CheckCircle2 class="w-4 h-4" />
                   <span>Konfirmasi Barang Diterima</span>
@@ -1614,6 +1701,8 @@ import {
   Boxes,
   ShieldCheck,
   Building2,
+  Phone,
+  Mail,
 } from 'lucide-vue-next';
 
 const page = usePage();
@@ -1700,7 +1789,7 @@ const form = reactive({
   subdistrict: 'Kebon Pala',
   address: '',
   projectName: '',
-  category: 'Sarana & Fasilitas Belajar',
+  category: 'Pengadaan Barang',
   urgency: 'Normal',
   targetDeliveryDate: '',
   fundingSource: '',
@@ -2304,6 +2393,9 @@ const copyOrderNumber = async (orderNumber) => {
 const portalProofLabel = computed(() => proofLabels[portalResult.value?.invoice?.proofStatus] || 'Simulasi pembayaran');
 
 const portalShipmentBadgeStatus = computed(() => {
+  if (portalResult.value?.deliverySummary?.isPartial && !portalResult.value?.deliverySummary?.allDeliveredAndReceived) {
+    return 'Pengiriman Bertahap';
+  }
   const st = portalResult.value?.shipment?.status;
   if (st === 'Dikirim') return 'Sedang Dikirim';
   if (st === 'Tiba di Lokasi') return 'Tiba di Lokasi';
@@ -2364,8 +2456,11 @@ useLiveRefresh(refreshTrackedOrderSilently, {
     && portalResult.value?.shipment?.status !== 'Diterima',
 });
 
-const openConfirmReceiptModal = () => {
+const activeReceiptShipmentId = ref(null);
+
+const openConfirmReceiptModal = (targetBatch = null) => {
   receiptError.value = '';
+  activeReceiptShipmentId.value = targetBatch?.id || portalResult.value?.shipment?.id || null;
   clearReceiptPhotoSelection();
   confirmModalOpen.value = true;
 };
@@ -2385,6 +2480,7 @@ const submitReceiptConfirmation = async () => {
     const res = await paymentWorkflow.publicConfirmReceipt(orderNumber, {
       recipientName,
       receiptPhoto: receiptPhotoFile.value,
+      shipmentId: activeReceiptShipmentId.value,
     });
     portalResult.value = res.data;
     clearReceiptPhotoSelection();

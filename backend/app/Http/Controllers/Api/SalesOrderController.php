@@ -255,6 +255,9 @@ class SalesOrderController extends Controller
                 }
                 $order->details = $details;
             }
+            $normalizedDetails = $order->details ?? [];
+            $normalizedDetails['kategori'] = SpjProjectFromOrder::STANDARD_CATEGORY;
+            $order->details = $normalizedDetails;
             $order->items = $items;
             $order->fill(SalesTax::totals($subtotalCents));
             $this->inventory->allocate($order);

@@ -17,6 +17,7 @@ return [
 
     'midtrans' => [
         'manual_demo' => filter_var(env('INVOICE_MANUAL_DEMO', false), FILTER_VALIDATE_BOOL),
+        'allow_production_demo' => filter_var(env('INVOICE_ALLOW_PRODUCTION_DEMO', false), FILTER_VALIDATE_BOOL),
         'is_production' => filter_var(env('MIDTRANS_IS_PRODUCTION', false), FILTER_VALIDATE_BOOL),
         'server_key' => env('MIDTRANS_SERVER_KEY'),
         'signature_secret_key' => env('MIDTRANS_SIGNATURE_SECRET_KEY') ?: env('MIDTRANS_SERVER_KEY'),

@@ -9,6 +9,7 @@ use App\Services\SpjBundleService;
 use App\Services\SpjDocumentContent;
 use App\Services\SpjLetterhead;
 use App\Services\SpjPhoto;
+use App\Services\SpjProjectFromOrder;
 use App\Services\SpjReadiness;
 use App\Services\SpjService;
 use Illuminate\Http\JsonResponse;
@@ -115,6 +116,7 @@ class SpjController extends Controller
                 $metadata['customer_profile_source'] = 'project';
             }
             $validated['metadata'] = $metadata;
+            $validated['category'] = SpjProjectFromOrder::STANDARD_CATEGORY;
             $project->fill($validated);
             if ($project->isDirty()) {
                 $project->save();
@@ -164,6 +166,30 @@ class SpjController extends Controller
     public function markReady(Request $request, string $id): JsonResponse
     {
         return response()->json(['success' => true, 'data' => $this->readiness->markReady($id, $request->user()->id)]);
+    }
+
+    /**
+     * Verifikasi realisasi serah terima dokumen SPJ & penerimaan barang pesanan.
+     */
+    public function verifyRealization(Request $request, string $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'action' => ['required', 'string', Rule::in(['handover', 'verify_complete'])],
+            'doc_received_by' => ['nullable', 'string', 'max:150'],
+            'doc_verification_notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $readiness = $this->readiness->verifyRealization($id, $validated, $request->user());
+        $project = SpjProject::where('project_id', $id)->firstOrFail();
+
+        return response()->json([
+            'success' => true,
+            'message' => $validated['action'] === 'handover'
+                ? "Penyerahan berkas dokumen SPJ {$project->project_id} berhasil dicatat."
+                : "Verifikasi akhir SPJ {$project->project_id}: dokumen dan barang telah tercatat diterima lengkap.",
+            'project' => $project,
+            'data' => $readiness,
+        ]);
     }
 
     /**
@@ -230,6 +256,9 @@ class SpjController extends Controller
         ]);
 
         $form = SpjService::mergeForm($doc, $request->input('form_data'));
+        if (! empty($project->metadata['source_order_number']) && ($docKey === 'perencanaan' || array_key_exists('category', $form))) {
+            $form['category'] = $project->category ?: SpjProjectFromOrder::STANDARD_CATEGORY;
+        }
         if ($docKey === 'bukti_foto') {
             $form = SpjPhoto::persistFormPhotos($project, $form);
             $this->spjService->hasDocumentationPhoto($form, $project);

@@ -69,7 +69,10 @@ class SpjDocumentContent
         $company = trim((string) preg_replace('/\s*\([A-Z]{2}\d+\)\s*$/u', '', $companyRaw)) ?: 'CV. ALPHARO ARTHA JAYA';
         $activity = trim((string) (($form['activity_name'] ?? $form['nama_kegiatan'] ?? $form['pekerjaan'] ?? $form['paket_pekerjaan'] ?? $project->activity_name) ?: $project->project_name));
         $subActivity = trim((string) (($form['activity_detail'] ?? $form['rincian_kegiatan'] ?? $form['sub_kegiatan'] ?? $project->activity_detail) ?: ($form['project_name'] ?? $project->project_name ?: $activity)));
-        $category = trim((string) (($form['category'] ?? $form['kategori'] ?? $project->category) ?: 'Belanja Bahan-Bahan Lainnya'));
+        $isOrderLinked = ! empty($meta['source_order_number']);
+        $category = $isOrderLinked
+            ? trim((string) ($project->category ?: SpjProjectFromOrder::STANDARD_CATEGORY))
+            : trim((string) (($form['category'] ?? $form['kategori'] ?? $project->category) ?: 'Belanja Bahan-Bahan Lainnya'));
 
         $docsByKey = $project->relationLoaded('documents')
             ? $project->documents->keyBy('doc_key')
@@ -192,7 +195,7 @@ class SpjDocumentContent
         $fiscalYearVal = (string) (($form['fiscal_year'] ?? $project->fiscal_year) ?: date('Y'));
         $accountCode = trim((string) ($form['account_code'] ?? $project->account_code ?? ''));
         if ($accountCode === '' || $accountCode === '-') {
-            $accountCode = $category;
+            $accountCode = $isOrderLinked ? 'Belanja Bahan-Bahan Lainnya' : $category;
         }
         $budgetCeilingVal = $this->number($form['budget_ceiling'] ?? $project->budget_ceiling ?? 0);
         if ($budgetCeilingVal <= 0) {

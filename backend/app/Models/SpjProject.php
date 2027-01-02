@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SpjProject extends Model
 {
@@ -31,6 +32,12 @@ class SpjProject extends Model
         'pic_nip',
         'city_signature',
         'status',
+        'doc_delivery_status',
+        'doc_received_at',
+        'doc_received_by',
+        'doc_verification_notes',
+        'spj_verified_at',
+        'spj_verified_by',
         'director_approval',
         'warehouse_status',
         'warehouse_data',
@@ -52,7 +59,14 @@ class SpjProject extends Model
             'project_value' => 'float',
             'invoice_value' => 'float',
             'invoice_paid' => 'float',
+            'doc_received_at' => 'datetime',
+            'spj_verified_at' => 'datetime',
         ];
+    }
+
+    public function verifier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'spj_verified_by');
     }
 
     /**

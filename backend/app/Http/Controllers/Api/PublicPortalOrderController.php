@@ -198,7 +198,7 @@ class PublicPortalOrderController extends Controller
                     ->lockForUpdate()->first();
             }
             if (! $customer) {
-                abort(422, 'Instansi rekanan yang dipilih belum terdaftar di sistem.');
+                abort(422, 'Instansi rekanan belum terdaftar di sistem. Silakan hubungi Tim Marketing CV Alpharo Artha Jaya (0821-9455-5127 / alpharoarthajaya@gmail.com) untuk pendaftaran rekanan resmi.');
             }
 
             $ownerUser = User::where('role', 'MARKETING')
@@ -259,7 +259,7 @@ class PublicPortalOrderController extends Controller
                     'phone' => trim((string) $data['phone']),
                     'email' => trim((string) $data['email']),
                     'address' => trim((string) ($data['address'] ?? $customer->address ?? '')),
-                    'kategori' => $data['category'] ?? null,
+                    'kategori' => SpjProjectFromOrder::STANDARD_CATEGORY,
                     'urgency' => $data['urgency'] ?? 'Normal',
                     'estimasiSelesai' => $data['targetDeliveryDate'] ?? null,
                     'sumberDana' => $data['fundingSource'] ?? null,
@@ -573,6 +573,7 @@ class PublicPortalOrderController extends Controller
         $context = $this->assertCustomerAuthorized($request, $order);
 
         $data = $request->validate([
+            'shipment_id' => ['nullable', 'integer', 'min:1'],
             'recipient_name' => ['required', 'string', 'min:2', 'max:150'],
             'recipient_phone' => ['nullable', 'string', 'max:40'],
             'receipt_notes' => ['nullable', 'string', 'max:1000'],
@@ -588,9 +589,10 @@ class PublicPortalOrderController extends Controller
             $data['recipient_phone'] ?? null,
             $data['receipt_notes'] ?? null,
             $request->file('receipt_photo'),
+            isset($data['shipment_id']) ? (int) $data['shipment_id'] : null,
         );
 
-        $fresh = $order->fresh('shipment') ?? $order;
+        $fresh = $order->fresh(['shipment', 'shipments']) ?? $order;
 
         return response()->json([
             'success' => true,
@@ -602,14 +604,20 @@ class PublicPortalOrderController extends Controller
     /**
      * Stream the uploaded customer receipt photo for the order's shipment.
      */
-    public function receiptPhoto(string $orderNumber): StreamedResponse
+    public function receiptPhoto(Request $request, string $orderNumber): StreamedResponse
     {
         $order = $this->findOrder($orderNumber);
         if (! $order) {
             abort(404, 'Nomor order tidak ditemukan.');
         }
 
-        $shipment = $order->shipment()->first();
+        $requestedShipmentId = $request->query('shipment', $request->query('v'));
+        $query = $order->shipments()->whereNotNull('receipt_photo_path');
+        if ($requestedShipmentId !== null && ctype_digit((string) $requestedShipmentId)) {
+            $shipment = (clone $query)->whereKey((int) $requestedShipmentId)->first() ?? $query->latest('id')->first();
+        } else {
+            $shipment = $query->latest('id')->first();
+        }
         if (! $shipment || ! filled($shipment->receipt_photo_path)) {
             abort(404, 'Foto bukti penerimaan belum tersedia.');
         }
@@ -784,10 +792,71 @@ class PublicPortalOrderController extends Controller
             'timestamp' => $entry['timestamp'] ?? null,
         ], is_array($order->history) ? $order->history : []));
 
-        $shipment = $order->shipment;
+        $allShipments = Schema::hasTable('sales_order_shipments')
+            ? $order->shipments()->get()
+            : collect();
+        $shipmentSummary = $this->shipments->summarizeOrderShipments($order, $allShipments);
+        $shipment = $allShipments->first(
+            static fn (SalesOrderShipment $s) => $s->received_at === null && in_array($s->status, ['Tiba di Lokasi', 'Dikirim'], true)
+        ) ?? $allShipments->last();
         $canConfirmReceipt = $shipment !== null
             && $shipment->received_at === null
             && in_array($shipment->status, ['Dikirim', 'Tiba di Lokasi'], true);
+
+        $formatPortalShipment = static function (SalesOrderShipment $batch) use ($order, $authorized): array {
+            $batchItems = is_array($batch->items_snapshot) ? $batch->items_snapshot : [];
+            $batchNo = (int) ($batch->batch_number ?: 1);
+
+            return [
+                'id' => $batch->id,
+                'batchNumber' => $batchNo,
+                'batchLabel' => 'Tahap '.$batchNo,
+                'shipmentNumber' => $batch->shipment_number,
+                'trackingNumber' => $batch->tracking_number,
+                'courierName' => $batch->courier_name,
+                'driverName' => $batch->driver_name,
+                'destinationAddress' => $authorized ? $batch->destination_address : null,
+                'status' => $batch->status,
+                'items' => $authorized ? array_values(array_map(static fn (array $it) => [
+                    'sku' => $it['sku'] ?? '',
+                    'name' => $it['name'] ?? '-',
+                    'qty' => (int) ($it['qty'] ?? 0),
+                    'unit' => $it['unit'] ?? 'UNIT',
+                ], $batchItems)) : [],
+                'totalQty' => (int) collect($batchItems)->sum('qty'),
+                'dispatchedAt' => $batch->dispatched_at?->toIso8601String(),
+                'arrivedAt' => $batch->arrived_at?->toIso8601String(),
+                'receivedAt' => $batch->received_at?->toIso8601String(),
+                'receivedByName' => $authorized ? $batch->received_by_name : null,
+                'receivedByPhone' => $authorized ? $batch->received_by_phone : null,
+                'receiptNotes' => $authorized ? $batch->receipt_notes : null,
+                'receiptPhotoUrl' => ($authorized && filled($batch->receipt_photo_path))
+                    ? route('api.public.orders.receipt-photo', ['orderNumber' => $order->order_number], false).'?shipment='.$batch->id.'&v='.$batch->id
+                    : null,
+                'canConfirmReceipt' => $batch->received_at === null && in_array($batch->status, ['Dikirim', 'Tiba di Lokasi'], true),
+            ];
+        };
+
+        $linkedSpj = Schema::hasTable('spj_projects')
+            ? SpjProject::where('metadata->source_order_number', $order->order_number)->first()
+            : null;
+        $spjDocDeliveryStatus = (string) ($linkedSpj?->doc_delivery_status ?: 'BELUM_DISERAHKAN');
+        $spjRealization = $linkedSpj ? [
+            'projectId' => $linkedSpj->project_id,
+            'goodsReceivedComplete' => (bool) $shipmentSummary['all_delivered_and_received'],
+            'docDeliveryStatus' => $spjDocDeliveryStatus,
+            'docDeliveryStatusLabel' => match ($spjDocDeliveryStatus) {
+                'DITERIMA_LENGKAP' => 'Dokumen & Barang Terverifikasi Diterima',
+                'DISERAHKAN' => 'Dokumen SPJ Diserahkan ke Instansi',
+                default => 'Dalam Penyusunan Administrasi',
+            },
+            'docReceivedBy' => $authorized ? $linkedSpj->doc_received_by : null,
+            'docReceivedAt' => $linkedSpj->doc_received_at?->toIso8601String(),
+            'verifiedAt' => $linkedSpj->spj_verified_at?->toIso8601String(),
+            'isVerifiedComplete' => $spjDocDeliveryStatus === 'DITERIMA_LENGKAP'
+                && $linkedSpj->spj_verified_at !== null
+                && (bool) $shipmentSummary['all_delivered_and_received'],
+        ] : null;
 
         $proofPayload = null;
         if ($canShowInvoice && $latestProof && $latestProofModel) {
@@ -839,23 +908,22 @@ class PublicPortalOrderController extends Controller
             ])) : null,
             'proof' => $proofPayload,
             'shipment' => $shipment ? [
-                'shipmentNumber' => $shipment->shipment_number,
-                'trackingNumber' => $shipment->tracking_number,
-                'courierName' => $shipment->courier_name,
-                'driverName' => $shipment->driver_name,
-                'destinationAddress' => $authorized ? $shipment->destination_address : null,
-                'status' => $shipment->status,
-                'dispatchedAt' => $shipment->dispatched_at?->toIso8601String(),
-                'arrivedAt' => $shipment->arrived_at?->toIso8601String(),
-                'receivedAt' => $shipment->received_at?->toIso8601String(),
-                'receivedByName' => $authorized ? $shipment->received_by_name : null,
-                'receivedByPhone' => $authorized ? $shipment->received_by_phone : null,
-                'receiptNotes' => $authorized ? $shipment->receipt_notes : null,
-                'receiptPhotoUrl' => ($authorized && filled($shipment->receipt_photo_path))
-                    ? route('api.public.orders.receipt-photo', ['orderNumber' => $order->order_number], false).'?v='.$shipment->id
-                    : null,
+                ...$formatPortalShipment($shipment),
                 'canConfirmReceipt' => $canConfirmReceipt,
             ] : null,
+            'shipments' => $allShipments->map($formatPortalShipment)->values()->all(),
+            'deliverySummary' => [
+                'orderedQty' => $shipmentSummary['ordered_total_qty'],
+                'shippedQty' => $shipmentSummary['shipped_total_qty'],
+                'receivedQty' => $shipmentSummary['received_total_qty'],
+                'remainingToShipQty' => $shipmentSummary['remaining_total_qty'],
+                'totalBatches' => $shipmentSummary['total_batches'],
+                'receivedBatches' => $shipmentSummary['received_batches'],
+                'isPartial' => $shipmentSummary['total_batches'] > 1
+                    || ($shipmentSummary['shipped_total_qty'] > 0 && $shipmentSummary['remaining_total_qty'] > 0),
+                'allDeliveredAndReceived' => (bool) $shipmentSummary['all_delivered_and_received'],
+            ],
+            'spjRealization' => $spjRealization,
             'manualDemoEnabled' => $manualDemo,
             'midtransConfigured' => $this->midtrans->isConfigured(),
             'supportedBanks' => MidtransClient::SUPPORTED_VA_BANKS,

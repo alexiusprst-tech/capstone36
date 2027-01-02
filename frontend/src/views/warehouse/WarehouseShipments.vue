@@ -170,11 +170,17 @@
               <td class="py-3.5 px-4 whitespace-nowrap">
                 <template v-if="row.kind === 'shipment'">
                   <span class="font-mono font-semibold text-slate-900 block">{{ row.shipment_number }}</span>
-                  <span class="font-mono text-slate-500 block mt-0.5">{{ row.order_number }}</span>
+                  <span class="font-mono text-slate-500 block mt-0.5">
+                    {{ row.order_number }}
+                    <span v-if="row.batch_number > 1" class="font-sans font-semibold text-alpharo-700">· Tahap {{ row.batch_number }}</span>
+                  </span>
                 </template>
                 <template v-else>
                   <span class="font-mono font-semibold text-slate-900 block">{{ row.order_number }}</span>
                   <span class="text-slate-500 block mt-0.5">Inv: {{ row.invoice_number }}</span>
+                  <span v-if="row.is_partial" class="text-amber-700 font-semibold block mt-0.5">
+                    Tahap {{ row.next_batch_number }} (Terkirim {{ row.shipped_total_qty }}/{{ row.ordered_total_qty }})
+                  </span>
                 </template>
               </td>
 
@@ -318,20 +324,41 @@
                 <tr class="border-b border-slate-200 text-slate-500">
                   <th class="py-1.5 pr-3 font-medium">SKU</th>
                   <th class="py-1.5 pr-3 font-medium">Nama Barang</th>
-                  <th class="py-1.5 text-right font-medium">Jumlah Kirim</th>
+                  <th class="py-1.5 pr-3 text-right font-medium">Sisa Pesanan</th>
+                  <th class="py-1.5 pr-3 text-right font-medium">Stok Siap</th>
+                  <th class="py-1.5 text-right font-medium">Jumlah Kirim Tahap Ini</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
-                <tr v-for="item in selectedQueueOrder.items" :key="item.sku">
+                <tr v-for="(item, idx) in form.items" :key="item.sku">
                   <td class="py-1.5 pr-3 font-mono text-slate-600">{{ item.sku }}</td>
                   <td class="py-1.5 pr-3 font-medium text-slate-900">{{ item.name }}</td>
-                  <td class="py-1.5 text-right font-mono font-semibold text-slate-900">
-                    {{ item.qty }} {{ item.unit }}
+                  <td class="py-1.5 pr-3 text-right font-mono text-slate-600">
+                    {{ item.remaining_qty }} {{ item.unit }}
+                  </td>
+                  <td class="py-1.5 pr-3 text-right font-mono text-slate-600">
+                    {{ item.available_to_ship_qty }} {{ item.unit }}
+                  </td>
+                  <td class="py-1.5 text-right">
+                    <div class="inline-flex items-center justify-end gap-1.5">
+                      <input
+                        v-model.number="item.ship_qty"
+                        type="number"
+                        min="0"
+                        :max="item.max_qty"
+                        :aria-label="`Jumlah kirim ${item.name} tahap ini`"
+                        class="w-20 px-2 py-1 text-right font-mono font-semibold text-slate-900 border border-slate-300 rounded-lg bg-white"
+                      />
+                      <span class="text-slate-500 font-mono">{{ item.unit }}</span>
+                    </div>
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
+          <p v-if="isStagedDispatchSelection" class="text-xs text-amber-800 font-medium">
+            Pengiriman bertahap (Tahap {{ selectedQueueOrder.next_batch_number || 1 }}): {{ totalShipQtyNow }} dari {{ selectedQueueOrder.total_qty }} sisa unit diberangkatkan pada tahap ini; sisa barang tetap tersimpan di antrean kirim.
+          </p>
         </div>
 
         <div class="grid gap-3 sm:grid-cols-2">
@@ -412,7 +439,7 @@
           </button>
           <button
             type="submit"
-            :disabled="isSubmitting || !selectedQueueOrder"
+            :disabled="isSubmitting || !selectedQueueOrder || totalShipQtyNow <= 0"
             class="ui-btn ui-btn-primary"
           >
             {{ isSubmitting ? 'Menyimpan Pengiriman...' : 'Konfirmasi Keberangkatan' }}
@@ -875,6 +902,7 @@ const form = ref({
   tracking_number: '',
   driver_name: '',
   notes: '',
+  items: [],
 });
 
 const { refresh, refreshing } = useLiveRefresh(() => warehouseShipmentService.fetchShipments());
@@ -886,6 +914,16 @@ const readyQueueOrders = computed(() =>
 const selectedQueueOrder = computed(() =>
   readyQueueOrders.value.find((item) => item.order_number === form.value.orderNumber) || null
 );
+
+const totalShipQtyNow = computed(() =>
+  (form.value.items || []).reduce((sum, it) => sum + Math.max(0, Number(it.ship_qty || 0)), 0)
+);
+
+const isStagedDispatchSelection = computed(() => {
+  if (!selectedQueueOrder.value) return false;
+  return Boolean(selectedQueueOrder.value.is_partial)
+    || (totalShipQtyNow.value > 0 && totalShipQtyNow.value < Number(selectedQueueOrder.value.total_qty || 0));
+});
 
 const unifiedRows = computed(() => {
   const queueRows = warehouseShipmentState.queue.map((q) => {
@@ -943,12 +981,30 @@ const filteredRows = computed(() => {
   });
 });
 
+function buildDispatchFormItems(target) {
+  return (target?.items || []).map((item) => {
+    const remaining = Number(item.remaining_qty ?? item.qty ?? 0);
+    const available = Number(item.available_to_ship_qty ?? remaining);
+    const maxQty = Math.max(0, Math.min(remaining, available));
+    return {
+      sku: item.sku,
+      name: item.name,
+      unit: item.unit || 'UNIT',
+      remaining_qty: remaining,
+      available_to_ship_qty: available,
+      max_qty: maxQty,
+      ship_qty: maxQty,
+    };
+  });
+}
+
 function syncSelectedOrderToForm() {
   const target = selectedQueueOrder.value;
   if (!target) return;
   form.value.destination_address = target.destination_address || '';
-  form.value.tracking_number = target.order_number || '';
+  form.value.tracking_number = target.suggested_tracking_number || target.order_number || '';
   form.value.driver_name = target.default_driver_name || '';
+  form.value.items = buildDispatchFormItems(target);
 }
 
 function openDispatchModal(preselected = null) {
@@ -961,21 +1017,26 @@ function openDispatchModal(preselected = null) {
   form.value = {
     orderNumber: target.order_number,
     destination_address: target.destination_address || '',
-    tracking_number: target.order_number || '',
+    tracking_number: target.suggested_tracking_number || target.order_number || '',
     driver_name: target.default_driver_name || '',
     notes: '',
+    items: buildDispatchFormItems(target),
   };
   dispatchModalOpen.value = true;
 }
 
 async function submitDispatch() {
-  if (!selectedQueueOrder.value || isSubmitting.value) return;
+  if (!selectedQueueOrder.value || isSubmitting.value || totalShipQtyNow.value <= 0) return;
   submitError.value = '';
   isSubmitting.value = true;
   try {
     const created = await warehouseShipmentService.shipOrder(form.value.orderNumber, {
       destination_address: form.value.destination_address,
       notes: form.value.notes,
+      items: form.value.items.map((item) => ({
+        sku: item.sku,
+        qty: Math.max(0, Number(item.ship_qty || 0)),
+      })),
     });
     dispatchModalOpen.value = false;
     toast.success(

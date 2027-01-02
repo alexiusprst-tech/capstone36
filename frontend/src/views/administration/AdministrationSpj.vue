@@ -156,6 +156,112 @@
             <CreditCard class="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
           </div>
         </div>
+
+        <!-- PANEL REALISASI & VERIFIKASI AKHIR SPJ: BARANG + DOKUMEN (POIN 5) -->
+        <section
+          v-if="activeProject && !projectLoadError && spjReadiness?.realization"
+          data-testid="spj-realization-panel"
+          aria-label="Realisasi Penerimaan Barang dan Verifikasi Dokumen SPJ"
+          class="ui-panel bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-4"
+        >
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-slate-100">
+            <div>
+              <h2 class="text-sm font-semibold text-slate-900">Verifikasi Realisasi SPJ: Penerimaan Barang &amp; Dokumen</h2>
+              <p class="text-xs text-slate-500 mt-0.5">
+                Proyek SPJ dinyatakan selesai setelah seluruh barang diterima pemesan dan berkas SPJ lengkap telah diserahkan/diterima instansi.
+              </p>
+            </div>
+            <StatusBadge
+              :status="spjReadiness.realization.is_verified_complete
+                ? 'Dokumen & Barang Terverifikasi'
+                : spjReadiness.realization.documents.delivery_status_label"
+            />
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 md:divide-x md:divide-slate-200 text-xs">
+            <div class="space-y-1">
+              <span class="font-semibold text-slate-700 block">1. Berkas SPJ Pra-Kirim</span>
+              <p class="font-semibold" :class="spjReadiness.realization.documents.pre_dispatch_ready ? 'text-green-700' : 'text-amber-700'">
+                {{ spjReadiness.realization.documents.pre_dispatch_ready ? 'Lengkap (Siap Pengiriman Gudang)' : 'Menunggu Kelengkapan Pra-Kirim' }}
+              </p>
+              <p class="text-slate-500 leading-relaxed">
+                SPK / Surat Pesanan, Faktur, Kuitansi, dan Surat Jalan untuk keberangkatan armada.
+              </p>
+            </div>
+
+            <div class="md:pl-4 space-y-1">
+              <span class="font-semibold text-slate-700 block">2. Status Penerimaan Barang</span>
+              <p class="font-semibold tabular-nums" :class="spjReadiness.realization.goods.is_received_complete ? 'text-green-700' : 'text-amber-700'">
+                {{ spjReadiness.realization.goods.status_label }}
+              </p>
+              <p class="text-slate-500 leading-relaxed tabular-nums">
+                Terkirim {{ spjReadiness.realization.goods.shipped_qty }}/{{ spjReadiness.realization.goods.ordered_qty }} unit
+                · Diterima {{ spjReadiness.realization.goods.received_qty }}/{{ spjReadiness.realization.goods.ordered_qty }} unit
+                <template v-if="spjReadiness.realization.goods.last_received_by">
+                  (oleh {{ spjReadiness.realization.goods.last_received_by }})
+                </template>
+              </p>
+            </div>
+
+            <div class="md:pl-4 space-y-1">
+              <span class="font-semibold text-slate-700 block">3. Status Penerimaan Dokumen SPJ</span>
+              <p class="font-semibold" :class="spjReadiness.realization.is_verified_complete ? 'text-green-700' : 'text-slate-900'">
+                {{ spjReadiness.realization.documents.delivery_status_label }}
+              </p>
+              <p v-if="spjReadiness.realization.documents.missing_post_delivery_docs?.length" class="text-slate-500 leading-relaxed">
+                Berkas serah terima belum terbit: {{ spjReadiness.realization.documents.missing_post_delivery_docs.join(', ') }}.
+              </p>
+              <p v-else-if="spjReadiness.realization.is_verified_complete" class="text-green-700 leading-relaxed">
+                Diterima oleh <strong>{{ spjReadiness.realization.documents.received_by }}</strong>
+                <template v-if="spjReadiness.realization.documents.verified_by_name">
+                  · Diverifikasi {{ spjReadiness.realization.documents.verified_by_name }}
+                </template>
+              </p>
+              <p v-else class="text-slate-500 leading-relaxed">
+                Seluruh {{ spjReadiness.realization.documents.total_post_delivery_count }} dokumen serah terima pasca-kirim sudah siap.
+              </p>
+            </div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-3 border-t border-slate-100 text-xs">
+            <p class="text-slate-600">
+              <template v-if="spjReadiness.realization.is_verified_complete">
+                Realisasi proyek SPJ selesai: seluruh barang dan berkas dokumen SPJ telah terverifikasi diterima lengkap.
+              </template>
+              <template v-else-if="!spjReadiness.realization.can_handover_documents">
+                Terbitkan berkas SPJ pra-kirim dan pasca-kirim (Hasil Pemeriksaan, BAST Sekolah, BAST Perusahaan, Bukti Foto) untuk menyerahkan &amp; memverifikasi SPJ.
+              </template>
+              <template v-else-if="!spjReadiness.realization.goods.is_received_complete">
+                Dokumen SPJ siap diserahkan. Verifikasi selesai akhir akan aktif otomatis setelah seluruh barang dikonfirmasi diterima oleh pemesan.
+              </template>
+              <template v-else>
+                Barang telah diterima lengkap dan seluruh dokumen SPJ siap. Silakan catat verifikasi penerimaan dokumen SPJ.
+              </template>
+            </p>
+
+            <div v-if="!spjReadiness.realization.is_verified_complete" class="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                v-if="spjReadiness.realization.documents.delivery_status === 'BELUM_DISERAHKAN'"
+                type="button"
+                class="ui-btn ui-btn-secondary ui-btn-sm"
+                :disabled="!spjReadiness.realization.can_handover_documents || isVerifyingRealization"
+                @click="handleRecordHandover"
+              >
+                <Send class="w-3.5 h-3.5" />
+                <span>Catat Dokumen Diserahkan</span>
+              </button>
+              <button
+                type="button"
+                class="ui-btn ui-btn-primary ui-btn-sm"
+                :disabled="!spjReadiness.realization.can_verify_complete || isVerifyingRealization"
+                @click="openVerifyRealizationModal"
+              >
+                <CheckCircle2 class="w-3.5 h-3.5" />
+                <span>Verifikasi Barang &amp; Dokumen Diterima</span>
+              </button>
+            </div>
+          </div>
+        </section>
       </div>
 
       <!-- SPJ CHECKLIST -->
@@ -379,8 +485,8 @@
               <input id="spj-projectform-activity-detail" type="text" v-model="projectForm.activity_detail" placeholder="ADYWIYATA" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-semibold text-slate-900" />
             </div>
             <div>
-              <label for="spj-projectform-category" class="block text-slate-600 mb-1">Kategori Barang/Jasa</label>
-              <input id="spj-projectform-category" type="text" v-model="projectForm.category" placeholder="Belanja Bahan-Bahan Lainnya" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800" />
+              <label for="spj-projectform-category" class="block text-slate-600 mb-1">Kategori Pengadaan</label>
+              <input id="spj-projectform-category" type="text" :readonly="Boolean(linkedOrder)" v-model="projectForm.category" placeholder="Pengadaan Barang" :class="['w-full px-3 py-2 border rounded-lg', linkedOrder ? 'bg-slate-100 border-slate-200 text-slate-700 font-semibold cursor-not-allowed' : 'bg-white border-slate-300 text-slate-800']" />
             </div>
           </div>
           <div class="grid grid-cols-2 gap-2">
@@ -575,6 +681,51 @@
         </button>
       </template>
     </Modal>
+
+    <!-- MODAL VERIFIKASI AKHIR REALISASI SPJ (BARANG & DOKUMEN DITERIMA) -->
+    <Modal
+      v-model="showVerifyRealizationModal"
+      title="Verifikasi Penerimaan Barang & Dokumen SPJ"
+      subtitle="Pastikan berkas fisik/digital SPJ lengkap telah diterima dan ditandatangani oleh pihak sekolah/instansi"
+      size="md"
+    >
+      <form class="space-y-4 text-xs" @submit.prevent="submitVerifyRealization('verify_complete')">
+        <div>
+          <label for="spj-verify-receiver" class="block font-semibold text-slate-700 mb-1">
+            Nama Penerima Berkas Dokumen SPJ di Instansi <span class="text-rose-600">*</span>
+          </label>
+          <input
+            id="spj-verify-receiver"
+            v-model="realizationForm.doc_received_by"
+            type="text"
+            required
+            placeholder="Contoh: Drs. Hendra Kusuma (Kepala Sekolah / Bendahara)"
+            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 font-semibold"
+          />
+        </div>
+        <div>
+          <label for="spj-verify-notes" class="block font-semibold text-slate-700 mb-1">
+            Catatan Verifikasi &amp; Serah Terima (Opsional)
+          </label>
+          <textarea
+            id="spj-verify-notes"
+            v-model="realizationForm.doc_verification_notes"
+            rows="2"
+            placeholder="Contoh: Bundel 15 dokumen SPJ & BAST asli bertanda tangan telah diterima lengkap."
+            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800"
+          ></textarea>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm" :disabled="isVerifyingRealization" @click="showVerifyRealizationModal = false">
+            Batal
+          </button>
+          <button type="submit" class="ui-btn ui-btn-primary" :disabled="isVerifyingRealization || !realizationForm.doc_received_by.trim()">
+            <CheckCircle2 class="w-4 h-4" />
+            <span>{{ isVerifyingRealization ? 'Memverifikasi...' : 'Konfirmasi Verifikasi Selesai' }}</span>
+          </button>
+        </div>
+      </form>
+    </Modal>
   </AppLayout>
 </template>
 
@@ -612,6 +763,7 @@ import {
 } from 'lucide-vue-next';
 import AppLayout from '../../components/layout/AppLayout.vue';
 import Modal from '../../components/common/Modal.vue';
+import StatusBadge from '../../components/common/StatusBadge.vue';
 import SpjTaxItemsTable from '../../components/spj/SpjTaxItemsTable.vue';
 import SpjPlanningProcurementForms from '../../components/spj/SpjPlanningProcurementForms.vue';
 import SpjContractHandoverForms from '../../components/spj/SpjContractHandoverForms.vue';
@@ -696,6 +848,13 @@ const canDownloadBundle = computed(() => Boolean(
 
 const showPdfModal = ref(false);
 const showUploadModal = ref(false);
+const showVerifyRealizationModal = ref(false);
+const isVerifyingRealization = ref(false);
+const spjReadiness = ref(null);
+const realizationForm = ref({
+  doc_received_by: '',
+  doc_verification_notes: '',
+});
 const uploadDocItem = ref(null);
 const pdfDocItem = ref(null);
 const isPdfLoading = ref(false);
@@ -825,6 +984,7 @@ async function loadProjectData(projectId) {
     if (request !== projectRequest) return;
     if (res.success) {
       activeProject.value = res.project;
+      spjReadiness.value = res.readiness || null;
       documentItems.value = [...(res.data || [])].sort((a, b) => a.doc_order - b.doc_order).map((d) => ({
         ...d,
         supportsUpload: d.is_external || d.doc_key === 'spk' || d.phase === 'post_delivery',
@@ -865,9 +1025,50 @@ async function handleDownloadBundle(format) {
 
 async function handleProjectChange() {
   activeProject.value = null;
+  spjReadiness.value = null;
   documentItems.value = [];
   selectedDocKeys.value = [];
   await loadProjectData(selectedProjectId.value);
+}
+
+function openVerifyRealizationModal() {
+  const defaultReceiver =
+    spjReadiness.value?.realization?.documents?.received_by
+    || spjReadiness.value?.realization?.goods?.last_received_by
+    || activeProject.value?.pic_name
+    || '';
+  realizationForm.value = {
+    doc_received_by: defaultReceiver,
+    doc_verification_notes: spjReadiness.value?.realization?.documents?.verification_notes || '',
+  };
+  showVerifyRealizationModal.value = true;
+}
+
+async function handleRecordHandover() {
+  await submitVerifyRealization('handover');
+}
+
+async function submitVerifyRealization(action) {
+  if (!selectedProjectId.value || isVerifyingRealization.value) return;
+  isVerifyingRealization.value = true;
+  try {
+    const res = await spjService.verifyRealization(selectedProjectId.value, {
+      action,
+      doc_received_by: realizationForm.value.doc_received_by.trim(),
+      doc_verification_notes: realizationForm.value.doc_verification_notes.trim(),
+    });
+    spjReadiness.value = res.data || spjReadiness.value;
+    if (res.project) {
+      activeProject.value = { ...activeProject.value, ...res.project };
+    }
+    showVerifyRealizationModal.value = false;
+    toast.success(res.message || 'Status realisasi SPJ berhasil diperbarui.');
+    await loadProjectData(selectedProjectId.value);
+  } catch (error) {
+    toast.error(await documentError(error));
+  } finally {
+    isVerifyingRealization.value = false;
+  }
 }
 
 function getDefaultDocDescription(key) {
@@ -909,7 +1110,7 @@ function initDocumentForms() {
     activity_name: cpSaved.activity_name || p.activity_name || p.project_name || '',
     project_name: cpSaved.project_name || p.activity_detail || p.project_name || '',
     customer_name: cpSaved.customer_name || p.customer_name || '',
-    account_code: cpSaved.account_code || p.account_code || p.category || '',
+    account_code: cpSaved.account_code || p.account_code || '',
     fiscal_year: cpSaved.fiscal_year || p.fiscal_year || '',
     keterangan: rawCoverNotes,
   };
@@ -923,7 +1124,7 @@ function initDocumentForms() {
     doc_number: perDoc?.doc_number || perSaved.doc_number || '',
     doc_date: perDoc?.doc_date || perSaved.doc_date || '',
     activity_name: perSaved.activity_name || p.activity_name || p.project_name || '',
-    category: perSaved.category || p.category || 'Belanja Bahan-Bahan Lainnya',
+    category: linkedOrder.value ? (p.category || 'Pengadaan Barang') : (perSaved.category || p.category || 'Belanja Bahan-Bahan Lainnya'),
     funding_source: perSaved.funding_source || p.funding_source || '',
     fiscal_year: perSaved.fiscal_year || p.fiscal_year || '',
     lokasi_pekerjaan: perSaved.lokasi_pekerjaan || p.customer_name || '',
@@ -941,7 +1142,7 @@ function initDocumentForms() {
     activity_name: hpsSaved.activity_name || p.activity_name || p.project_name || '',
     activity_detail: hpsSaved.activity_detail || p.activity_detail || p.project_name || '',
     budget_ceiling: hpsSaved.budget_ceiling ?? p.budget_ceiling ?? p.project_value ?? 0,
-    account_code: hpsSaved.account_code || p.account_code || p.category || '',
+    account_code: hpsSaved.account_code || p.account_code || '',
     funding_source: hpsSaved.funding_source || p.funding_source || '',
     pic_nip: hpsSaved.pic_nip ?? defaultNip,
     items: hpsSaved.items?.length ? JSON.parse(JSON.stringify(hpsSaved.items)) : JSON.parse(JSON.stringify(items)),

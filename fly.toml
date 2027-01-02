@@ -32,6 +32,7 @@ primary_region = "sin"
   FILESYSTEM_DISK = "local"
   RUN_MIGRATIONS = "false"
   INVOICE_MANUAL_DEMO = "true"
+  INVOICE_ALLOW_PRODUCTION_DEMO = "true"
   INVOICE_USE_DEFAULT_RECIPIENT = "true"
   MAILTRAP_DEMO_RECIPIENT = "alexiusprst@gmail.com"
 

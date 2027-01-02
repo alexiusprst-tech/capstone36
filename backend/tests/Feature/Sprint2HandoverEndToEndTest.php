@@ -260,7 +260,8 @@ class Sprint2HandoverEndToEndTest extends TestCase
             ->json('data');
 
         $invoiceNumber = (string) $invoiced['invoice']['invoiceNumber'];
-        $this->assertMatchesRegularExpression('/^INV-2026-\d{4,}$/', $invoiceNumber);
+        $expectedYear = now(config('app.business_timezone', 'Asia/Jakarta'))->format('Y');
+        $this->assertMatchesRegularExpression("/^INV-{$expectedYear}-\\d{4,}$/", $invoiceNumber);
 
         $deliveryRes = $this->postJson("/api/orders/{$orderNumber}/invoice/delivery")
             ->assertOk()

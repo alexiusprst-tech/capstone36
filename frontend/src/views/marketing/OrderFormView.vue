@@ -252,16 +252,15 @@
             </div>
 
             <div>
-              <label for="order-draft-11" class="block text-xs font-medium text-slate-700 mb-1.5">Kategori Barang/Jasa</label>
-              <select id="order-draft-11"
-                v-model="form.kategori"
-                class="w-full px-3.5 py-2 text-[13px] rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
-              >
-                <option value="Barang/Jasa">Barang/Jasa</option>
-                <option value="Pengadaan Barang">Pengadaan Barang</option>
-                <option value="Jasa Pemborongan/Konstruksi">Jasa Pemborongan/Konstruksi</option>
-                <option value="Jasa Pemeliharaan">Jasa Pemeliharaan</option>
-              </select>
+              <label for="order-draft-11" class="block text-xs font-medium text-slate-700 mb-1.5">Kategori Pengadaan</label>
+              <input id="order-draft-11"
+                type="text"
+                :value="form.kategori"
+                readonly
+                disabled
+                class="w-full px-3.5 py-2 text-[13px] rounded-lg border border-slate-200 bg-slate-100 text-slate-700 font-semibold cursor-not-allowed focus:outline-hidden"
+              />
+              <p class="mt-1 text-xs text-slate-500">Terstandar otomatis agar pencatatan seragam di seluruh dokumen SPJ.</p>
             </div>
 
             <div>
@@ -738,7 +737,7 @@ const form = ref({
   kodeRekening: '',
   tahunAnggaran: '2026',
   sumberDana: 'BOP',
-  kategori: 'Barang/Jasa',
+  kategori: 'Pengadaan Barang',
   paguAnggaran: 0,
   tglMulai: todayDate,
   estimasiSelesai: todayDate,
@@ -893,7 +892,7 @@ const initForm = async () => {
         kodeRekening: existing.kodeRekening || '52323628813',
         tahunAnggaran: existing.tahunAnggaran || '2026',
         sumberDana: existing.sumberDana || 'BOP',
-        kategori: existing.kategori || 'Barang/Jasa',
+        kategori: 'Pengadaan Barang',
         paguAnggaran: existing.paguAnggaran || existing.grandTotal || 0,
         tglMulai: existing.date || todayDate,
         estimasiSelesai: existing.estimasiSelesai || todayDate,
@@ -941,7 +940,7 @@ const initForm = async () => {
       form.value.kodeRekening = '52323628813';
       form.value.tahunAnggaran = '2026';
       form.value.sumberDana = 'BOP';
-      form.value.kategori = 'Barang/Jasa';
+      form.value.kategori = 'Pengadaan Barang';
       form.value.paguAnggaran = fromOrder.grandTotal || 0;
       form.value.nilaiProject = fromOrder.grandTotal || fromOrder.subtotal || 0;
       form.value.nilaiInvoice = fromOrder.grandTotal || 0;
