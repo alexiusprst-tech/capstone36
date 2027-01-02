@@ -99,7 +99,7 @@
                     data-testid="unregistered-customer-notice"
                     class="mt-2.5 rounded-lg border border-slate-200 bg-slate-50/90 p-3 text-xs text-slate-600 flex items-start gap-2.5"
                   >
-                    <Info class="w-4 h-4 text-alpharo-600 shrink-0 mt-0.5" />
+                    <AlertCircle class="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
                     <div class="space-y-1.5 leading-relaxed">
                       <p>
                         <strong class="text-slate-800">Sekolah atau instansi Anda belum terdaftar?</strong>
@@ -110,7 +110,7 @@
                           href="https://wa.me/6282194555127?text=Halo%20Tim%20Marketing%20CV%20Alpharo%20Artha%20Jaya,%20instansi%20kami%20belum%20terdaftar%20di%20Portal%20Pengadaan%20dan%20ingin%20mendaftar%20sebagai%20rekanan%20resmi."
                           target="_blank"
                           rel="noopener noreferrer"
-                          class="inline-flex items-center gap-1 text-alpharo-700 hover:text-alpharo-800 hover:underline"
+                          class="inline-flex items-center gap-1 text-green-700 hover:text-green-800 hover:underline"
                         >
                           <Phone class="w-3.5 h-3.5 shrink-0" />
                           <span>WhatsApp Marketing: 0821-9455-5127</span>

@@ -27,7 +27,8 @@ test('Point 1: OrderFormView, PublicPortalView, and SPJ lock procurement categor
 
 test('Point 2: PublicPortalView displays clear Marketing contact guidance when customer is not yet registered', () => {
   const portal = fs.readFileSync(path.join(srcDir, 'views/client/PublicPortalView.vue'), 'utf8');
-  assert.match(portal, /data-testid="unregistered-customer-notice"/);
+  assert.match(portal, /data-testid="unregistered-customer-notice"[\s\S]{0,260}<AlertCircle[^>]*text-red-600/);
+  assert.match(portal, /wa\.me\/6282194555127[\s\S]{0,360}text-green-700/);
   assert.match(portal, /belum terdaftar/i);
   assert.match(portal, /Marketing/i);
   assert.match(portal, /0821[\s-]?9455[\s-]?5127/);
