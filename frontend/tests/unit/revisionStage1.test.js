@@ -33,3 +33,12 @@ test('Point 2: PublicPortalView displays clear Marketing contact guidance when c
   assert.match(portal, /0821[\s-]?9455[\s-]?5127/);
   assert.match(portal, /alpharoarthajaya@gmail\.com/);
 });
+
+test('Portal request form requires Target Tanggal Dibutuhkan and uses required dropdown for Sumber Anggaran', () => {
+  const portal = fs.readFileSync(path.join(srcDir, 'views/client/PublicPortalView.vue'), 'utf8');
+  assert.match(portal, /id="portal-target-date"[\s\S]{0,160}required/);
+  assert.match(portal, /<select[\s\S]{0,80}id="portal-funding"[\s\S]{0,120}required/);
+  assert.doesNotMatch(portal, /Sumber Anggaran \(Opsional\)/);
+  assert.match(portal, /<option value="BOS">BOS<\/option>/);
+  assert.match(portal, /<option value="BOP">BOP<\/option>/);
+});

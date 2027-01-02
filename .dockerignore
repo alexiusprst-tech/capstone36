@@ -19,6 +19,10 @@ backend/.env.*
 backend/vendor
 backend/node_modules
 backend/storage/logs/*
+backend/storage/framework/testing/*
+backend/storage/framework/cache/*
+backend/storage/framework/sessions/*
+backend/storage/framework/views/*
 backend/storage/app/backups/*
 backend/storage/app/temp/*
 backend/storage/app/private/*

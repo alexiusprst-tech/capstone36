@@ -52,6 +52,8 @@ class RevisionStage1UnifiedCategoryAndPortalTest extends TestCase
             'email' => 'adm@sman99.sch.id',
             'projectName' => 'Pengadaan Meja Kelas Portal',
             'category' => 'Material & Konstruksi Renovasi',
+            'targetDeliveryDate' => '2027-01-15',
+            'fundingSource' => 'BOS',
             'items' => [[
                 'sku' => $product->sku,
                 'name' => $product->name,
@@ -144,6 +146,8 @@ class RevisionStage1UnifiedCategoryAndPortalTest extends TestCase
             'phone' => '081200001111',
             'email' => 'baru@sekolah.sch.id',
             'projectName' => 'Pengadaan Baru',
+            'targetDeliveryDate' => '2027-01-15',
+            'fundingSource' => 'BOP',
             'items' => [[
                 'sku' => $product->sku,
                 'name' => $product->name,

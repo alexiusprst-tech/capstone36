@@ -313,27 +313,34 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label for="portal-target-date" class="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Target Tanggal Dibutuhkan / Tiba
+                      Target Tanggal Dibutuhkan / Tiba <span class="text-rose-500">*</span>
                     </label>
                     <input
                       id="portal-target-date"
                       v-model="form.targetDeliveryDate"
                       type="date"
-                      class="w-full px-3 py-2 text-[13px] rounded-lg border border-slate-300 bg-white"
+                      required
+                      class="w-full px-3 py-2 text-[13px] rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
                     />
                   </div>
 
                   <div>
                     <label for="portal-funding" class="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Sumber Anggaran (Opsional)
+                      Sumber Anggaran <span class="text-rose-500">*</span>
                     </label>
-                    <input
+                    <select
                       id="portal-funding"
                       v-model="form.fundingSource"
-                      type="text"
-                      placeholder="Contoh: BOS Reguler / APBD / Yayasan"
-                      class="w-full px-3 py-2 text-[13px] rounded-lg border border-slate-300"
-                    />
+                      required
+                      class="w-full px-3 py-2 text-[13px] rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-alpharo-600/20 focus:border-alpharo-600"
+                    >
+                      <option value="" disabled>Pilih Sumber Anggaran</option>
+                      <option value="BOP">BOP</option>
+                      <option value="BOS">BOS</option>
+                      <option value="APBD">APBD</option>
+                      <option value="Mandiri / Komite">Mandiri / Komite</option>
+                      <option value="DAK Fisik">DAK Fisik</option>
+                    </select>
                   </div>
                 </div>
 
